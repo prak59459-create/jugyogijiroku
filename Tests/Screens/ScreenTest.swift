@@ -164,25 +164,27 @@ class ScreenTest: XCTestCase {
         return places
     }
 
-    private func point(_ place: CGRect) -> XCUICoordinate {
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.midX, dy: place.midY))
+    /// キーの真ん中。アプリ全体を基準にすると、押すたびに画面をすべて調べ直して遅いので、消すキーを基準にする。
+    private func center(of key: String, in places: [String: CGRect], line: UInt) throws -> XCUICoordinate {
+        let place = try XCTUnwrap(places[key], "キーがない: \(key)", line: line), base = try XCTUnwrap(places["delete"], line: line)
+        return find("identifier == %@", "key-delete").coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: place.midX - base.minX, dy: place.midY - base.minY))
     }
 
     /// 1 つの面にあるキーを順に押す
-    func press(_ keys: String..., line: UInt = #line) throws {
-        let places = try keyPlaces(line: line)
-        for key in keys { point(try XCTUnwrap(places[key], "キーがない: \(key)", line: line)).tap() }
-    }
+    func press(_ keys: String..., line: UInt = #line) throws { try tap(keys, line: line) }
 
     /// ローマ字や数字を 1 文字ずつ打つ
-    func enter(_ letters: String, line: UInt = #line) throws {
+    func enter(_ letters: String, line: UInt = #line) throws { try tap(letters.map { String($0) }, line: line) }
+
+    private func tap(_ keys: [String], line: UInt) throws {
         let places = try keyPlaces(line: line)
-        for letter in letters { point(try XCTUnwrap(places[String(letter)], "キーがない: \(letter)", line: line)).tap() }
+        for key in keys { try center(of: key, in: places, line: line).tap() }
     }
 
     /// 押したまま、上下左右に動かす
     func flick(_ key: String, _ move: CGVector, line: UInt = #line) throws {
-        let start = point(try XCTUnwrap(try keyPlaces(line: line)[key], "キーがない: \(key)", line: line))
+        let start = try center(of: key, in: try keyPlaces(line: line), line: line)
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(move))
     }
 

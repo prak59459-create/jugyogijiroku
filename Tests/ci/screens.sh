@@ -1,9 +1,11 @@
 #!/bin/bash
 # シミュレーターにアプリを入れ、画面を操作して確かめる。画面の写真は screens に残る。
+# 時間がかかるので 3 つに分けてあり、CI では別々の Mac で同時に動かす。
 #
-# usage: UDID=シミュレーター Tests/ci/screens.sh ビルドしたアプリ
+# usage: UDID=シミュレーター Tests/ci/screens.sh ビルドしたアプリ main|keyboard|backup
 set -euo pipefail
 app=$1
+part=$2
 plutil -p "$app/Info.plist"
 id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
 
@@ -25,6 +27,29 @@ screens() {
     | tee -a screens.log | grep -E "error:|Test Case|skipped|TEST|開き直す" || { tail -80 screens.log; return 1; }
 }
 
+# アプリが落ちていたら、その理由と場所を出す
+crashes() {
+  grep -q "unexpected termination" screens.log || return 0
+  echo "----- アプリが落ちた -----"
+  # 記録ができるまでに、少し時間がかかる
+  sleep 20
+  local found="$RUNNER_TEMP/diagnostics"
+  mkdir -p "$found"
+  for result in build/screens/Logs/Test/*.xcresult; do
+    xcrun xcresulttool export diagnostics --path "$result" --output-path "$found/$(basename "$result" .xcresult)" > /dev/null
+  done
+  # アプリが最後に書き出した文
+  find "$found" -type f -name '*minutes*' | while read -r file; do
+    echo "== $file"
+    tail -c 6000 "$file"
+  done
+  find ~/Library/Logs/DiagnosticReports "$found" -name 'Minutes*.ips' -exec cp {} screens/ \;
+  if ls screens/*.ips; then python3 Tests/ci/crashes.py screens/*.ips; fi
+  xcrun simctl spawn "$UDID" log show --last 1h --style compact --predicate \
+    "process == 'Minutes' AND (eventMessage CONTAINS 'Terminating app' OR eventMessage CONTAINS 'Fatal error' OR eventMessage CONTAINS 'Simultaneous accesses')" \
+    | cut -c1-1500 | tail -20
+}
+
 xcrun simctl bootstatus "$UDID"
 install
 python3 Tests/demo.py "$(data)"
@@ -44,18 +69,29 @@ afconvert -f m4af -d aac "$RUNNER_TEMP/memo.aiff" "$shared/memo-recording.m4a"
 mkdir -p screens
 export TEST_RUNNER_SCREENS="$PWD/screens"
 failed=0
-screens test || failed=1
-xcrun simctl ui "$UDID" appearance dark
-TEST_RUNNER_DARK=1 screens test-without-building -only-testing:Screens/Screens/testDarkMode || failed=1
-xcrun simctl ui "$UDID" appearance light
+case $part in
+  main)
+    screens test -only-testing:Screens/Screens || failed=1
+    xcrun simctl ui "$UDID" appearance dark
+    TEST_RUNNER_DARK=1 screens test-without-building -only-testing:Screens/Screens/testDarkMode || failed=1
+    ;;
+  keyboard)
+    screens test -only-testing:Screens/KeyboardScreens -only-testing:Screens/SleepScreens || failed=1
+    ;;
+  backup)
+    # 保存先を選んだ後に直した議事録も、写されて戻ることを確かめる
+    screens test -only-testing:Screens/BackupScreens -only-testing:Screens/Screens/testEditing || failed=1
 
-echo "----- ここまでの変更が、アプリの外にも保存されているか -----"
-xcrun simctl launch "$UDID" "$id"
-python3 Tests/ci/check_backup.py "$(data)" "$shared/授業議事録" || failed=1
+    echo "----- ここまでの変更が、アプリの外にも保存されているか -----"
+    xcrun simctl launch "$UDID" "$id"
+    python3 Tests/ci/check_backup.py "$(data)" "$shared/授業議事録" || failed=1
 
-echo "----- アプリを消して入れ直し、外に保存したものから戻るか -----"
-xcrun simctl uninstall "$UDID" "$id"
-install
-TEST_RUNNER_RESTORE=1 screens test-without-building -only-testing:Screens/BackupScreens/testRestoring || failed=1
-python3 Tests/ci/check_backup.py "$(data)" "$shared/授業議事録" || failed=1
+    echo "----- アプリを消して入れ直し、外に保存したものから戻るか -----"
+    xcrun simctl uninstall "$UDID" "$id"
+    install
+    TEST_RUNNER_RESTORE=1 screens test-without-building -only-testing:Screens/BackupScreens/testRestoring || failed=1
+    python3 Tests/ci/check_backup.py "$(data)" "$shared/授業議事録" || failed=1
+    ;;
+esac
+crashes || true
 exit $failed

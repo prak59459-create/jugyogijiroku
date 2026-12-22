@@ -45,7 +45,6 @@ final class CandidateStrip: UIScrollView {
         showsHorizontalScrollIndicator = false
         alwaysBounceHorizontal = true
         contentInsetAdjustmentBehavior = .never
-        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) は使わない") }
@@ -88,8 +87,10 @@ final class CandidateStrip: UIScrollView {
         return label
     }
 
-    @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
-        let x = recognizer.location(in: self).x
+    /// 横に送った時は touchesCancelled になるので、選ばれない
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesEnded(touches, with: event)
+        guard !isDragging, let x = touches.first?.location(in: self).x else { return }
         if let index = labels.prefix(count).firstIndex(where: { $0.frame.minX <= x && x < $0.frame.maxX }) { onChoose(index) }
     }
 }

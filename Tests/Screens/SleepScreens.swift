@@ -1,7 +1,6 @@
 import XCTest
 
-/// 録音中に触らずにいると画面が暗くなり、触ると戻る。
-/// 録音が増えるので、名前の順でほかの試験より後に動かす。
+/// 録音中に触らずにいると画面が暗くなり、触ると戻る
 final class SleepScreens: ScreenTest {
     func testDimming() throws {
         switchDimming(on: true)

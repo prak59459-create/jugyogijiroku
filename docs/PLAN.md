@@ -67,7 +67,7 @@ Tests/
   MinutesCoreTests/  画面と録音以外の試験 (Mac で動く)
   Screens/           画面を操作する試験 (シミュレーターで動く)
   Fixtures/          EngineTests の正解と、その作り方
-  ci/                Swift Playground と iPad の GPU で使えない書き方を見つける。画面の試験の準備と、外に保存したものの確認
+  ci/                Swift Playground と iPad の GPU で使えない書き方を見つける。画面の試験の準備と、外に保存したものや落ちた理由の確認
 server/
   src/               index.ts  mcp.ts  api.ts  store.ts  auth.ts  consent.ts  model.ts  env.ts
   test/e2e.mjs       wrangler.jsonc  schema.sql  README.md

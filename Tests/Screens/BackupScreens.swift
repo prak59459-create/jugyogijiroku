@@ -1,7 +1,7 @@
 import XCTest
 
 /// アプリの外に保存し、入れ直した時に戻す。
-/// 名前の順でほかの試験より先に動くので、ほかの試験で変えたものも写される。写しの中身は Tests/ci/screens.sh で確かめる。
+/// 名前の順で testEditing より先に動くので、そこで直した議事録も写される。写しの中身は Tests/ci/screens.sh で確かめる。
 final class BackupScreens: ScreenTest {
     private let isRestoring = ProcessInfo.processInfo.environment["RESTORE"] != nil
 

@@ -117,12 +117,25 @@ jobs:
             -module-name AppModule -enable-upcoming-feature MemberImportVisibility $(find Minutes.swiftpm/Sources -name '*.swift' | sort)
 
   app:
-    name: アプリ
+    name: アプリ（${{ matrix.name }}）
     runs-on: macos-26-intel
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: main, name: 画面 }
+          - { part: keyboard, name: キーボードと省電力 }
+          - { part: backup, name: 外への保存と復元 }
     steps:
       - uses: actions/checkout@v5
       - run: xcodebuild -version && swift --version && xcrun simctl list devices available
+      # 今日の授業を使う試験の途中で日付が変わらないよう、今が 10 時台の地域にする
+      - name: 時刻を昼にする
+        run: |
+          offset=$(( (46 - 10#$(date -u +%H)) % 24 - 12 ))
+          sudo ln -sf "/var/db/timezone/zoneinfo/$(printf 'Etc/GMT%+d' $((-offset)))" /etc/localtime
+          date
       # Swift Playground と同じく、最適化なしでビルドする
       - name: Swift Playground の形式でビルド
         run: |
@@ -140,11 +153,11 @@ jobs:
           if grep -E "Sources/.*\.swift:[0-9]+:[0-9]+: warning:" playground.log | sort -u; then exit 1; fi
       - name: 画面を操作して確かめる
         if: ${{ !cancelled() }}
-        run: Tests/ci/screens.sh "$(find build/playground/Build/Products -maxdepth 2 -name '*.app' | head -1)"
+        run: Tests/ci/screens.sh "$(find build/playground/Build/Products -maxdepth 2 -name '*.app' | head -1)" ${{ matrix.part }}
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: screens
+          name: screens-${{ matrix.part }}
           path: |
             screens
             screens.log
