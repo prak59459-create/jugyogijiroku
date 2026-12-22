@@ -88,6 +88,8 @@ jobs:
           MINUTES_SERVER: http://127.0.0.1:8799
           MINUTES_PASSWORD: test-password-1234
         run: swift test --skip-build
+      - name: GPU のプログラムが iPad 用にコンパイルできるか確かめる
+        run: Tests/ci/check_metal.sh metal3.2 metal4.0
       # メモリを多く使うので、1 つずつ行う
       - name: 標準のモデルで議事録を作る
         env:
@@ -101,8 +103,9 @@ jobs:
 
   app:
     name: アプリ
-    runs-on: macos-26
-    timeout-minutes: 60
+    # Apple シリコンの Mac は空きが少なく、始まらないまま取り消されることが多い
+    runs-on: macos-26-intel
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - run: xcodebuild -version && swift --version && xcrun simctl list devices available
@@ -125,11 +128,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           python3 Tests/ci/check_preview_literals.py "$RUNNER_TEMP/preview" -- \
-            -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios26.0-simulator -swift-version 5 -parse-as-library \
+            -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target "$(uname -m)-apple-ios26.0-simulator" -swift-version 5 -parse-as-library \
             -module-name AppModule -enable-upcoming-feature MemberImportVisibility $(find Minutes.swiftpm/Sources -name '*.swift' | sort)
-      - name: GPU のプログラムが iPad 用にコンパイルできるか確かめる
-        if: ${{ !cancelled() }}
-        run: Tests/ci/check_metal.sh metal3.2 metal4.0
       - name: 画面を操作して確かめる
         if: ${{ !cancelled() }}
         run: |

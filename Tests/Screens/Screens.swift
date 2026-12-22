@@ -22,7 +22,7 @@ final class Screens: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
     }
 
-    private func waitFor(_ element: XCUIElement, _ seconds: TimeInterval = 15, line: UInt = #line) {
+    private func waitFor(_ element: XCUIElement, _ seconds: TimeInterval = 60, line: UInt = #line) {
         XCTAssert(element.waitForExistence(timeout: seconds), "見つからない: \(element)", line: line)
     }
 
@@ -55,7 +55,7 @@ final class Screens: XCTestCase {
         photo("today-portrait")
 
         app.buttons["ここまでで終える"].tap()
-        XCTAssert(app.staticTexts["国語の録音が途中で止まりました"].waitForNonExistence(timeout: 10))
+        XCTAssert(app.staticTexts["国語の録音が途中で止まりました"].waitForNonExistence(timeout: 30))
     }
 
     /// 「ファイル」に置いてある音声（CI で入れておく）を取り込み、今の授業として並ぶことを確かめる
@@ -71,13 +71,13 @@ final class Screens: XCTestCase {
         }
         let place = find("label == %@ OR label == %@", ["On My iPad", "このiPad内"])
         let file = find("label BEGINSWITH %@", ["memo-recording"])
-        if !file.waitForExistence(timeout: 10), place.waitForExistence(timeout: 10) { place.tap() }
-        if !file.waitForExistence(timeout: 10) { print(app.debugDescription) }
+        if !file.waitForExistence(timeout: 20), place.waitForExistence(timeout: 20) { place.tap() }
+        if !file.waitForExistence(timeout: 20) { print(app.debugDescription) }
         waitFor(file)
         photo("import-files")
         file.tap()
         let open = app.buttons.matching(NSPredicate(format: "label == 'Open' OR label == '開く'")).firstMatch
-        if open.waitForExistence(timeout: 5) { open.tap() }
+        if open.waitForExistence(timeout: 15) { open.tap() }
 
         waitFor(app.navigationBars["録音を取り込む"])
         waitFor(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'memo-recording'")).firstMatch)
@@ -86,7 +86,7 @@ final class Screens: XCTestCase {
         // 時間割から科目が決まっているので、そのまま取り込める
         XCTAssert(save.isEnabled)
         save.tap()
-        XCTAssert(app.navigationBars["録音を取り込む"].waitForNonExistence(timeout: 10))
+        XCTAssert(app.navigationBars["録音を取り込む"].waitForNonExistence(timeout: 30))
 
         // シミュレーターには文字起こしのデータがないので、前からある仕組みの許可を聞かれることがある
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
@@ -190,7 +190,7 @@ final class Screens: XCTestCase {
             photo("recording-failed")
             throw XCTSkip("音声の入力がない: \(app.alerts.staticTexts.allElementsBoundByIndex.map(\.label))")
         }
-        waitFor(app.buttons["終える"], 20)
+        waitFor(app.buttons["終える"])
         sleep(4)
         photo("recording")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH '大事な所'")).firstMatch.tap()
@@ -214,6 +214,6 @@ final class Screens: XCTestCase {
         app.buttons["終える"].tap()
         waitFor(app.buttons["録音を終える"])
         app.buttons["録音を終える"].tap()
-        XCTAssert(app.buttons["終える"].waitForNonExistence(timeout: 10))
+        XCTAssert(app.buttons["終える"].waitForNonExistence(timeout: 30))
     }
 }
