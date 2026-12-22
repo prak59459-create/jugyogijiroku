@@ -73,8 +73,9 @@ struct LlamaTests {
 
     @Test(.timeLimit(.minutes(2))) func stopsWhenCancelled() async throws {
         let control = GenerationControl()
+        let short = Prompt(system: "", user: "光の性質を説明してください。")
         await #expect(throws: CancellationError.self) {
-            _ = try await LlamaRunner.generate(model: model, prompt: prompt.prompt, options: .init(), control: control) { progress in
+            _ = try await LlamaRunner.generate(model: model, prompt: short, options: .init(), control: control) { progress in
                 if case .thinking = progress { control.cancel() }
             }
         }

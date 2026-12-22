@@ -107,8 +107,14 @@ jobs:
           xcrun simctl privacy "$UDID" grant microphone "$ID"
           python3 Tests/demo.py "$(xcrun simctl get_app_container "$UDID" "$ID" data)"
           mkdir -p screens
-          TEST_RUNNER_SCREENS="$PWD/screens" xcodebuild test -project Minutes.xcodeproj -scheme Screens -destination "id=$UDID" -derivedDataPath build/screens \
-            | tee screens.log | grep -E "error:|Test Case|skipped|TEST" || { tail -80 screens.log; exit 1; }
+          export TEST_RUNNER_SCREENS="$PWD/screens"
+          screens() {
+            xcodebuild "$@" -project Minutes.xcodeproj -scheme Screens -destination "id=$UDID" -derivedDataPath build/screens \
+              | tee screens.log | grep -E "error:|Test Case|skipped|TEST" || { tail -80 screens.log; exit 1; }
+          }
+          screens test
+          xcrun simctl ui "$UDID" appearance dark
+          TEST_RUNNER_DARK=1 screens test-without-building -only-testing:Screens/Screens/testDarkMode
       - uses: actions/upload-artifact@v5
         if: always()
         with:

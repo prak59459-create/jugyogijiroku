@@ -78,14 +78,16 @@ enum MinutesText {
         } else if text.contains("<think>") {
             throw OutputError.unfinished
         }
-        let parts = copies(in: text)
+        let parts = copies(in: PlainMath.convert(text))
         let written = parts.map { copy in sections(of: copy.joined(separator: "\n")).filter { !$0.heading.isEmpty && !$0.isEmpty } }
         guard written.contains(where: { !$0.isEmpty }) else { throw OutputError.empty }
 
         /// 中身がある最初の1回分だけを使う
         func lines(for heading: String) -> [String] {
             let found = written.map { copy in removingRepeats(copy.filter { same($0.heading, heading) }.flatMap(\.lines)) }
-            return found.first { !$0.isEmpty && $0 != ["なし"] } ?? ["なし"]
+            let lines = found.first { !$0.isEmpty && $0 != ["なし"] } ?? ["なし"]
+            // 宿題に付ける四角を、ほかの見出しにも付けることがある
+            return same(heading, SubjectTemplate.homework) ? lines : lines.map { $0.replacing(#/^(\s*)[-*]\s*\[[ xX]\]\s*/#) { "\($0.1)- " } }
         }
         var result = headings.map { Section(heading: $0, lines: lines(for: $0)) }
         // 頼んでいない見出しの内容も捨てず、補足の前に置く

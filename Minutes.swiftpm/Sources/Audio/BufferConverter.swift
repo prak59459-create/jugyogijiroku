@@ -54,12 +54,27 @@ final class BufferConverter {
         if status == .error { throw error ?? AudioError.conversion }
         return result
     }
+
+    /// 変換の途中で残っている分を出し切る。この後は続きを渡せない。
+    func finish() throws -> AVAudioPCMBuffer? {
+        guard let converter else { return nil }
+        let capacity = 8192 * max(1, output.sampleRate / input.sampleRate).rounded(.up)
+        guard let result = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: AVAudioFrameCount(capacity)) else { throw AudioError.conversion }
+        var error: NSError?
+        let status = converter.convert(to: result, error: &error) { _, status in
+            status.pointee = .endOfStream
+            return nil
+        }
+        if status == .error { throw error ?? AudioError.conversion }
+        return result.frameLength == 0 ? nil : result
+    }
 }
 
 /// 音声ファイルを先頭から少しずつ読む
 final class AudioReader: @unchecked Sendable {
     let duration: Double
     private(set) var error: Error?
+    private var isFinished = false
     private let file: AVAudioFile
     private let converter: BufferConverter
 
@@ -71,11 +86,15 @@ final class AudioReader: @unchecked Sendable {
 
     /// 終わりか失敗なら nil。失敗した時は error に理由が入る。
     func next() -> AVAudioPCMBuffer? {
-        guard error == nil, file.framePosition < file.length else { return nil }
+        guard error == nil, !isFinished else { return nil }
         do {
-            guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 8192) else { throw AudioError.conversion }
-            try file.read(into: buffer)
-            return buffer.frameLength == 0 ? nil : try converter.convert(buffer)
+            if file.framePosition < file.length {
+                guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 8192) else { throw AudioError.conversion }
+                try file.read(into: buffer)
+                if buffer.frameLength > 0 { return try converter.convert(buffer) }
+            }
+            isFinished = true
+            return try converter.finish()
         } catch {
             self.error = error
             return nil

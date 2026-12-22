@@ -1,6 +1,7 @@
 import XCTest
 
 /// アプリを実際に操作し、画面の写真を残す。データは Tests/demo.py で入れておく。
+/// データは試験ごとに戻さないので、ほかの試験が見る所は変えない。
 /// 端末内 AI の部品にシミュレーター版がないため、アプリは Minutes.swiftpm からビルドしたものを使う。
 final class Screens: XCTestCase {
     private var app: XCUIApplication!
@@ -15,7 +16,6 @@ final class Screens: XCTestCase {
 
     override func tearDown() {
         photo("\(name.filter(\.isLetter))-end")
-        XCUIDevice.shared.appearance = .light
     }
 
     private func photo(_ name: String) {
@@ -33,6 +33,12 @@ final class Screens: XCTestCase {
         button.tap()
     }
 
+    /// 見える所まで下へ送る
+    private func scroll(to element: XCUIElement) {
+        for _ in 0..<6 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
+        waitFor(element)
+    }
+
     /// 縦に伸びる入力欄は、OS によって種類が変わる
     private func field(_ name: String) -> XCUIElement {
         let types = [XCUIElement.ElementType.textField, .textView].map { NSNumber(value: $0.rawValue) }
@@ -43,7 +49,7 @@ final class Screens: XCTestCase {
     func testToday() {
         waitFor(app.staticTexts["数学"].firstMatch)
         waitFor(app.buttons["光の性質"])
-        waitFor(app.staticTexts["単語テストの直し"])
+        waitFor(app.staticTexts["実験レポート"])
         waitFor(app.staticTexts["国語の録音が途中で止まりました"])
         photo("today")
         XCUIDevice.shared.orientation = .portrait
@@ -72,13 +78,14 @@ final class Screens: XCTestCase {
         waitFor(search)
         search.tap()
         search.typeText("743")
-        XCTAssert(app.staticTexts["光の性質"].firstMatch.waitForNonExistence(timeout: 10) || app.staticTexts["墾田永年私財法と荘園"].firstMatch.exists)
+        waitFor(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '墾田永年私財法と荘園'")).firstMatch)
         photo("search")
     }
 
     func testEditing() {
-        waitFor(app.buttons["光の性質"])
-        app.buttons["光の性質"].tap()
+        open("議事録")
+        waitFor(app.staticTexts["墾田永年私財法と荘園"].firstMatch)
+        app.staticTexts["墾田永年私財法と荘園"].firstMatch.tap()
         waitFor(app.buttons["直す"])
         app.buttons["直す"].tap()
         let title = field("題名")
@@ -87,12 +94,13 @@ final class Screens: XCTestCase {
         title.tap()
         title.typeText("（復習）")
         app.buttons["保存"].tap()
-        waitFor(app.staticTexts["光の性質（復習）"].firstMatch)
+        waitFor(app.staticTexts["墾田永年私財法と荘園（復習）"].firstMatch)
 
         // 閉じて開き直しても残っている
         app.terminate()
         app.launch()
-        waitFor(app.buttons["光の性質（復習）"])
+        open("議事録")
+        waitFor(app.staticTexts["墾田永年私財法と荘園（復習）"].firstMatch)
     }
 
     func testHomework() {
@@ -112,13 +120,14 @@ final class Screens: XCTestCase {
 
     func testSettings() {
         open("設定")
-        waitFor(app.staticTexts["伏せる名前"])
+        waitFor(app.staticTexts["時間割"])
         photo("settings")
         let pages = [
             ("時間割", "時間割"), ("科目と議事録の項目", "科目と議事録の項目"), ("専門用語の辞書", "専門用語の辞書"),
             ("OpenAI", "OpenAI"), ("ChatGPT、Claude、Manus から読む (MCP)", "MCP"), ("伏せる名前", "伏せる名前"),
         ]
         for (index, page) in pages.enumerated() {
+            scroll(to: app.staticTexts[page.0].firstMatch)
             app.staticTexts[page.0].firstMatch.tap()
             waitFor(app.navigationBars[page.1])
             photo("settings-\(index + 1)")
@@ -127,8 +136,9 @@ final class Screens: XCTestCase {
         }
     }
 
-    func testDarkMode() {
-        XCUIDevice.shared.appearance = .dark
+    /// シミュレーターをダークモードにしてから、これだけを動かす
+    func testDarkMode() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["DARK"] != nil)
         waitFor(app.buttons["光の性質"])
         photo("today-dark")
         app.buttons["光の性質"].tap()

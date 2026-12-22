@@ -37,11 +37,16 @@ import Testing
 
         let file = try AVAudioFile(forReading: url("a.caf"), commonFormat: .pcmFormatInt16, interleaved: true)
         #expect(file.length == 3 * 16_000)
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 48_000))
-        try file.read(into: buffer)
-        let expected = tone(seconds: 3, format: RecordingFile.format)
-        let samples = try #require(buffer.int16ChannelData), wanted = try #require(expected.int16ChannelData)
-        #expect((0..<48_000).allSatisfy { abs(Int(samples[0][$0]) - Int(wanted[0][$0])) <= 1 })
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 8_192))
+        var written: [Int16] = []
+        while file.framePosition < file.length {
+            try file.read(into: buffer)
+            written += samples(buffer)
+        }
+        let expected = samples(tone(seconds: 3, format: RecordingFile.format))
+        #expect(written.count == expected.count)
+        let different = zip(written, expected).enumerated().first { abs(Int($0.element.0) - Int($0.element.1)) > 1 }
+        #expect(different?.offset == nil, "\(String(describing: different))")
     }
 
     @Test func reopensFinishedRecording() throws {
@@ -84,8 +89,7 @@ import Testing
         for index in 0..<100 {
             let result = try converter.convert(tone(seconds: 0.1, format: input, from: Double(index) * 0.1))
             frames += Int(result.frameLength)
-            let samples = try #require(result.int16ChannelData)
-            for frame in 0..<Int(result.frameLength) { peak = max(peak, abs(Int(samples[0][frame]))) }
+            peak = samples(result).reduce(peak) { max($0, abs(Int($1))) }
         }
         // つなぎ目で音が欠けない
         #expect(abs(frames - 160_000) < 400)

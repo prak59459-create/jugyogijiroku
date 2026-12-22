@@ -35,9 +35,25 @@ import Testing
         #expect(try MinutesText.parse(copy + copy, headings: ["要点"], subject: "理科") == result)
     }
 
+    @Test func writesFormulasInPlainText() throws {
+        let headings = SubjectTemplate.headings(for: "数学", in: SubjectTemplate.standard)
+        let result = try MinutesText.parse(sample("math-thinking.txt"), headings: headings, subject: "数学")
+        #expect(result.title == "一次関数とは")
+        #expect(!result.body.contains("\\"))
+        #expect(result.body.contains("- **変化の割合**：Δy/Δx（分母が Δx、分子が Δy）。一次関数では一定で a に等しい。"))
+        #expect(result.body.contains("- **一次関数**：y = a x + b、a, b ∈ R、a ≠ 0。"))
+        #expect(HomeworkExtractor.items(in: result.body).map(\.due) == [day("2027-05-20"), day("2027-05-18")])
+    }
+
     @Test func readsDueDateInSentence() throws {
         let result = try MinutesText.parse(sample("science-fast.txt"), headings: headings, subject: "理科")
         #expect(HomeworkExtractor.items(in: result.body).map(\.due) == [day("2027-04-19"), day("2027-04-16")])
+    }
+
+    @Test func keepsCheckBoxesOnlyInHomework() throws {
+        let output = "## 宿題\n- - [ ] ワーク（期限: 不明）\n## テスト範囲\n- - [ ] 教科書 p.58\n  - [ ] 計算"
+        let result = try MinutesText.parse(output, headings: ["宿題", "テスト範囲"], subject: "数学")
+        #expect(result.body == "## 宿題\n\n- [ ] ワーク（期限: 不明）\n\n## テスト範囲\n\n- 教科書 p.58\n  - 計算")
     }
 
     @Test func ordersHeadingsAndKeepsExtras() throws {
@@ -57,6 +73,22 @@ import Testing
         #expect(written == "## 要点\n\n- A\n\n## 自分のメモ\n\n自分で書いた\n2行目")
         #expect(MinutesText.memo(in: written) == "自分で書いた\n2行目")
         #expect(MinutesText.settingMemo("", in: written) == body)
+    }
+}
+
+@Suite struct PlainMathTests {
+    @Test func opensNestedFormulas() {
+        #expect(PlainMath.convert(#"\(\displaystyle \frac{\Delta y}{\Delta x}\) は一定"#) == "Δy/Δx は一定")
+        #expect(PlainMath.convert(#"\[ x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a} \]"#) == "x = (-b ± √(b² - 4ac))/2a")
+        #expect(PlainMath.convert(#"$x^{10} + y^{-2} + x_1^2$ と $90^\circ$"#) == "x¹⁰ + y⁻² + x₁² と 90°")
+        #expect(PlainMath.convert(#"$\mathrm{H_2O}$ と \(\sin \theta \neq 1\)"#) == "H₂O と sin θ ≠ 1")
+        #expect(PlainMath.convert(#"縦 \times 横、\frac{1}{2}"#) == "縦 × 横、1/2")
+    }
+
+    @Test func leavesOtherTextAlone() {
+        for text in ["$20 と $30", #"改行は \n と書く"#, "y = x^2、user_name", "代金は$5"] {
+            #expect(PlainMath.convert(text) == text)
+        }
     }
 }
 

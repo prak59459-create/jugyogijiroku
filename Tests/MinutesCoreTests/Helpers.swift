@@ -16,6 +16,11 @@ final class TemporaryFolder {
     deinit { try? FileManager.default.removeItem(at: url) }
 }
 
+func samples(_ buffer: AVAudioPCMBuffer) -> [Int16] {
+    guard let data = buffer.int16ChannelData else { return [] }
+    return Array(UnsafeBufferPointer(start: data[0], count: Int(buffer.frameLength)))
+}
+
 /// 440Hz の音
 func tone(seconds: Double, format: AVAudioFormat, from start: Double = 0) -> AVAudioPCMBuffer {
     let count = Int(seconds * format.sampleRate)

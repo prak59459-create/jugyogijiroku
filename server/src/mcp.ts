@@ -22,6 +22,8 @@ function snippet(body: string, query: string): string {
   return body.slice(Math.max(at - 40, 0), at + query.length + 80);
 }
 
+const bodyFormat = '本文は Markdown。数式は LaTeX を使わず、y = ax + b や x² のようにそのまま読める文字で書く。';
+
 const paging = {
   limit: z.number().int().min(1).max(100).default(20),
   offset: z.number().int().min(0).default(0),
@@ -83,7 +85,7 @@ function buildServer(env: Env, scopes: string[]): McpServer {
     server.registerTool(
       'create_minutes',
       {
-        description: '議事録を新しく作る。本文は Markdown。',
+        description: `議事録を新しく作る。${bodyFormat}`,
         inputSchema: Minutes.omit({ conflictOf: true }),
         annotations: { destructiveHint: false, openWorldHint: false },
       },
@@ -93,7 +95,7 @@ function buildServer(env: Env, scopes: string[]): McpServer {
     server.registerTool(
       'update_minutes',
       {
-        description: '議事録を編集する。version には get_minutes で得た値を指定し、変える項目だけを渡す。',
+        description: `議事録を編集する。version には get_minutes で得た値を指定し、変える項目だけを渡す。${bodyFormat}`,
         inputSchema: Minutes.omit({ conflictOf: true }).partial().extend({ id: ID, version: z.number().int().min(1) }),
         annotations: { destructiveHint: true, openWorldHint: false },
       },
