@@ -84,7 +84,7 @@ enum MinutesText {
 
         /// 中身がある最初の1回分だけを使う
         func lines(for heading: String) -> [String] {
-            let found = written.map { copy in removingRepeats(copy.filter { same($0.heading, heading) }.flatMap(\.lines)) }
+            let found = written.map { copy in removingRepeats(copy.filter { same($0.heading, heading) }.flatMap(\.lines).map(none)) }
             let lines = found.first { !$0.isEmpty && $0 != ["なし"] } ?? ["なし"]
             // 宿題に付ける四角を、ほかの見出しにも付けることがある
             return same(heading, SubjectTemplate.homework) ? lines : lines.map { $0.replacing(#/^(\s*)[-*]\s*\[[ xX]\]\s*/#) { "\($0.1)- " } }
@@ -103,7 +103,7 @@ enum MinutesText {
     private static func copies(in text: String) -> [[String]] {
         var copies: [[String]] = [[]]
         var first: String?
-        for line in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") where !line.hasPrefix("```") {
+        for line in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") where !line.hasPrefix("```") && !line.hasPrefix("---") {
             if let heading = heading(line) {
                 if let first, same(heading, first) { copies.append([]) }
                 first = first ?? heading
@@ -112,6 +112,11 @@ enum MinutesText {
             copies[copies.count - 1].append(line.replacing(#/^(\s*)[-*]\s+(?=[-*]\s)/#) { String($0.1) }.replacing(#/\s+$/#, with: ""))
         }
         return copies
+    }
+
+    /// 「- [ ] なし（期限: 不明）」のような行を「なし」に揃える
+    private static func none(_ line: String) -> String {
+        line.contains(#/^\s*(?:[-*]\s*)?(?:\[[ xX]\]\s*)?(?:特に)?なし(?:（[^）]*）)?[。\s]*$/#) ? "なし" : line
     }
 
     /// 題名の代わりに、科目名や日付を書いてくることがある

@@ -56,8 +56,14 @@ import Testing
         #expect(result.body == "## 宿題\n\n- [ ] ワーク（期限: 不明）\n\n## テスト範囲\n\n- 教科書 p.58\n  - 計算")
     }
 
+    @Test func writesNoneInOneWay() throws {
+        let output = "## 宿題\n- - [ ] なし（期限: 不明）  \n## テスト範囲\n- 特になし。\n## 次回\n- 定規なしで書く"
+        let result = try MinutesText.parse(output, headings: ["宿題", "テスト範囲", "次回"], subject: "社会")
+        #expect(result.body == "## 宿題\n\nなし\n\n## テスト範囲\n\nなし\n\n## 次回\n\n- 定規なしで書く")
+    }
+
     @Test func ordersHeadingsAndKeepsExtras() throws {
-        let output = "はい、作成します。\n```markdown\n# 題名\n## 次回\n- レンズ\n## まとめ\n- 追加\n## 要点\n- A\n- A\n```"
+        let output = "はい、作成します。\n```markdown\n# 題名\n## 次回\n- レンズ\n---\n## まとめ\n- 追加\n## 要点\n- A\n- A\n```"
         let result = try MinutesText.parse(output, headings: ["要点", "次回", "AIの補足"], subject: "理科")
         #expect(result == .init(title: "題名", body: "## 要点\n\n- A\n\n## 次回\n\n- レンズ\n\n## まとめ\n\n- 追加\n\n## AIの補足\n\nなし"))
     }
@@ -105,7 +111,7 @@ import Testing
 
     @Test func readsLines() {
         #expect(HomeworkExtractor.item("- [ ] ワーク p.3（期限: 2027-04-19）")?.due == day("2027-04-19"))
-        #expect(HomeworkExtractor.item("- [ ] ワーク（期限: 不明）") == .init(text: "ワーク", due: nil, done: false))
+        #expect(HomeworkExtractor.item("- [ ] **ワーク**（期限: 不明）") == .init(text: "ワーク", due: nil, done: false))
         // 実際にモデルが書いた行
         #expect(HomeworkExtractor.item("- [ ] 実験レポート、今週の金曜日（2027-04-16）まで出す。 [2027-04-16]")
             == .init(text: "実験レポート、今週の金曜日まで出す", due: day("2027-04-16"), done: false))
