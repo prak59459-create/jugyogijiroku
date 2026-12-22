@@ -1,63 +1,7 @@
 import XCTest
 
-/// アプリを実際に操作し、画面の写真を残す。アプリは Minutes.swiftpm からビルドし、データは Tests/demo.py で入れておく。
-/// データは試験ごとに戻さないので、ほかの試験が見る所は変えない。
-final class Screens: XCTestCase {
-    private var app: XCUIApplication!
-
-    override func setUp() {
-        continueAfterFailure = false
-        XCUIDevice.shared.orientation = .landscapeLeft
-        app = XCUIApplication(bundleIdentifier: "jp.jugyogijiroku.minutes")
-        app.launchArguments = ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launch()
-    }
-
-    override func tearDown() {
-        photo("\(name.filter(\.isLetter))-end")
-    }
-
-    /// 後で見た目を見るための写真。遅いシミュレーターでは撮影が時間切れになることがあり、その時は写真だけをあきらめる
-    private func photo(_ name: String) {
-        guard let folder = ProcessInfo.processInfo.environment["SCREENS"] else { return }
-        continueAfterFailure = true
-        defer { continueAfterFailure = false }
-        XCTExpectFailure("写真を撮れなかった: \(name)", strict: false) {
-            let image = XCUIScreen.main.screenshot().pngRepresentation
-            if !image.isEmpty { try? image.write(to: URL(fileURLWithPath: "\(folder)/\(name).png")) }
-        }
-    }
-
-    private func waitFor(_ element: XCUIElement, _ seconds: TimeInterval = 60, line: UInt = #line) {
-        XCTAssert(element.waitForExistence(timeout: seconds), "見つからない: \(element)", line: line)
-    }
-
-    private func open(_ tab: String) {
-        let button = app.tabBars.buttons[tab].exists ? app.tabBars.buttons[tab] : app.buttons[tab].firstMatch
-        waitFor(button)
-        button.tap()
-    }
-
-    /// 遅いシミュレーターでは、押したことが伝わらないことがある。画面が変わらなければ、もう一度だけ押す
-    private func select(_ segment: XCUIElement, toShow element: XCUIElement, line: UInt = #line) {
-        segment.tap()
-        if !element.waitForExistence(timeout: 20) { segment.tap() }
-        waitFor(element, line: line)
-    }
-
-    /// 見える所まで下へ送る
-    private func scroll(to element: XCUIElement) {
-        for _ in 0..<6 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
-        waitFor(element)
-    }
-
-    /// 縦に伸びる入力欄は、OS によって種類が変わる
-    private func field(_ name: String) -> XCUIElement {
-        let types = [XCUIElement.ElementType.textField, .textView].map { NSNumber(value: $0.rawValue) }
-        let predicate = NSPredicate(format: "elementType IN %@ AND (label == %@ OR placeholderValue == %@)", types, name, name)
-        return app.descendants(matching: .any).matching(predicate).firstMatch
-    }
-
+/// アプリを実際に操作し、画面の写真を残す
+final class Screens: ScreenTest {
     func testToday() {
         waitFor(app.staticTexts["数学"].firstMatch)
         waitFor(app.buttons["光の性質"])
@@ -79,13 +23,9 @@ final class Screens: XCTestCase {
         start.tap()
 
         // ファイルを選ぶ画面は別のアプリが出すので、シミュレーターの言葉になる
-        func find(_ format: String, _ words: [String]) -> XCUIElement {
-            app.descendants(matching: .any).matching(NSPredicate(format: format, argumentArray: words)).firstMatch
-        }
-        let place = find("label == %@ OR label == %@", ["On My iPad", "このiPad内"])
-        let file = find("label BEGINSWITH %@", ["memo-recording"])
+        let place = find("label == %@ OR label == %@", "On My iPad", "このiPad内")
+        let file = find("label BEGINSWITH %@", "memo-recording")
         if !file.waitForExistence(timeout: 20), place.waitForExistence(timeout: 20) { place.tap() }
-        if !file.waitForExistence(timeout: 20) { print(app.debugDescription) }
         waitFor(file)
         photo("import-files")
         file.tap()
@@ -107,7 +47,7 @@ final class Screens: XCTestCase {
         photo("imported")
     }
 
-    func testMinutes() {
+    func testMinutes() throws {
         waitFor(app.buttons["光の性質"])
         app.buttons["光の性質"].tap()
         waitFor(app.staticTexts["質疑応答"])
@@ -124,12 +64,12 @@ final class Screens: XCTestCase {
         let search = app.searchFields.firstMatch
         waitFor(search)
         search.tap()
-        search.typeText("743")
+        try enter("743")
         waitFor(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '墾田永年私財法と荘園'")).firstMatch)
         photo("search")
     }
 
-    func testEditing() {
+    func testEditing() throws {
         open("議事録")
         waitFor(app.staticTexts["墾田永年私財法と荘園"].firstMatch)
         app.staticTexts["墾田永年私財法と荘園"].firstMatch.tap()
@@ -139,18 +79,20 @@ final class Screens: XCTestCase {
         waitFor(title)
         photo("editor")
         title.tap()
-        title.typeText("（復習）")
+        try press("romaji")
+        try enter("fukusyuu")
+        choose("復習")
         app.buttons["保存"].tap()
-        waitFor(app.staticTexts["墾田永年私財法と荘園（復習）"].firstMatch)
+        waitFor(app.staticTexts["墾田永年私財法と荘園復習"].firstMatch)
 
         // 閉じて開き直しても残っている
         app.terminate()
-        app.launch()
+        launch()
         open("議事録")
-        waitFor(app.staticTexts["墾田永年私財法と荘園（復習）"].firstMatch)
+        waitFor(app.staticTexts["墾田永年私財法と荘園復習"].firstMatch)
     }
 
-    func testHomework() {
+    func testHomework() throws {
         open("宿題")
         waitFor(app.staticTexts["実験レポート"])
         photo("homework")
@@ -160,9 +102,11 @@ final class Screens: XCTestCase {
         let text = field("内容")
         waitFor(text)
         text.tap()
-        text.typeText("漢字ドリル")
+        try press("romaji")
+        try enter("waーku")
+        choose("ワーク")
         app.buttons["保存"].tap()
-        waitFor(app.staticTexts["漢字ドリル"])
+        waitFor(app.staticTexts["ワーク"])
     }
 
     func testSettings() {
@@ -174,9 +118,7 @@ final class Screens: XCTestCase {
             ("OpenAI", "OpenAI"), ("ChatGPT、Claude、Manus から読む (MCP)", "MCP"), ("伏せる名前", "伏せる名前"),
         ]
         for (index, page) in pages.enumerated() {
-            scroll(to: app.staticTexts[page.0].firstMatch)
-            app.staticTexts[page.0].firstMatch.tap()
-            waitFor(app.navigationBars[page.1])
+            openSettings(page.0, title: page.1)
             photo("settings-\(index + 1)")
             app.navigationBars[page.1].buttons.firstMatch.tap()
             waitFor(app.navigationBars["設定"])

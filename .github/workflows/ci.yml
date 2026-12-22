@@ -168,7 +168,7 @@ jobs:
           export TEST_RUNNER_SCREENS="$PWD/screens"
           screens() {
             xcodebuild "$@" -project Tests/Screens.xcodeproj -scheme Screens -destination "id=$UDID" -derivedDataPath build/screens \
-              | tee screens.log | grep -E "error:|Test Case|skipped|TEST" || { tail -80 screens.log; exit 1; }
+              | tee -a screens.log | grep -E "error:|Test Case|skipped|TEST|開き直す" || { tail -80 screens.log; exit 1; }
           }
           screens test
           xcrun simctl ui "$UDID" appearance dark

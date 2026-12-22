@@ -41,6 +41,10 @@ let package = Package(
         .executableTarget(
             name: "AppModule",
             path: "Sources",
+            resources: [
+                // キーボードが使う、かな漢字変換の辞書
+                .process("Resources")
+            ],
             swiftSettings: [
                 // 各ファイルが import した部品だけを探すので、iPad でのビルドが速くなる
                 .enableUpcomingFeature("MemberImportVisibility")

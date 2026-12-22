@@ -20,6 +20,7 @@ final class AppModel {
         didSet {
             guard settings != oldValue else { return }
             attempt { try JSONFile.write(settings, to: settingsFile) }
+            AppKeyboard.shared.isEnabled = settings.appKeyboard
             if settings.engine != oldValue.engine || settings.autoSummary != oldValue.autoSummary { processor.kick() }
         }
     }
@@ -59,6 +60,8 @@ final class AppModel {
         library.onChange = { [weak self] in self?.scheduleSync() }
         recorder.onFinish = { [weak self] lesson in self?.finished(lesson) }
         models.onReady = { [weak self] in self?.processor.kick() }
+        AppKeyboard.shared.start(data: data)
+        AppKeyboard.shared.isEnabled = settings.appKeyboard
         processor.checkLastRun()
         finishOldRecordings()
     }

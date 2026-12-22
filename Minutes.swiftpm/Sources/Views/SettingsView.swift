@@ -44,6 +44,13 @@ struct SettingsView: View {
                     NavigationLink("ChatGPT、Claude、Manus から読む (MCP)") { SyncSettings() }
                     NavigationLink("伏せる名前") { NamesEditor() }
                 }
+                Section {
+                    Toggle("アプリのキーボードを使う", isOn: $model.settings.appKeyboard)
+                } header: {
+                    Text("キーボード")
+                } footer: {
+                    Text("Swift Playground では iPad のキーボードが出ないことがあるので、アプリの中のキーボードで打ちます。")
+                }
                 if !model.library.unreadable.isEmpty {
                     Section("読めなかったファイル") {
                         ForEach(model.library.unreadable, id: \.self) { Text($0) }

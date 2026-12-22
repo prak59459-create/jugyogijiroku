@@ -3,23 +3,28 @@
 // 画面と録音以外の部分を試験するための設定。アプリは Minutes.swiftpm を Swift Playground で開く。
 import PackageDescription
 
-let engineTests = Target.testTarget(name: "EngineTests", dependencies: ["MinutesCore"], path: "Tests/EngineTests")
+let sources = "Minutes.swiftpm/Sources"
 // アプリの Package.swift と同じ指定
 let settings: [SwiftSetting] = [.enableUpcomingFeature("MemberImportVisibility")]
 
+// どの OS でも動く部分
+let common: [Target] = [
+    .target(name: "MinutesTyping", path: "\(sources)/Typing", swiftSettings: settings),
+    .testTarget(name: "TypingTests", dependencies: ["MinutesTyping"], path: "Tests/TypingTests"),
+    .testTarget(name: "EngineTests", dependencies: ["MinutesCore"], path: "Tests/EngineTests"),
+]
+
 // Linux には Apple の部品がないので、GGUF のモデルを動かす部分 (Engine) だけを試験する
 #if os(Linux)
-let targets: [Target] = [
-    .target(name: "MinutesCore", path: "Minutes.swiftpm/Sources/Engine", swiftSettings: settings),
-    engineTests,
+let targets: [Target] = common + [
+    .target(name: "MinutesCore", path: "\(sources)/Engine", swiftSettings: settings)
 ]
 #else
-let targets: [Target] = [
+let targets: [Target] = common + [
     .target(
-        name: "MinutesCore", path: "Minutes.swiftpm/Sources", exclude: ["App", "Views", "Recording", "Assets.xcassets"],
-        swiftSettings: settings),
+        name: "MinutesCore", path: sources,
+        exclude: ["App", "Views", "Recording", "Keyboard", "Typing", "Resources", "Assets.xcassets"], swiftSettings: settings),
     .testTarget(name: "MinutesCoreTests", dependencies: ["MinutesCore"], path: "Tests/MinutesCoreTests", exclude: ["Samples"]),
-    engineTests,
 ]
 #endif
 

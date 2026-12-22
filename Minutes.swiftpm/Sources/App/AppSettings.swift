@@ -25,6 +25,9 @@ struct AppSettings: Codable, Equatable {
     var thinks = true
     var openAIModel = OpenAIWriter.defaultModel
 
+    /// iPad のキーボードの代わりに、アプリの中のキーボードで打つ
+    var appKeyboard = true
+
     var serverURL: URL?
     var deviceID: String?
 
@@ -48,6 +51,7 @@ extension AppSettings {
         try read(.engine, &engine)
         try read(.thinks, &thinks)
         try read(.openAIModel, &openAIModel)
+        try read(.appKeyboard, &appKeyboard)
         serverURL = try fields.decodeIfPresent(URL.self, forKey: .serverURL)
         deviceID = try fields.decodeIfPresent(String.self, forKey: .deviceID)
     }

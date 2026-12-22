@@ -1,0 +1,172 @@
+import CoreGraphics
+import UIKit
+import XCTest
+
+/// 画面の試験に共通の道具。アプリは Minutes.swiftpm からビルドし、データは Tests/demo.py で入れておく。
+/// データは試験ごとに戻さないので、ほかの試験が見る所は変えない。
+class ScreenTest: XCTestCase {
+    private(set) var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app = XCUIApplication(bundleIdentifier: "jp.jugyogijiroku.minutes")
+        app.launchArguments = ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        launch()
+    }
+
+    override func tearDown() {
+        let title = name.filter(\.isLetter)
+        photo("\(title)-end")
+        // 失敗した時に、画面に何があったかを調べる
+        if let folder, testRun?.hasSucceeded == false {
+            try? app.debugDescription.write(toFile: "\(folder)/\(title).txt", atomically: true, encoding: .utf8)
+        }
+    }
+
+    private var folder: String? { ProcessInfo.processInfo.environment["SCREENS"] }
+
+    // MARK: 起動
+
+    /// シミュレーターは時々、アプリを開いても画面が真っ黒のままで、押しても届かないことがある。その時は開き直す。
+    func launch() {
+        for _ in 0..<3 {
+            app.launch()
+            if isShowing() { return }
+            XCTContext.runActivity(named: "画面が真っ黒のままなので、開き直す") { _ in app.terminate() }
+        }
+        XCTFail("画面が真っ黒のまま")
+    }
+
+    private func isShowing() -> Bool {
+        for _ in 0..<10 {
+            // 写真を撮れない時は分からないので、そのまま先へ進む
+            guard let image = screenshot("起動した画面")?.image.cgImage else { return true }
+            if ScreenTest.brightness(of: image) > 10 { return true }
+            sleep(2)
+        }
+        return false
+    }
+
+    /// 0 から 255
+    private static func brightness(of image: CGImage) -> Int {
+        let side = 16
+        var pixels = [UInt8](repeating: 0, count: side * side)
+        pixels.withUnsafeMutableBytes { buffer in
+            let context = CGContext(
+                data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+            context?.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        return pixels.reduce(0) { $0 + Int($1) } / pixels.count
+    }
+
+    // MARK: 写真
+
+    /// 後で見た目を見るための写真
+    func photo(_ name: String) {
+        guard let folder else { return }
+        try? screenshot(name)?.pngRepresentation.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
+    }
+
+    /// 遅いシミュレーターでは撮影が時間切れになることがあり、その時は nil を返して先へ進む
+    private func screenshot(_ name: String) -> XCUIScreenshot? {
+        var found: XCUIScreenshot?
+        continueAfterFailure = true
+        defer { continueAfterFailure = false }
+        XCTExpectFailure("写真を撮れなかった: \(name)", strict: false) {
+            let taken = XCUIScreen.main.screenshot()
+            if !taken.pngRepresentation.isEmpty { found = taken }
+        }
+        return found
+    }
+
+    // MARK: 探す
+
+    func waitFor(_ element: XCUIElement, _ seconds: TimeInterval = 60, line: UInt = #line) {
+        XCTAssert(element.waitForExistence(timeout: seconds), "見つからない: \(element)", line: line)
+    }
+
+    /// 種類を問わず、条件に合う最初のもの
+    func find(_ format: String, _ words: String...) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: format, argumentArray: words)).firstMatch
+    }
+
+    /// 縦に伸びる入力欄は、OS によって種類が変わる
+    func field(_ name: String) -> XCUIElement {
+        let types = [XCUIElement.ElementType.textField, .textView].map { NSNumber(value: $0.rawValue) }
+        let predicate = NSPredicate(format: "elementType IN %@ AND (label == %@ OR placeholderValue == %@)", types, name, name)
+        return app.descendants(matching: .any).matching(predicate).firstMatch
+    }
+
+    // MARK: 操作
+
+    func open(_ tab: String) {
+        let button = app.tabBars.buttons[tab].exists ? app.tabBars.buttons[tab] : app.buttons[tab].firstMatch
+        waitFor(button)
+        button.tap()
+    }
+
+    /// 設定の項目を開く
+    func openSettings(_ row: String, title: String) {
+        scroll(to: app.staticTexts[row].firstMatch)
+        app.staticTexts[row].firstMatch.tap()
+        waitFor(app.navigationBars[title])
+    }
+
+    /// 遅いシミュレーターでは、押したことが伝わらないことがある。画面が変わらなければ、もう一度だけ押す
+    func select(_ segment: XCUIElement, toShow element: XCUIElement, line: UInt = #line) {
+        segment.tap()
+        if !element.waitForExistence(timeout: 20) { segment.tap() }
+        waitFor(element, line: line)
+    }
+
+    /// 見える所まで下へ送る
+    func scroll(to element: XCUIElement) {
+        for _ in 0..<6 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
+        waitFor(element)
+    }
+
+    // MARK: アプリのキーボード
+
+    /// 出ているキーと変換の候補の場所
+    func keyPlaces(line: UInt = #line) throws -> [String: CGRect] {
+        waitFor(find("identifier == %@", "key-delete"), line: line)
+        var places: [String: CGRect] = [:]
+        func collect(_ element: XCUIElementSnapshot) {
+            if element.identifier.hasPrefix("key-") { places[String(element.identifier.dropFirst(4))] = element.frame }
+            for child in element.children { collect(child) }
+        }
+        collect(try app.snapshot())
+        return places
+    }
+
+    private func point(_ place: CGRect) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.midX, dy: place.midY))
+    }
+
+    /// 1 つの面にあるキーを順に押す
+    func press(_ keys: String..., line: UInt = #line) throws {
+        let places = try keyPlaces(line: line)
+        for key in keys { point(try XCTUnwrap(places[key], "キーがない: \(key)", line: line)).tap() }
+    }
+
+    /// ローマ字や数字を 1 文字ずつ打つ
+    func enter(_ letters: String, line: UInt = #line) throws {
+        let places = try keyPlaces(line: line)
+        for letter in letters { point(try XCTUnwrap(places[String(letter)], "キーがない: \(letter)", line: line)).tap() }
+    }
+
+    /// 押したまま、上下左右に動かす
+    func flick(_ key: String, _ move: CGVector, line: UInt = #line) throws {
+        let start = point(try XCTUnwrap(try keyPlaces(line: line)[key], "キーがない: \(key)", line: line))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(move))
+    }
+
+    /// 変換の候補を選ぶ
+    func choose(_ text: String, line: UInt = #line) {
+        let candidate = find("identifier BEGINSWITH 'candidate-' AND label == %@", text)
+        waitFor(candidate, line: line)
+        candidate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+}
