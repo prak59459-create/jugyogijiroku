@@ -32,6 +32,13 @@ final class Screens: XCTestCase {
         button.tap()
     }
 
+    /// 遅いシミュレーターでは、押したことが伝わらないことがある。画面が変わらなければ、もう一度だけ押す
+    private func select(_ segment: XCUIElement, toShow element: XCUIElement, line: UInt = #line) {
+        segment.tap()
+        if !element.waitForExistence(timeout: 20) { segment.tap() }
+        waitFor(element, line: line)
+    }
+
     /// 見える所まで下へ送る
     private func scroll(to element: XCUIElement) {
         for _ in 0..<6 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
@@ -105,8 +112,7 @@ final class Screens: XCTestCase {
         waitFor(app.staticTexts["AIの補足"])
         photo("minutes-end")
 
-        app.buttons["文字起こし"].firstMatch.tap()
-        waitFor(app.staticTexts["いい質問ですね。一つ一つの光は反射の法則どおりに反射しています。"])
+        select(app.buttons["文字起こし"].firstMatch, toShow: app.staticTexts["いい質問ですね。一つ一つの光は反射の法則どおりに反射しています。"])
         photo("transcript")
 
         let search = app.searchFields.firstMatch
