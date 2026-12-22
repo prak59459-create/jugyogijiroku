@@ -97,16 +97,36 @@ final class Processor {
         task?.cancel()
     }
 
-    /// 前回、処理の途中でアプリが落ちていたら、自動では繰り返さない
+    /// 起動した時に、前回が処理の途中で終わっていないかを確かめる。
+    /// Swift Playground の停止ボタンで止めただけのことが多いので、1 回目は続きからやり直す。
+    /// 続けて終わった時は、メモリ不足で落ちている恐れがあるので、自動では繰り返さない。
     func checkLastRun() {
-        guard let id = crashMark else { return }
+        guard let id = crashMark else { return lastCrash = nil }
         crashMark = nil
+        if lastCrash != id, isUnfinished(id) { return lastCrash = id }
+        lastCrash = nil
         try? model.lessons.update(id) { $0.failure = "前回、処理の途中でアプリが終了しました。メモリ不足の可能性があります。ほかのアプリを閉じてからやり直してください。" }
     }
 
+    /// 頼まれなくても続きから進む授業かどうか
+    private func isUnfinished(_ id: String) -> Bool {
+        switch model.lessons.lessons[id]?.stage {
+        case .recorded: true
+        case .transcribed: model.settings.autoSummary && model.library.minutes[id] == nil
+        case .recording, .summarized, nil: false
+        }
+    }
+
+    /// いま処理している授業。処理中にアプリが終わると残る。
     private var crashMark: String? {
         get { UserDefaults.standard.string(forKey: "processing") }
         set { UserDefaults.standard.set(newValue, forKey: "processing") }
+    }
+
+    /// 前回の処理の途中で終わったため、いまやり直している授業
+    private var lastCrash: String? {
+        get { UserDefaults.standard.string(forKey: "retrying") }
+        set { UserDefaults.standard.set(newValue, forKey: "retrying") }
     }
 
     // MARK: 順番に処理する
@@ -132,6 +152,7 @@ final class Processor {
             activity = nil
             control = nil
             crashMark = nil
+            if lastCrash == id { lastCrash = nil }
             task = nil
             KeepAwake.set(.processing, false)
             kick()

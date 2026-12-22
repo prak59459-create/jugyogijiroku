@@ -17,9 +17,15 @@ final class Screens: XCTestCase {
         photo("\(name.filter(\.isLetter))-end")
     }
 
+    /// 後で見た目を見るための写真。遅いシミュレーターでは撮影が時間切れになることがあり、その時は写真だけをあきらめる
     private func photo(_ name: String) {
         guard let folder = ProcessInfo.processInfo.environment["SCREENS"] else { return }
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
+        continueAfterFailure = true
+        defer { continueAfterFailure = false }
+        XCTExpectFailure("写真を撮れなかった: \(name)", strict: false) {
+            let image = XCUIScreen.main.screenshot().pngRepresentation
+            if !image.isEmpty { try? image.write(to: URL(fileURLWithPath: "\(folder)/\(name).png")) }
+        }
     }
 
     private func waitFor(_ element: XCUIElement, _ seconds: TimeInterval = 60, line: UInt = #line) {
@@ -213,7 +219,9 @@ final class Screens: XCTestCase {
         XCUIDevice.shared.press(.home)
         sleep(5)
         app.activate()
-        app.buttons.matching(NSPredicate(format: "label CONTAINS '録音中'")).firstMatch.tap()
+        let bar = app.buttons.matching(NSPredicate(format: "label CONTAINS '録音中'")).firstMatch
+        waitFor(bar)
+        bar.tap()
         waitFor(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'アプリを離れていた'")).firstMatch)
         photo("recording-resumed")
         waitFor(app.buttons["終える"])

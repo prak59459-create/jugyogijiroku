@@ -70,7 +70,7 @@ server/
 ### 端末のファイル
 - `Documents/Minutes/` 議事録 (Markdown)
 - `Documents/Recordings/` 授業ごとのフォルダに、音声、文字起こし、授業の情報
-- 宿題、設定、同期の状態は `Application Support`、API キーと端末トークンはキーチェーン
+- 宿題、設定、同期の状態は `Application Support`、API キーと端末トークンはキーチェーン (使えない環境ではアプリの中のファイル)
 
 ### 同期
 - 端末内の Markdown が正本。名前を伏せたテキストだけを送る
