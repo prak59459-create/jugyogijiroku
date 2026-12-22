@@ -114,6 +114,43 @@ private final class TemporaryFile {
     }
     #endif
 
+    /// 標準のモデルの形式 (Q4_0) を変えても、重みの値は変わらない
+    @Test func keepsQ4Weights() throws {
+        // 倍率は、普通の値・負・0・とても小さい値
+        let scales: [Float] = [0.0123, -0.5, 0, 6e-6, -3e-5, 1.75, 0.0009, -1.0e-3]
+        var source: [UInt8] = []
+        for (block, scale) in scales.enumerated() {
+            let bits = Half.fromFloat(scale)
+            source += [UInt8(bits & 0xFF), UInt8(bits >> 8)]
+            source += (0..<16).map { UInt8(truncatingIfNeeded: $0 * 37 + block * 91 + 5) }
+        }
+        let columns = scales.count * 32
+        var expected = [Float](repeating: 0, count: columns)
+        var values = [Float](repeating: 0, count: columns)
+        // 8 バイトずつ書くので、置き場所を 8 の倍数にそろえる
+        var nibbles = [UInt64](repeating: 0, count: columns / 16)
+        var params = [UInt16](repeating: 0, count: scales.count * 2)
+        try source.withUnsafeBytes { source in
+            try GGUFQuant.dequantize(.q4_0, source: source.baseAddress!, count: columns, into: &expected)
+            try nibbles.withUnsafeMutableBytes { nibbles in
+                try params.withUnsafeMutableBufferPointer { params in
+                    let target = GGUFGroupQuant.RowTarget(
+                        nibbles: nibbles.baseAddress!.assumingMemoryBound(to: UInt8.self), high: nil, params: params.baseAddress!)
+                    try GGUFGroupQuant.packRow(
+                        type: .q4_0, source: source.baseAddress!, columns: columns, bits: 4, into: target, scratch: .init(columns: columns))
+                    for column in 0..<columns {
+                        let byte = target.nibbles[column / 2]
+                        let q = column % 2 == 0 ? byte & 15 : byte >> 4
+                        let scale = GGUFQuant.half(target.params[column / 32 * 2])
+                        let minimum = GGUFQuant.half(target.params[column / 32 * 2 + 1])
+                        values[column] = Float(q) * scale + minimum
+                    }
+                }
+            }
+        }
+        #expect(values == expected)
+    }
+
     @Test func tokenizes() throws {
         let files = try GGUFTokenizer.files(from: try GGUFFile.open(fixtures.appending(path: "tiny-lfm3.gguf")))
         let tokenizer = try HFTokenizer(tokenizerJSON: files.tokenizerJSON, tokenizerConfigJSON: files.tokenizerConfigJSON)

@@ -90,6 +90,7 @@ enum GGUFGroupQuant {
     static func packRow(type: GGUFTensorType, source: UnsafeRawPointer, columns: Int, bits: Int,
                         into target: RowTarget, scratch: Scratch) throws {
         guard columns % groupSize == 0, columns <= scratch.capacity else { throw GGUFError.invalid("group row width \(columns)") }
+        if type == .q4_0, bits == 4 { return copyQ4_0(source, groups: columns / groupSize, into: target) }
         let levels = Float(bits == 5 ? 31 : 15)
         try GGUFQuant.dequantize(type, source: source, count: columns, into: scratch.values)
         let groups = columns / groupSize
@@ -118,6 +119,40 @@ enum GGUFGroupQuant {
                 write(group: group, values: values, a: (high - low) / levels, b: low, levels: levels, bits: bits, into: target)
             }
         }
+    }
+
+    /// Q4_0 の 1 ブロック（倍率 d と 4 ビットの整数 32 個。値 = d × (q − 8)）は、並べ替えるだけで 1 つの組になる。
+    /// 標準のモデルはほとんどがこの形式。最適化なしのビルド（Swift Playground）でも速いよう、1 個ずつではなく 64 ビットの整数でまとめて行う。
+    private static func copyQ4_0(_ source: UnsafeRawPointer, groups: Int, into target: RowTarget) {
+        // 1 ブロックは 9 語（倍率と 16 バイト）。i バイト目の下位 4 ビットが i 番目、上位 4 ビットが 16 + i 番目の整数
+        var words = source.assumingMemoryBound(to: UInt16.self)
+        var nibbles = UnsafeMutableRawPointer(target.nibbles).assumingMemoryBound(to: UInt64.self)
+        var params = target.params
+        let low: UInt64 = 0x0F0F_0F0F_0F0F_0F0F
+        var group = 0
+        while group < groups {
+            let scale = words[0], exponent = scale & 0x7C00
+            params[0] = scale
+            // 下限 −8 × d は、符号を変えて指数を 3 増やすだけ（とても小さい・大きい時だけ計算する）
+            params[1] = exponent != 0 && exponent < 0x7000
+                ? (scale ^ 0x8000) &+ 0x0C00 : half(max(-65504, min(65504, -8 * GGUFQuant.half(scale))))
+            // 元の 16 バイトは 8 の倍数の位置にないので、書き出し先に写してから読む
+            UnsafeMutableRawPointer(nibbles).copyMemory(from: words + 1, byteCount: 16)
+            let first = nibbles[0], second = nibbles[1]
+            nibbles[0] = squeeze(first & low) | squeeze(second & low) &<< 32
+            nibbles[1] = squeeze((first &>> 4) & low) | squeeze((second &>> 4) & low) &<< 32
+            words += 9
+            nibbles += 2
+            params += 2
+            group &+= 1
+        }
+    }
+
+    /// 下位 4 ビットだけを使っている 8 バイトを、4 バイトに詰める
+    private static func squeeze(_ bytes: UInt64) -> UInt64 {
+        var value = (bytes | bytes &>> 4) & 0x00FF_00FF_00FF_00FF
+        value = (value | value &>> 8) & 0x0000_FFFF_0000_FFFF
+        return (value | value &>> 16) & 0xFFFF_FFFF
     }
 
     /// 1 ブロックの「整数が全部 0」「全部 1」のときの値を scratch.zeros / ones に入れる
