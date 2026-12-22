@@ -38,7 +38,9 @@ enum Search {
     }
 
     static func snippet(_ terms: [String], in text: String, length: Int = 60) -> String {
-        for line in text.components(separatedBy: "\n") {
+        let lines = text.components(separatedBy: "\n")
+        for line in lines where range(of: terms, in: line) != nil {
+            let line = plain(line)
             guard let found = range(of: terms, in: line) else { continue }
             let start = line.index(found.lowerBound, offsetBy: -length / 3, limitedBy: line.startIndex) ?? line.startIndex
             let end = line.index(start, offsetBy: length, limitedBy: line.endIndex) ?? line.endIndex
@@ -46,6 +48,13 @@ enum Search {
             let tail = end < line.endIndex ? "…" : ""
             return "\(head)\(line[start..<end])\(tail)"
         }
-        return String(text.prefix(length))
+        // 題名や科目名だけで見つかった時は、本文の初めを出す
+        let first = lines.lazy.filter { !$0.hasPrefix("#") }.map(plain).first { !$0.isEmpty }
+        return String((first ?? "").prefix(length))
+    }
+
+    /// 「-」「**」「[28:40]」などの記号を外す
+    private static func plain(_ line: String) -> String {
+        NoteLine(line).text.replacing(#/^#+\s*|\*\*/#, with: "")
     }
 }

@@ -139,8 +139,16 @@ import Testing
     @Test func ignoresWidthAndCase() {
         #expect(Search.find(Search.terms("abc 光"), in: minutes) != nil)
         #expect(Search.find(Search.terms("ふぁいばー"), in: minutes) == nil)
-        #expect(Search.find(Search.terms("全反射　理科"), in: minutes)?.snippet == "- 光ファイバーは全反射を使う")
+        #expect(Search.find(Search.terms("全反射　理科"), in: minutes)?.snippet == "光ファイバーは全反射を使う")
         #expect(Search.find([], in: minutes) == nil)
+    }
+
+    @Test func showsPlainText() {
+        let history = Minutes(
+            date: day("2027-05-13"), period: 1, subject: "社会", title: "奈良時代", body: "## 要点\n\n- **743年**に墾田永年私財法が出た。 [28:40]\n\n## 人物・年号\n\n- 聖武天皇")
+        #expect(Search.find(["743"], in: history)?.snippet == "743年に墾田永年私財法が出た。")
+        #expect(Search.find(["人物"], in: history)?.snippet == "人物・年号")
+        #expect(Search.find(["奈良"], in: history)?.snippet == "743年に墾田永年私財法が出た。")
     }
 
     @Test func findsTimeInTranscript() {
