@@ -46,8 +46,10 @@ enum ScheduleCheck {
                     item.due.map { exam.contains($0.description) } ?? (likeness(exam, item.text) >= 0.5)
                 }
                 if !isListed {
-                    exams.append(line.replacing(#/^\s*[-*]\s*\[[ xX]\]\s*/#, with: "- ")
-                        .replacing(#/[（(]\s*期限\s*[:：]\s*不明\s*[）)]|期限\s*[:：]\s*/#, with: ""))
+                    // 「宿題はありません。小テストをします。」と、1行に続けて書くことがある
+                    let text = item.text.replacing(#/^(?:(?:今日|今回|本日)は、?)?宿題は(?:特に)?(?:ありません|なし|ないです)[。、]?\s*/#, with: "")
+                    let date = item.due.map { text.contains($0.description) ? "" : "（\($0)）" } ?? ""
+                    exams.append("- \(text)\(date)\(marks(NoteLine(line).times))")
                 }
                 continue
             }
@@ -80,7 +82,7 @@ enum ScheduleCheck {
         // AI が飛ばしたテスト
         for notice in upcoming where !notice.asks {
             if exams.contains(where: { $0.contains(notice.day.description) }) { continue }
-            exams.append("- \(notice.text)（\(notice.day)）[\(Clock.text(notice.time))]")
+            exams.append("- \(notice.text)（\(notice.day)）\(marks([notice.time]))")
         }
 
         sections[homeworkIndex].lines = homework.isEmpty ? [none] : homework
@@ -91,8 +93,10 @@ enum ScheduleCheck {
     private static let none = "なし"
 
     private static func homeworkLine(_ text: String, due: Day?, times: [Double]) -> String {
-        "- [ ] \(text)（期限: \(due?.description ?? "不明")）" + times.map { "[\(Clock.text($0))]" }.joined()
+        "- [ ] \(text)（期限: \(due?.description ?? "不明")）\(marks(times))"
     }
+
+    private static func marks(_ times: [Double]) -> String { times.map { "[\(Clock.text($0))]" }.joined() }
 
     // MARK: 日付を言った所
 

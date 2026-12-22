@@ -91,6 +91,9 @@ import Testing
         let history = passages((2730, "今日は宿題はありません。来週の木曜に小テストをします。範囲は44ページから49ページ。"), on: "2027-05-13", next: nil)
         #expect(ScheduleCheck.correct(body("- [ ] 小テスト（期限: 2027-05-20）", "なし"), passages: history, on: day("2027-05-13"))
             == body("なし", "- 小テスト（2027-05-20）"))
+        let joined = "- [ ] 今日は宿題はありません。来週の木曜日（2027-05-20）に小テストをします。範囲は教科書の44ページから49ページです。（期限: 2027-05-20）[45:30]"
+        #expect(ScheduleCheck.correct(body(joined, "なし"), passages: history, on: day("2027-05-13"))
+            == body("なし", "- 来週の木曜日に小テストをします。範囲は教科書の44ページから49ページです（2027-05-20）[45:30]"))
         #expect(ScheduleCheck.correct(body("なし", "なし"), passages: history, on: day("2027-05-13"))
             == body("なし", "- 来週の木曜に小テストをします。範囲は44ページから49ページ（2027-05-20）[45:30]"))
     }

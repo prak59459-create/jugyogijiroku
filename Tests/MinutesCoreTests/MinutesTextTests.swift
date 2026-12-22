@@ -83,7 +83,7 @@ import Testing
     @Test func putsAnswersOnTheirOwnLines() throws {
         let output = "## 質疑応答\n- Q: 何が違うのか？ A: 今につながっている。[12:25]\n- Q: だめか？\n  A: 使える。\n- A: 補足\n- なし"
         let result = try MinutesText.parse(output, headings: ["質疑応答"], subject: "英語")
-        #expect(result.body == "## 質疑応答\n\n- Q: 何が違うのか？\n  - A: 今につながっている。[12:25]\n- Q: だめか？\n  - A: 使える。\n  - A: 補足\nなし")
+        #expect(result.body == "## 質疑応答\n\n- Q: 何が違うのか？\n  - A: 今につながっている。[12:25]\n- Q: だめか？\n  - A: 使える。\n  - A: 補足")
     }
 
     /// どれも実際にモデルが書いたもの。例文や先生の説明は質問ではない。
@@ -122,6 +122,16 @@ import Testing
             """)
         let none = "## 質疑応答\n- Q: She has already left home.\n  - A: 今もう家にいない。\n## 宿題\n- [ ] 次回：経験"
         #expect(try MinutesText.parse(none, headings: ["質疑応答", "宿題"], subject: "英語").body == "## 質疑応答\n\nなし\n\n## 宿題\n\nなし")
+    }
+
+    /// 題名の後に、いくつかの見出しだけをもう一度書くことがある
+    @Test func stopsAfterTitle() throws {
+        let copy = "## 要点\n- A\n## 宿題\n- [ ] ワーク\n- なし\n## 次回\nなし\n## AIの補足\n- B\n## 題名\n光の性質\n"
+        #expect(!MinutesText.isStartingOver(copy))
+        #expect(MinutesText.isStartingOver(copy + "\n## 宿"))
+        #expect(!MinutesText.isStartingOver("## 題名\n光の性質\n\n## 要点"))
+        let result = try MinutesText.parse(copy + "\n## AIの補足\n- C\n## 次回\n凸レンズ", headings: ["要点", "宿題", "次回", "AIの補足"], subject: "理科")
+        #expect(result == .init(title: "光の性質", body: "## 要点\n\n- A\n\n## 宿題\n\n- [ ] ワーク\n\n## 次回\n\n凸レンズ\n\n## AIの補足\n\n- B"))
     }
 
     @Test func ordersHeadingsAndKeepsExtras() throws {
@@ -180,6 +190,7 @@ import Testing
         #expect(HomeworkExtractor.item("- [ ] ワーク38ページから41ページを次の授業（2027-05-20）までにやってきて、丸つけまで自分でやる。 [44:40]")
             == .init(text: "ワーク38ページから41ページを次の授業までにやってきて、丸つけまで自分でやる", due: day("2027-05-20"), done: false))
         #expect(HomeworkExtractor.item("- [ ] 線を引く。期限: 2027-09-20（来週の月曜日）[40:05]") == .init(text: "線を引く", due: day("2027-09-20"), done: false))
+        #expect(HomeworkExtractor.item("- [ ] ワークの24ページから26ページを集める（来週月曜日：2027-04-19）") == .init(text: "ワークの24ページから26ページを集める", due: day("2027-04-19"), done: false))
         #expect(HomeworkExtractor.item("- [ ] なし（期限: 不明）") == nil)
         #expect(HomeworkExtractor.item("- なし") == nil)
         #expect(HomeworkExtractor.item("なし") == nil)

@@ -54,7 +54,8 @@ struct LlamaTests {
         return (lesson, Transcript(utterances: lines.map { Utterance(start: $0.0, end: $0.0 + 20, speaker: $0.1, text: $0.2) }, complete: true))
     }
 
-    @Test(.timeLimit(.minutes(10))) func writesMinutes() async throws {
+    /// GPU がない Mac では 10 分を超えることがある
+    @Test(.timeLimit(.minutes(20))) func writesMinutes() async throws {
         try LocalModel.standard.verify(model)
         var options = LlamaRunner.Options()
         options.thinkingTokens = 300

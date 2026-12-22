@@ -91,8 +91,12 @@ enum MinutesText {
 
         /// 中身がある最初の1回分だけを使う
         func lines(for heading: String) -> [String] {
-            let found = written.map { copy in removingRepeats(copy.filter { same($0.heading, heading) }.flatMap(\.lines).map(none)) }
-            let lines = found.first { !$0.isEmpty && $0 != ["なし"] } ?? ["なし"]
+            let found = written.map { copy -> [String] in
+                // 内容を書いた後に「なし」と付けることがある
+                let lines = copy.filter { same($0.heading, heading) }.flatMap(\.lines).map(none).filter { $0 != "なし" }
+                return removingRepeats(lines)
+            }
+            let lines = found.first { !$0.isEmpty } ?? ["なし"]
             if same(heading, SubjectTemplate.homework) {
                 // 次の授業の内容を、宿題にも書くことがある
                 let homework = lines.filter { !$0.contains(#/^\s*[-*]\s*(?:\[[ xX]\]\s*)?次回\s*[:：]/#) }
@@ -112,18 +116,25 @@ enum MinutesText {
         return Generated(title: title(from: titles, subject: subject) ?? "\(subject)の授業", body: body(from: result))
     }
 
-    /// 小さいモデルは、書き終えた後にもう一度最初から書くことがある。最初の見出しがまた出てきた所で分ける。
+    /// 小さいモデルは、書き終えた後にもう一度書くことがある。
+    /// 最初の見出しがまた出てきた所か、最後に書く「題名」の次の見出しで分ける。
     private static func copies(in text: String) -> [[String]] {
         var copies: [[String]] = [[]]
         var first: String?
+        var headings: [String] = []
         for line in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") where !line.hasPrefix("```") && !line.hasPrefix("---") {
             // 「- - [ ] 宿題」「### ## 要点」のように、行頭の記号が重なることがある
             var line = line.replacing(#/^(\s*)[-*]\s+(?=[-*]\s)/#) { String($0.1) }.replacing(#/^(?:#+\s+)+(?=##\s)/#, with: "")
             // 「★」は大事な所を AI に伝える印。まねして、関係のない行にも付けることがある。
             line = line.replacing(#/\s*★\s*/#, with: " ").replacing(#/\s+$/#, with: "")
             if let heading = heading(line) {
-                if let first, same(heading, first) { copies.append([]) }
+                let isAfterTitle = headings.count > 3 && same(headings[headings.count - 1], SubjectTemplate.title)
+                if isAfterTitle || first.map({ same(heading, $0) }) == true {
+                    copies.append([])
+                    headings = []
+                }
                 first = first ?? heading
+                headings.append(heading)
             }
             copies[copies.count - 1].append(line)
         }
