@@ -14,6 +14,7 @@ concurrency:
 
 env:
   MODEL_SHA: 43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452
+  MODEL_URL: https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LFM3-1.7B-QAD-Q4_0.gguf
 
 jobs:
   server:
@@ -33,6 +34,25 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+
+  engine:
+    name: 端末内の AI の計算
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Swift とモデルを取得
+        run: |
+          mkdir swift
+          curl -fsSL --retry 3 "$MODEL_URL" -o model.gguf &
+          curl -fsSL --retry 3 https://download.swift.org/swift-6.1.2-release/ubuntu2404/swift-6.1.2-RELEASE/swift-6.1.2-RELEASE-ubuntu24.04.tar.gz | tar xz -C swift --strip-components=1
+          wait $!
+          echo "$PWD/swift/usr/bin" >> "$GITHUB_PATH"
+      - run: swift build --build-tests -c release -Xswiftc -enable-testing
+      - name: llama.cpp の結果と比べる
+        env:
+          MINUTES_GGUF: ${{ github.workspace }}/model.gguf
+        run: swift test --skip-build -c release -Xswiftc -enable-testing
 
   core:
     name: 保存・同期・議事録づくり
@@ -60,38 +80,50 @@ jobs:
           key: model-${{ env.MODEL_SHA }}
       - name: 標準のモデルを取得
         if: steps.model.outputs.cache-hit != 'true'
-        run: curl -fL --retry 3 -o model.gguf https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LFM3-1.7B-QAD-Q4_0.gguf
+        run: curl -fL --retry 3 -o model.gguf "$MODEL_URL"
       - run: xcodebuild -version && swift --version
       - run: swift build --build-tests
       - name: 試験
         env:
           MINUTES_SERVER: http://127.0.0.1:8799
           MINUTES_PASSWORD: test-password-1234
-          MINUTES_GGUF: ${{ github.workspace }}/model.gguf
         run: swift test --skip-build
+      # メモリを多く使うので、1 つずつ行う
+      - name: 標準のモデルで議事録を作る
+        env:
+          MINUTES_GGUF: ${{ github.workspace }}/model.gguf
+        run: swift test --skip-build --no-parallel --filter "RealModelTests|LocalWriterTests"
       - name: 文字起こし（Apple のデータが使える時だけ）
         continue-on-error: true
         run: |
           say -v Kyoko -o "$RUNNER_TEMP/speech.aiff" "今日は光の性質に入ります。光はまっすぐ進みます。でこぼこした面では、いろんな方向に反射します。これを乱反射と言います。"
           MINUTES_SPEECH="$RUNNER_TEMP/speech.aiff" swift test --skip-build --filter SpeechTests
 
-  app:
-    name: アプリ
-    runs-on: macos-26
-    timeout-minutes: 60
+  playground:
+    name: iPad の Swift Playground で壊れる書き方
+    # Apple シリコンの Mac は空きが少なく、始まらないまま取り消されることが多い
+    runs-on: macos-26-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
-      - run: xcodebuild -version && xcrun simctl list devices available
-      - name: iPad 用にビルド (GGUF 入り)
+      - run: xcodebuild -version && swift --version
+      - name: GPU のプログラムが iPad 用にコンパイルできるか確かめる
+        run: Tests/ci/check_metal.sh metal3.2 metal4.0
+      - name: プレビューで壊れる書き方がないか確かめる
+        if: ${{ !cancelled() }}
         run: |
-          set -o pipefail
-          xcodebuild build -project Minutes.xcodeproj -scheme Minutes -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO | tee device.log | grep -E "error:|warning:.*Minutes.swiftpm|BUILD" || { tail -50 device.log; exit 1; }
-          APP=build/device/Build/Products/Release-iphoneos/Minutes.app
-          ls "$APP" "$APP/Frameworks/llama.framework"
-          plutil -p "$APP/Info.plist"
-          test "$(plutil -extract UIBackgroundModes.0 raw "$APP/Info.plist")" = audio
-          plutil -extract NSMicrophoneUsageDescription raw "$APP/Info.plist"
+          python3 Tests/ci/check_preview_literals.py "$RUNNER_TEMP/preview" -- \
+            -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target "$(uname -m)-apple-ios26.0-simulator" -swift-version 5 -parse-as-library \
+            -module-name AppModule -enable-upcoming-feature MemberImportVisibility $(find Minutes.swiftpm/Sources -name '*.swift' | sort)
+
+  app:
+    name: アプリ
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: xcodebuild -version && swift --version && xcrun simctl list devices available
+      # Swift Playground と同じく、最適化なしでビルドする
       - name: Swift Playground の形式でビルド
         run: |
           set -o pipefail
@@ -100,7 +132,14 @@ jobs:
           xcrun simctl boot "$UDID"
           cd Minutes.swiftpm
           xcodebuild build -scheme Minutes -destination "id=$UDID" -derivedDataPath ../build/playground | tee ../playground.log | grep -E "error:|BUILD" || { tail -50 ../playground.log; exit 1; }
+      # Swift Playground は警告もすべて表示する
+      - name: 警告がないか確かめる
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          if grep -E "Sources/.*\.swift:[0-9]+:[0-9]+: warning:" playground.log | sort -u; then exit 1; fi
       - name: 画面を操作して確かめる
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           APP=$(find build/playground/Build/Products -maxdepth 2 -name '*.app' | head -1)
@@ -110,10 +149,25 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
           xcrun simctl privacy "$UDID" grant microphone "$ID"
           python3 Tests/demo.py "$(xcrun simctl get_app_container "$UDID" "$ID" data)"
+          # 「ファイル」の「この iPad 内」に、取り込む音声を置く
+          files() {
+            for info in ~/Library/Developer/CoreSimulator/Devices/"$UDID"/data/Containers/Shared/AppGroup/*/.com.apple.mobile_container_manager.metadata.plist; do
+              if [ "$(plutil -extract MCMMetadataIdentifier raw "$info")" = group.com.apple.FileProvider.LocalStorage ]; then echo "$(dirname "$info")/File Provider Storage"; fi
+            done
+          }
+          FILES=$(files)
+          if [ -z "$FILES" ]; then
+            # 「ファイル」を一度開くと、置き場所ができる
+            xcrun simctl launch "$UDID" com.apple.DocumentsApp && sleep 20
+            FILES=$(files)
+          fi
+          mkdir -p "$FILES"
+          say -o "$RUNNER_TEMP/memo.aiff" "This is a recording of a lesson."
+          afconvert -f m4af -d aac "$RUNNER_TEMP/memo.aiff" "$FILES/memo-recording.m4a"
           mkdir -p screens
           export TEST_RUNNER_SCREENS="$PWD/screens"
           screens() {
-            xcodebuild "$@" -project Minutes.xcodeproj -scheme Screens -destination "id=$UDID" -derivedDataPath build/screens \
+            xcodebuild "$@" -project Tests/Screens.xcodeproj -scheme Screens -destination "id=$UDID" -derivedDataPath build/screens \
               | tee screens.log | grep -E "error:|Test Case|skipped|TEST" || { tail -80 screens.log; exit 1; }
           }
           screens test
@@ -123,5 +177,7 @@ jobs:
         if: always()
         with:
           name: screens
-          path: screens
+          path: |
+            screens
+            screens.log
           if-no-files-found: ignore

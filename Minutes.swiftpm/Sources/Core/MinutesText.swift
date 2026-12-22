@@ -161,7 +161,7 @@ enum MinutesText {
         let questions = lines.filter { line in
             if let match = line.wholeMatch(of: #/\s*[-*]\s*Q[:：]\s*(.+)/#) {
                 isQuestion = asks(String(match.1))
-            } else if let first = line.first, first != " " {
+            } else if !line.isEmpty, !line.hasPrefix(" ") {
                 isQuestion = true
             }
             return isQuestion

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// ノート風の見た目に使う色
 enum Paper {

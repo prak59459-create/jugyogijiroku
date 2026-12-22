@@ -17,8 +17,8 @@ struct NoteLine: Equatable {
     var times: [Double] = []
 
     init(_ line: String) {
-        let spaces = line.prefix { $0 == " " || $0 == "\t" || $0 == "　" }
-        indent = min(spaces.reduce(0) { $0 + ($1 == " " ? 1 : 2) } / 2, 4)
+        let spaces = line.prefix { $0 == Character(" ") || $0 == Character("\t") || $0 == Character("　") }
+        indent = min(spaces.reduce(0) { $0 + ($1 == Character(" ") ? 1 : 2) } / 2, 4)
         var rest = String(line.dropFirst(spaces.count))
         if let match = rest.prefixMatch(of: #/#{3,6}\s+/#) {
             kind = .heading

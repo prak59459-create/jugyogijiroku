@@ -48,7 +48,7 @@ enum PlainMath {
 
     private static func grouped(_ text: String) -> String {
         let text = text.trimmingCharacters(in: .whitespaces)
-        return text.allSatisfy { $0.isLetter || $0.isNumber || $0 == "√" } ? text : "(\(text))"
+        return text.allSatisfy { $0.isLetter || $0.isNumber || $0 == Character("√") } ? text : "(\(text))"
     }
 
     private static func script(_ text: String, _ table: [Character: Character], _ mark: String) -> String {

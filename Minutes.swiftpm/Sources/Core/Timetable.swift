@@ -53,6 +53,20 @@ struct Timetable: Codable, Equatable {
         return periods.last { $0.start - 10 <= now && now < $0.end }
     }
 
+    /// 録音の日時と長さから、どの授業かを推測する。
+    /// 日時は録り始めのことも録り終わりのこともあるので、授業と長く重なる方を採る。
+    func guess(recordedAt date: Date, seconds: Double) -> (slot: Slot, start: Date)? {
+        var best: (slot: Slot, start: Date, overlap: Double)?
+        for start in [date, date.addingTimeInterval(-seconds)] {
+            let from = Double(Timetable.minutes(of: start)), to = from + seconds / 60
+            for slot in slots(on: Day(start)) {
+                let overlap = min(to, Double(slot.period.end)) - max(from, Double(slot.period.start))
+                if overlap > max(best?.overlap ?? 0, 0) { best = (slot, start, overlap) }
+            }
+        }
+        return best.map { ($0.slot, $0.start) }
+    }
+
     /// その日より後で、同じ科目がある最初の日
     func nextDay(of subject: String, after day: Day) -> Day? {
         (1...14).lazy.map { day.adding($0) }.first { next in slots(on: next).contains { $0.subject == subject } }

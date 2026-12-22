@@ -1,15 +1,23 @@
 import Foundation
 import Observation
 
-/// GGUF モデルのダウンロードと保管
+/// 端末内の AI のモデルを、ダウンロードして使える形に変える。
+/// アプリを離れると止まるが、途中までの分は残り、戻ると続きから進む。
 @MainActor @Observable
 final class ModelStore {
     enum State: Equatable {
         case missing
         case downloading(Double)
         case verifying
+        case converting(Double)
         case ready
         case failed(String)
+    }
+
+    enum Failure: LocalizedError {
+        case noSpace
+
+        var errorDescription: String? { "空き容量が足りません。3GB 以上あけてください。" }
     }
 
     let model = LocalModel.standard
@@ -17,145 +25,121 @@ final class ModelStore {
     /// モデルが使えるようになった時に呼ぶ
     @ObservationIgnored var onReady: () -> Void = {}
 
-    @ObservationIgnored private let folder: URL
-    @ObservationIgnored private var session: URLSession?
-    @ObservationIgnored private var resumeData: Data?
+    /// 使える形に変えたモデルのフォルダ
+    let folder: URL
+    /// ダウンロードした GGUF。変え終わったら消す。
+    @ObservationIgnored private let source: URL
+    @ObservationIgnored private var task: Task<Void, Never>?
 
     init(data: URL) throws {
-        var folder = data.appending(path: "Models", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var root = data.appending(path: "Models", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         // 取り直せるファイルなので、バックアップの容量を使わない
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
-        try folder.setResourceValues(values)
-        self.folder = folder
-        guard LlamaRunner.isAvailable else { return }
-        if FileManager.default.fileExists(atPath: url.path) {
-            state = .ready
-        } else if FileManager.default.fileExists(atPath: received.path) {
-            verify()
-        } else {
-            reconnect()
+        try root.setResourceValues(values)
+        source = root.appending(path: LocalModel.standard.file)
+        folder = source.deletingPathExtension()
+        if LocalModel.isConverted(folder) { state = .ready }
+    }
+
+    /// 途中で止まっていたら、続きから進める
+    func becameActive() {
+        if state != .ready, exists(source) || exists(ResumableDownload.partial(of: source)) { install() }
+    }
+
+    func install() {
+        guard task == nil else { return }
+        KeepAwake.set(.model, true)
+        task = Task {
+            do {
+                try await download()
+                try await verify()
+                try await convert()
+                state = .ready
+            } catch is CancellationError {
+                state = .missing
+            } catch {
+                state = .failed(error.localizedDescription)
+            }
+            task = nil
+            KeepAwake.set(.model, false)
+            if state == .ready { onReady() }
         }
     }
 
-    var url: URL { folder.appending(path: model.file) }
-    private var received: URL { folder.appending(path: "\(model.file).download") }
-
-    // MARK: ダウンロード
-
-    /// アプリを閉じている間も iPadOS が続きをダウンロードする
-    private func makeSession() -> URLSession {
-        if let session { return session }
-        let configuration = URLSessionConfiguration.background(withIdentifier: "model-download")
-        configuration.sessionSendsLaunchEvents = false
-        let delegate = DownloadDelegate(destination: received) { [weak self] event in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.handle(event) } }
-        }
-        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
-        self.session = session
-        return session
-    }
-
-    /// 前回のダウンロードが続いていれば、その状態を表示する
-    private func reconnect() {
-        let session = makeSession()
-        Task {
-            if let task = await session.allTasks.first, state == .missing { state = .downloading(task.progress.fractionCompleted) }
-        }
-    }
-
-    func download() {
-        let session = makeSession()
-        state = .downloading(0)
-        let task = resumeData.map { session.downloadTask(withResumeData: $0) } ?? session.downloadTask(with: model.url)
-        resumeData = nil
-        task.countOfBytesClientExpectsToReceive = model.bytes
-        task.resume()
-    }
-
+    /// やめて、途中までの分も消す
     func cancel() {
-        let session = makeSession()
-        Task {
-            for task in await session.allTasks { task.cancel() }
-            state = .missing
-        }
+        task?.cancel()
+        for file in [source, ResumableDownload.partial(of: source)] where exists(file) { try? FileManager.default.removeItem(at: file) }
     }
 
     func delete() throws {
-        try FileManager.default.removeItem(at: url)
+        try FileManager.default.removeItem(at: folder)
         state = .missing
     }
 
-    private func handle(_ event: DownloadDelegate.Event) {
-        switch event {
-        case .progress(let bytes):
-            state = .downloading(min(Double(bytes) / Double(model.bytes), 1))
-        case .received:
-            verify()
-        case .failed(let error):
-            let error = error as NSError
-            if error.code == NSURLErrorCancelled { return }
-            resumeData = error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
-            state = .failed(error.localizedDescription)
+    // MARK: 手順
+
+    private func download() async throws {
+        guard !exists(source) else { return }
+        let done = ResumableDownload.size(of: ResumableDownload.partial(of: source))
+        state = .downloading(Double(done) / Double(model.bytes))
+        // 残りのダウンロードと、使える形に変えたもの（GGUF より 1 割ほど大きい）が入るか
+        guard Storage.free > (model.bytes - done) + model.bytes / 10 * 12 + 300_000_000 else { throw Failure.noSpace }
+        try await ResumableDownload.run(from: model.url, to: source, bytes: model.bytes) { [weak self] bytes in
+            Task { @MainActor [weak self] in self?.show(downloaded: bytes) }
         }
     }
 
-    private func verify() {
+    private func show(downloaded bytes: Int64) {
+        if case .downloading = state { state = .downloading(Double(bytes) / Double(model.bytes)) }
+    }
+
+    private func verify() async throws {
         state = .verifying
-        let (model, received, url) = (model, received, url)
-        Task {
-            do {
-                try await Task.detached(priority: .userInitiated) {
-                    try model.verify(received)
-                    try FileManager.default.moveItem(at: received, to: url)
-                }.value
-                state = .ready
-                onReady()
-            } catch {
-                try? FileManager.default.removeItem(at: received)
-                state = .failed(error.localizedDescription)
+        let (model, source) = (self.model, self.source)
+        do {
+            try await run { try model.verify(source) }
+        } catch let error as LocalModel.Failure {
+            // 壊れているので、次は最初から取り直す
+            try? FileManager.default.removeItem(at: source)
+            throw error
+        }
+    }
+
+    private func convert() async throws {
+        state = .converting(0)
+        let (source, folder) = (self.source, self.folder)
+        try await run { [weak self] in
+            var last = 0
+            try LocalModel.convert(source, to: folder) { ratio in
+                let percent = Int(ratio * 100)
+                guard percent > last else { return }
+                last = percent
+                Task { @MainActor [weak self] in self?.show(converted: ratio) }
             }
         }
+        try? FileManager.default.removeItem(at: source)
     }
+
+    private func show(converted ratio: Double) {
+        if case .converting = state { state = .converting(ratio) }
+    }
+
+    /// 時間のかかる処理を、画面を止めずに行う
+    private func run(_ work: @escaping @Sendable () throws -> Void) async throws {
+        let task = Task.detached(priority: .userInitiated) { try work() }
+        try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+
+    private func exists(_ file: URL) -> Bool { FileManager.default.fileExists(atPath: file.path) }
 }
 
-private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
-    enum Event: Sendable {
-        case progress(Int64)
-        case received
-        case failed(any Error)
-    }
-
-    private let destination: URL
-    private let onEvent: @Sendable (Event) -> Void
-
-    init(destination: URL, onEvent: @escaping @Sendable (Event) -> Void) {
-        self.destination = destination
-        self.onEvent = onEvent
-    }
-
-    func urlSession(
-        _ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
-        totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64
-    ) {
-        onEvent(.progress(totalBytesWritten))
-    }
-
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        // この関数を抜けると location は消えるので、ここで移す
-        do {
-            let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
-            guard (200..<300).contains(status) else { throw URLError(.badServerResponse) }
-            if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
-            try FileManager.default.moveItem(at: location, to: destination)
-            onEvent(.received)
-        } catch {
-            onEvent(.failed(error))
-        }
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
-        if let error { onEvent(.failed(error)) }
+enum Storage {
+    /// 空き容量（バイト）
+    static var free: Int64 {
+        let values = try? URL.documentsDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        return values?.volumeAvailableCapacityForImportantUsage ?? .max
     }
 }

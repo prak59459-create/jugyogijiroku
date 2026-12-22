@@ -84,6 +84,21 @@ import Testing
         #expect(try at(15, 30) == nil)
     }
 
+    /// 2027-04-12 は、1時間目 (8:50–9:40) が国語、2時間目 (9:50–10:40) が理科
+    @Test func guessesLessonOfRecording() throws {
+        func guess(_ hour: Int, _ minute: Int, minutes: Double) throws -> (String, Int)? {
+            let date = try #require(Day.calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day("2027-04-12").date))
+            return timetable.guess(recordedAt: date, seconds: minutes * 60).map { ($0.slot.subject, Timetable.minutes(of: $0.start)) }
+        }
+        // 日時が録り始めの時
+        let first = try #require(try guess(8, 48, minutes: 55))
+        #expect(first.0 == "国語" && first.1 == 8 * 60 + 48)
+        // 日時が録り終わりの時
+        let second = try #require(try guess(10, 42, minutes: 52))
+        #expect(second.0 == "理科" && second.1 == 9 * 60 + 50)
+        #expect(try guess(16, 0, minutes: 30) == nil)
+    }
+
     @Test func survivesJSON() throws {
         let data = try JSONEncoder().encode(timetable)
         #expect(try JSONDecoder().decode(Timetable.self, from: data) == timetable)

@@ -28,8 +28,31 @@ struct LocalModel: Sendable, Equatable {
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
         var hash = SHA256()
-        while let data = try handle.read(upToCount: 4 << 20), !data.isEmpty { hash.update(data: data) }
+        while let data = try autoreleasepool(invoking: { try handle.read(upToCount: 4 << 20) }), !data.isEmpty {
+            try Task.checkCancellation()
+            hash.update(data: data)
+        }
         let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
         guard digest == sha256 else { throw Failure.broken }
+    }
+
+    // MARK: 変換
+
+    /// 計算に使う形に変えた重み。最後に置くので、これがあれば変換は終わっている。
+    static func weights(in folder: URL) -> URL { folder.appending(path: "model.llw") }
+
+    static func isConverted(_ folder: URL) -> Bool { FileManager.default.fileExists(atPath: weights(in: folder).path) }
+
+    /// GGUF を、計算に使う形に変えて folder に置く。Task を取り消すと止まる。
+    static func convert(_ gguf: URL, to folder: URL, progress: @escaping (Double) -> Void) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // 前に途中で終わった時の残りを消す
+        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+            try FileManager.default.removeItem(at: file)
+        }
+        let tokenizer = try GGUFTokenizer.files(from: GGUFFile.open(gguf))
+        try tokenizer.tokenizerJSON.write(to: folder.appending(path: "tokenizer.json"))
+        try tokenizer.tokenizerConfigJSON.write(to: folder.appending(path: "tokenizer_config.json"))
+        try GGUFConverter.convert(gguf: gguf, to: weights(in: folder), progress: progress, isCancelled: { Task.isCancelled })
     }
 }

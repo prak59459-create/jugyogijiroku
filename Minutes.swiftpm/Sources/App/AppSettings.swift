@@ -53,7 +53,8 @@ extension AppSettings {
     }
 }
 
-/// API キーと端末トークンの保管場所
+/// API キーと端末トークンの保管場所。
+/// Swift Playground から動かすとキーチェーンを使えないことがあるので、その時はアプリの中のファイルに置く。
 enum Keychain {
     enum Item: String {
         case openAIKey = "openai-key"
@@ -68,18 +69,33 @@ enum Keychain {
         var query = attributes(item)
         query[kSecReturnData] = true
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else {
+            return try? String(contentsOf: file(item), encoding: .utf8)
+        }
         return String(data: data, encoding: .utf8)
     }
 
     /// nil か空なら消す
     static func write(_ item: Item, _ value: String?) throws {
         SecItemDelete(attributes(item) as CFDictionary)
+        try? FileManager.default.removeItem(at: file(item))
         guard let value, !value.isEmpty else { return }
         var query = attributes(item)
         query[kSecValueData] = Data(value.utf8)
         query[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let status = SecItemAdd(query as CFDictionary, nil)
+        if status == errSecMissingEntitlement { return try save(Data(value.utf8), to: file(item)) }
         guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+    }
+
+    /// ほかのアプリや「ファイル」からは見えない
+    private static func file(_ item: Item) -> URL { .applicationSupportDirectory.appending(path: "Minutes/\(item.rawValue)") }
+
+    private static func save(_ data: Data, to file: URL) throws {
+        var file = file
+        try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try file.setResourceValues(values)
     }
 }
