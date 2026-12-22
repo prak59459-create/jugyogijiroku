@@ -19,9 +19,10 @@ int main(int argc, char ** argv) {
     std::vector<llama_token> tokens;
     for (int i = 2; i < argc; i++) { tokens.push_back(atoi(argv[i])); }
 
-    // KV キャッシュは Float32（アプリの計算と、まるめの違いだけを比べられるように）
+    // 途中で半精度に丸めない設定にする（flash attention は、値を半精度で足し合わせる）
     auto params = llama_context_default_params();
     params.n_ctx = 512;
+    params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
     params.type_k = GGML_TYPE_F32;
     params.type_v = GGML_TYPE_F32;
     auto * context = llama_init_from_model(model, params);

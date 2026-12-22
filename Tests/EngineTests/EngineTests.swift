@@ -81,13 +81,13 @@ private final class TemporaryFile {
     @Test(arguments: [1, 5, 64]) func matchesLlama(batch: Int) throws {
         let (store, file) = try convert(compact: false)
         defer { withExtendedLifetime(file) {} }
-        try check(try GGUFModel(store: store, maxContext: 512), batch: batch, tolerance: 0.002)
+        try check(try GGUFModel(store: store, maxContext: 512), batch: batch, tolerance: 0.0005)
     }
 
     @Test func rewinds() throws {
         let (store, file) = try convert(compact: false)
         defer { withExtendedLifetime(file) {} }
-        try checkRewinding(try GGUFModel(store: store, maxContext: 512), tolerance: 0.002)
+        try checkRewinding(try GGUFModel(store: store, maxContext: 512), tolerance: 0.0005)
     }
 
     #if canImport(Metal)

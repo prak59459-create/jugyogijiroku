@@ -5,6 +5,8 @@ import Testing
 /// 決めた長さで接続が切れる、にせの配信元
 private final class FlakyServer: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var file = Data()
+    /// 受け取った分が書かれるファイル
+    nonisolated(unsafe) static var partial = URL.temporaryDirectory
     /// 1 回の接続で送る長さ
     nonisolated(unsafe) static var limit = Int.max
     nonisolated(unsafe) static var resumes = true
@@ -31,7 +33,9 @@ private final class FlakyServer: URLProtocol, @unchecked Sendable {
         let rest = server.file[start...]
         client?.urlProtocol(self, didLoad: Data(rest.prefix(server.limit)))
         if rest.count > server.limit {
-            Thread.sleep(forTimeInterval: 0.2)
+            // 送った分が書き込まれてから切る
+            let deadline = Date().addingTimeInterval(20)
+            while ResumableDownload.size(of: server.partial) < start + server.limit, Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
         } else {
             client?.urlProtocolDidFinishLoading(self)
@@ -47,6 +51,7 @@ private final class FlakyServer: URLProtocol, @unchecked Sendable {
     init() throws {
         folder = try TemporaryFolder()
         FlakyServer.file = Data((0..<100_000).map { UInt8(truncatingIfNeeded: $0 * 7) })
+        FlakyServer.partial = ResumableDownload.partial(of: destination)
         FlakyServer.limit = .max
         FlakyServer.resumes = true
         FlakyServer.status = 200
