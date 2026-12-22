@@ -1,0 +1,36 @@
+# Apple シリコンの Mac が足りない時、GitHub は 15 分ほどで順番待ちを打ち切り、CI を失敗にする。
+# そうして一度も始まらなかったジョブだけをやり直す。試験に落ちたジョブはやり直さない。
+name: 始まらなかったジョブのやり直し
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    name: やり直し
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 6
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - run: |
+          # もっと新しい CI があれば、古いほうはやり直さない
+          latest=$(gh api -X GET "repos/$REPO/actions/workflows/ci.yml/runs" -f branch="$BRANCH" -F per_page=1 --jq '.workflow_runs[0].id')
+          [ "$latest" = "$RUN" ] || exit 0
+          for job in $(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[] | select(.conclusion != "success" and .runner_id == 0) | .id'); do
+            if gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message' | grep -q 'not acquired by Runner'; then
+              # やり直しが終わると、この確認がまた動く。ほかにもあれば、その時に続ける
+              gh api -X POST "repos/$REPO/actions/jobs/$job/rerun"
+              exit 0
+            fi
+          done
