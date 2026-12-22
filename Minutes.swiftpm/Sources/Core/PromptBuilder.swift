@@ -1,0 +1,105 @@
+import Foundation
+
+struct Prompt: Equatable {
+    var system: String
+    var user: String
+    /// 考える時の書き出し。何を考えるかを決めておかないと、小さいモデルは授業を最後まで読む前に考える長さを使い切る。
+    var thinking = ""
+}
+
+enum PromptBuilder {
+    static let system = """
+        あなたは授業の議事録を作る係です。文字起こしだけを根拠に、日本語の Markdown で議事録を書きます。
+
+        決まり:
+        - 指定された見出しを、指定された名前と順番のまま「## 」で書く。前置き、あいさつ、作業の説明は書かない。
+        - 要点には、特に大事なことだけを書く。
+        - 授業の流れは、箇条書きにせず、3つから6つの文でまとめる。
+        - 文字起こしにない事実は書かない。書くことがない見出しには「なし」とだけ書く。
+        - 文字起こしには聞き間違いがある。文脈と用語から正しい語が分かる時は直して書く。
+        - 「★」が付いた発言は必ず要点に入れる。
+        - 数式は「y = ax + b」「3/2」「x²」のように、そのまま読める文字で書く。
+        - 質疑応答は、生徒の質問ごとに「- Q: 質問」の行と「  - A: 答え」の行を書く。
+        - 宿題は1件1行で「- [ ] 内容（期限: YYYY-MM-DD）」と書く。日付は文字起こしの（ ）の中のものを使う。期限が分からない時は「（期限: 不明）」と書く。
+        - AIの補足には、授業で話されていない補足説明を2つか3つ書く。
+        """
+
+    /// 小さいモデルは長い文字起こしの前に書いた指示を忘れやすいので、間違えやすいことは最後に書く。
+    /// 題名も、先に書かせると科目名だけになりやすいので最後にする。
+    private static func request(hasSchedule: Bool) -> String {
+        """
+        この授業の議事録を書いてください。
+        - 要点は5つから8つの箇条書きにし、各行の終わりに根拠の時刻を [分:秒] の形で付ける。
+        - 宿題には、\(hasSchedule ? "「\(schedule)」の宿題と、ほかに" : "")先生が出した宿題を、1件ずつ別の行に短く書く。宿題がない日は「なし」と書く。
+        - テストは宿題に入れず、「テスト範囲」に日付と範囲を書く。
+        - 用語に近い言葉が文字起こしにあれば、用語の書き方に直す。
+        - 最後の「題名」には、今日習った内容が分かる日本語の題名を15字以内で1つだけ書く。日付、時限、科目名は書かない。
+        - 議事録は1回だけ書く。
+        """
+    }
+
+    private static let schedule = "日付が決まっている宿題とテスト"
+
+    /// 落とすと困るものから順に書き出させる。質問を先に探させると、1行ずつ調べて考える長さを使い切る。
+    private static let thinking = """
+        文字起こしを最後まで読んで、次の4つだけを短く書き出します。
+        1. 宿題と期限（1件ずつ。なければ「なし」）
+        2. 次回の内容
+        3. 生徒が先生に聞いたことと、先生の答え（教科書を読む声は入れない。なければ「なし」）
+        4. 特に大事なこと（8つまで）
+
+        1. 宿題と期限
+
+        """
+
+    static func build(lesson: Lesson, transcript: Transcript, headings: [String], words: [String], nextLesson: Day?) -> Prompt {
+        var parts = ["授業: \(lesson.date)（\(lesson.date.weekdayName)）\(periodLabel(lesson.period)) \(lesson.subject)"]
+        let title = transcript.hasStudent ? "文字起こし:" : "文字起こし（先生と生徒の声が混ざっている）:"
+        parts.append(([title] + lines(lesson: lesson, transcript: transcript, nextLesson: nextLesson)).joined(separator: "\n"))
+        if !words.isEmpty { parts.append("用語: " + words.prefix(200).joined(separator: "、")) }
+        // 長い授業では、宿題を落としたり、別の宿題の期限を付けたりするので、先に抜き出して見せる
+        let notices = ScheduleCheck.upcoming(
+            ScheduleCheck.notices(in: passages(lesson: lesson, transcript: transcript, nextLesson: nextLesson)), from: lesson.date)
+        if !notices.isEmpty {
+            let rows = notices.map { $0.asks ? "- 宿題（期限: \($0.day)）: \($0.text)" : "- テスト（\($0.day)）: \($0.text)" }
+            parts.append("\(schedule):\n" + rows.joined(separator: "\n"))
+        }
+        parts.append("見出し:\n" + (headings + [SubjectTemplate.title]).map { "## \($0)" }.joined(separator: "\n"))
+        parts.append(request(hasSchedule: !notices.isEmpty))
+        return Prompt(system: system, user: parts.joined(separator: "\n\n"), thinking: thinking)
+    }
+
+    /// 同じ話者が1分ほどの間に話したこと
+    struct Passage: Equatable {
+        var start: Double
+        var speaker: Speaker
+        /// 「来週の月曜日」などの後ろに日付を書き足してある
+        var text: String
+    }
+
+    static func passages(lesson: Lesson, transcript: Transcript, nextLesson: Day?) -> [Passage] {
+        let utterances = transcript.utterances.filter { !$0.text.isEmpty }
+        let marked = Set(lesson.marks.compactMap { mark in utterances.last { $0.start <= mark }?.id })
+        var passages: [Passage] = []
+        for utterance in utterances {
+            let star = marked.contains(utterance.id)
+            if let last = passages.last, last.speaker == utterance.speaker, !star, utterance.start - last.start < 60 {
+                passages[passages.count - 1].text += utterance.text
+            } else {
+                passages.append(Passage(start: utterance.start, speaker: utterance.speaker, text: (star ? "★" : "") + utterance.text))
+            }
+        }
+        return passages.map { passage in
+            var passage = passage
+            passage.text = DateAnnotator.annotate(PlainMath.fractions(in: passage.text), on: lesson.date, nextLesson: nextLesson)
+            return passage
+        }
+    }
+
+    /// 話す人を切り替えていない授業では、生徒の声も「先生」になっているので、話した人を書かない。
+    static func lines(lesson: Lesson, transcript: Transcript, nextLesson: Day?) -> [String] {
+        passages(lesson: lesson, transcript: transcript, nextLesson: nextLesson).map { passage in
+            "[\(Clock.text(passage.start))] \(transcript.hasStudent ? "\(passage.speaker.label): " : "")\(passage.text)"
+        }
+    }
+}

@@ -1,0 +1,176 @@
+import SwiftUI
+
+/// 最初の画面。今日の時間割から録音を始める。
+struct TodayView: View {
+    @Environment(AppModel.self) private var model
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        NavigationStack {
+            TimelineView(.everyMinute) { context in
+                let today = Day(context.date)
+                let layout = width > 900
+                    ? AnyLayout(HStackLayout(alignment: .top, spacing: 24)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 24))
+                ScrollView {
+                    layout {
+                        VStack(spacing: 16) {
+                            Notices()
+                            TodayTimetable(now: context.date)
+                        }
+                        NearHomework(today: today)
+                    }
+                    .padding(24)
+                }
+                .navigationTitle(today.label)
+            }
+            .background(Paper.page)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        }
+    }
+}
+
+private struct TodayTimetable: View {
+    var now: Date
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let today = Day(now)
+        let timetable = model.settings.timetable
+        let slots = timetable.slots(on: today)
+        let current = timetable.period(at: now)?.number
+        let entries = model.entries.filter { $0.date == today }
+        VStack(spacing: 0) {
+            if slots.isEmpty {
+                Text(timetable.isEmpty ? "時間割を登録すると、ここに今日の授業が出ます。" : "今日の授業はありません。")
+                    .foregroundStyle(.secondary).padding(24)
+                if timetable.isEmpty {
+                    Button("時間割を登録する") { model.screen = .settings }.padding(.bottom, 24)
+                }
+            }
+            ForEach(slots) { slot in
+                SlotRow(slot: slot, isCurrent: slot.id == current, entries: entries.filter { $0.period == slot.id && $0.subject == slot.subject })
+                Divider()
+            }
+            // 時間割と違う科目や、時間外に録音したもの
+            ForEach(entries.filter { entry in !slots.contains { $0.id == entry.period && $0.subject == entry.subject } }) { entry in
+                HStack(spacing: 16) {
+                    Text(entry.period.map { "\($0)" } ?? "–").font(.title2.bold()).frame(width: 44)
+                    VStack(alignment: .leading, spacing: 6) {
+                        SubjectLabel(subject: entry.subject).font(.title3.bold())
+                        EntryLink(entry: entry)
+                    }
+                    Spacer()
+                }
+                .padding(16)
+                Divider()
+            }
+            Menu("ほかの授業を録音する", systemImage: "mic.badge.plus") {
+                ForEach(model.settings.subjects, id: \.self) { subject in
+                    Button(subject) { model.record(subject: subject, period: current) }
+                }
+            }
+            .padding(16)
+            .disabled(model.recorder.isActive)
+        }
+        .frame(maxWidth: .infinity)
+        .background(Paper.card, in: .rect(cornerRadius: 14))
+    }
+}
+
+private struct SlotRow: View {
+    var slot: Timetable.Slot
+    var isCurrent: Bool
+    var entries: [AppModel.Entry]
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Text("\(slot.period.number)").font(.title2.bold()).frame(width: 44)
+            VStack(alignment: .leading, spacing: 6) {
+                SubjectLabel(subject: slot.subject).font(.title3.bold())
+                Text(slot.period.label).font(.subheadline).foregroundStyle(.secondary)
+                ForEach(entries) { EntryLink(entry: $0) }
+            }
+            Spacer()
+            let button = Button("録音", systemImage: "mic.fill") { model.record(subject: slot.subject, period: slot.period.number) }
+            Group {
+                if isCurrent {
+                    button.buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
+                } else {
+                    button.buttonStyle(.bordered)
+                }
+            }
+            .disabled(model.recorder.isActive)
+        }
+        .padding(16)
+        .background(isCurrent ? Color.red.opacity(0.06) : .clear)
+    }
+}
+
+/// 議事録を開くボタン。まだなければ状況を出す。
+private struct EntryLink: View {
+    var entry: AppModel.Entry
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button { model.open(entry.id) } label: {
+            Label(entry.title.isEmpty ? model.status(of: entry.id) ?? "録音" : entry.title, systemImage: entry.title.isEmpty ? "waveform" : "doc.text")
+                .multilineTextAlignment(.leading)
+        }
+        .font(.subheadline)
+    }
+}
+
+/// 利用者の返事や操作を待っているもの
+private struct Notices: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let lesson = model.resumable {
+            Notice(icon: "exclamationmark.arrow.circlepath", title: "\(lesson.subject)の録音が途中で止まりました", message: "そこまでの音声は残っています。") {
+                Button("続きから録音する") { model.start(lesson) }.buttonStyle(.borderedProminent).tint(.red)
+                Button("ここまでで終える") { model.finish(lesson) }.buttonStyle(.bordered)
+            }
+        }
+        ForEach(model.deleteRequests) { minutes in
+            Notice(icon: "trash", title: "AI が「\(minutes.title)」を消そうとしています", message: "\(minutes.date.label) \(minutes.subject)") {
+                Button("消してよい", role: .destructive) { Task { await model.decideDelete(minutes, approve: true) } }.buttonStyle(.bordered)
+                Button("残す") { Task { await model.decideDelete(minutes, approve: false) } }.buttonStyle(.borderedProminent)
+            }
+        }
+        if let activity = model.processor.activity {
+            Notice(icon: "sparkles", title: model.lessons.lessons[activity.lessonID].map { "\($0.date.label) \($0.subject)" } ?? "処理中", message: "この間はアプリを開いたままにしてください。") {
+                ActivityLabel(activity: activity)
+                Spacer()
+                Button("中止") { model.processor.cancel() }.buttonStyle(.bordered)
+            }
+        }
+        if model.settings.engine == .local, LlamaRunner.isAvailable, model.models.state != .ready {
+            Notice(icon: "arrow.down.circle", title: "議事録を作るモデルを入れてください", message: "一度入れれば、圏外でも議事録を作れます。") { LocalModelStatus() }
+        }
+        if let problem = model.syncProblem {
+            Notice(icon: "arrow.triangle.2.circlepath", title: "同期できていません", message: problem) {
+                Button("もう一度") { model.scheduleSync(after: .zero) }.buttonStyle(.bordered)
+            }
+        }
+    }
+}
+
+private struct NearHomework: View {
+    var today: Day
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let items = model.library.homework.values
+            .filter { !$0.done && ($0.due.map { today.days(until: $0) <= 7 } ?? true) }
+            .sorted { ($0.due?.description ?? "9999", $0.id) < ($1.due?.description ?? "9999", $1.id) }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("近い宿題").font(.headline)
+            if items.isEmpty { Text("ありません").foregroundStyle(.secondary) }
+            ForEach(items) { HomeworkRow(item: $0, today: today) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .background(Paper.card, in: .rect(cornerRadius: 14))
+    }
+}

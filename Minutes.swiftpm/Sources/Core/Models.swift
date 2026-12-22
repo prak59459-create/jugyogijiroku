@@ -1,0 +1,99 @@
+import Foundation
+
+/// 議事録1件。id 以外はサーバーの Minutes と同じ形。
+struct Minutes: Identifiable, Hashable, Codable {
+    var id = UUID().uuidString.lowercased()
+    var date: Day
+    var period: Int?
+    var subject: String
+    var title: String
+    var body: String
+    var conflictOf: String?
+
+    // id はファイル名や URL で別に持つ
+    private enum CodingKeys: String, CodingKey {
+        case date, period, subject, title, body, conflictOf
+    }
+}
+
+/// 宿題1件。id 以外はサーバーの Homework と同じ形。
+struct Homework: Identifiable, Hashable, Codable {
+    var id = UUID().uuidString.lowercased()
+    var minutesId: String?
+    var subject: String
+    var text: String
+    var due: Day?
+    var done = false
+    var conflictOf: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case minutesId, subject, text, due, done, conflictOf
+    }
+}
+
+enum Speaker: String, Codable, CaseIterable {
+    case teacher, student
+
+    var label: String { self == .teacher ? "先生" : "生徒" }
+    var other: Speaker { self == .teacher ? .student : .teacher }
+}
+
+/// 文字起こしの1発言。時刻は録音の先頭からの秒数。
+struct Utterance: Codable, Hashable, Identifiable {
+    var id = UUID()
+    var start: Double
+    var end: Double
+    var speaker: Speaker = .teacher
+    var text: String
+}
+
+struct Transcript: Codable, Equatable {
+    var utterances: [Utterance] = []
+    /// 録音全体を授業後に処理したもの。false は録音中の途中結果。
+    var complete = false
+
+    var isEmpty: Bool { utterances.allSatisfy { $0.text.isEmpty } }
+    /// 話す人を「生徒」に切り替えた所がある
+    var hasStudent: Bool { utterances.contains { $0.speaker == .student } }
+}
+
+/// 録音1回分の情報。id は議事録と共通。
+struct Lesson: Codable, Identifiable, Equatable {
+    enum Stage: String, Codable {
+        /// 録音中、または録音中に終了した
+        case recording
+        /// 録音が終わり、文字起こし待ち
+        case recorded
+        /// 文字起こしが終わり、議事録待ち
+        case transcribed
+        /// 議事録まで完成
+        case summarized
+    }
+
+    struct SpeakerChange: Codable, Equatable {
+        var time: Double
+        var speaker: Speaker
+    }
+
+    var id = UUID().uuidString.lowercased()
+    var date: Day
+    var period: Int?
+    var subject: String
+    var startedAt: Date
+    var endedAt: Date?
+    var autoStopAt: Date?
+    var duration: Double = 0
+    var marks: [Double] = []
+    var speakerChanges: [SpeakerChange] = []
+    var stage: Stage = .recording
+    /// 最後の処理が失敗した理由。成功したら消す。
+    var failure: String?
+
+    func speaker(at time: Double) -> Speaker {
+        speakerChanges.last { $0.time <= time }?.speaker ?? .teacher
+    }
+}
+
+func periodLabel(_ period: Int?) -> String {
+    period.map { "\($0)時間目" } ?? "時間外"
+}

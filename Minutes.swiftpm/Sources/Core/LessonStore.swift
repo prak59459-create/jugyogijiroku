@@ -1,0 +1,101 @@
+import Foundation
+import Observation
+
+/// 録音と文字起こしの保管場所。授業ごとに1つのフォルダを使う。
+@MainActor @Observable
+final class LessonStore {
+    private(set) var lessons: [String: Lesson] = [:]
+
+    @ObservationIgnored private var folders: [String: URL] = [:]
+    @ObservationIgnored private let root: URL
+
+    init(documents: URL) throws {
+        root = documents.appending(path: "Recordings", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        for folder in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey]) {
+            guard (try? folder.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+            let lesson = (try? JSONFile.read(Lesson.self, at: folder.appending(path: Name.lesson))) ?? LessonStore.recover(folder)
+            guard let lesson else { continue }
+            lessons[lesson.id] = lesson
+            folders[lesson.id] = folder
+        }
+    }
+
+    private enum Name {
+        static let lesson = "lesson.json"
+        static let transcript = "transcript.json"
+        static let recording = "audio.caf"
+        static let encoded = "audio.m4a"
+    }
+
+    /// 授業の情報が読めなくても、音声があれば一覧に出す
+    private static func recover(_ folder: URL) -> Lesson? {
+        let audio = [Name.recording, Name.encoded].map { folder.appending(path: $0) }.first { FileManager.default.fileExists(atPath: $0.path) }
+        guard let audio else { return nil }
+        let created = (try? audio.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? Date()
+        return Lesson(date: Day(created), subject: "不明", startedAt: created)
+    }
+
+    // MARK: 授業
+
+    func save(_ lesson: Lesson) throws {
+        let folder: URL
+        if let known = folders[lesson.id] {
+            folder = known
+        } else {
+            // ファイルアプリで見て分かる名前にする。後で科目を変えても、フォルダの名前はそのままにする。
+            let name = MarkdownFile.name(for: Minutes(id: lesson.id, date: lesson.date, period: lesson.period, subject: lesson.subject, title: "", body: ""))
+            folder = root.appending(path: String(name.dropLast(3)), directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            folders[lesson.id] = folder
+        }
+        try JSONFile.write(lesson, to: folder.appending(path: Name.lesson))
+        lessons[lesson.id] = lesson
+    }
+
+    func update(_ id: String, _ change: (inout Lesson) -> Void) throws {
+        guard var lesson = lessons[id] else { return }
+        change(&lesson)
+        if lesson != lessons[id] { try save(lesson) }
+    }
+
+    func delete(_ id: String) throws {
+        if let folder = folders[id] { try FileManager.default.removeItem(at: folder) }
+        folders[id] = nil
+        lessons[id] = nil
+    }
+
+    // MARK: 音声
+
+    /// 録音中に書き足すファイル
+    func recordingURL(_ id: String) -> URL? { folders[id]?.appending(path: Name.recording) }
+    func encodedURL(_ id: String) -> URL? { folders[id]?.appending(path: Name.encoded) }
+
+    /// 再生と文字起こしに使うファイル
+    func audioURL(_ id: String) -> URL? {
+        [encodedURL(id), recordingURL(id)].compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    func audioSize(_ id: String) -> Int {
+        audioURL(id).flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize } ?? 0
+    }
+
+    func deleteAudio(_ id: String) throws {
+        for url in [encodedURL(id), recordingURL(id)].compactMap({ $0 }) where FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.removeItem(at: url)
+        }
+    }
+
+    // MARK: 文字起こし
+
+    func transcriptURL(_ id: String) -> URL? { folders[id]?.appending(path: Name.transcript) }
+
+    func transcript(_ id: String) -> Transcript? {
+        transcriptURL(id).flatMap { try? JSONFile.read(Transcript.self, at: $0) }
+    }
+
+    func save(_ transcript: Transcript, for id: String) throws {
+        guard let url = transcriptURL(id) else { return }
+        try JSONFile.write(transcript, to: url)
+    }
+}

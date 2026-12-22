@@ -1,0 +1,459 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationStack {
+            Form {
+                Section("授業") {
+                    NavigationLink("時間割") { TimetableEditor() }
+                    NavigationLink("科目と議事録の項目") { TemplateList() }
+                    NavigationLink("専門用語の辞書") { GlossaryEditor() }
+                }
+                Section {
+                    Toggle("録音中に文字起こしを表示", isOn: $model.settings.liveTranscription)
+                    Stepper("授業の終わりの\(model.settings.stopMargin)分後に止める", value: $model.settings.stopMargin, in: 0...30)
+                } header: {
+                    Text("録音")
+                } footer: {
+                    Text("時間割にない録音は90分で止まります。")
+                }
+                Section {
+                    Picker("使う AI", selection: $model.settings.engine) {
+                        ForEach(SummaryEngine.allCases) { Text($0.label).tag($0) }
+                    }
+                    Toggle("録音の後に自動で作る", isOn: $model.settings.autoSummary)
+                } header: {
+                    Text("議事録")
+                } footer: {
+                    Text("アプリを開いている間に作ります。")
+                }
+                Section {
+                    LocalModelStatus()
+                    Toggle("考えてから書く", isOn: $model.settings.thinks)
+                } header: {
+                    Text("端末内の AI（\(model.models.model.name)）")
+                } footer: {
+                    Text("「考えてから書く」と、時間はかかりますが、聞き間違いや締切の日付に強くなります。")
+                }
+                Section("外の AI") {
+                    NavigationLink("OpenAI") { OpenAISettings() }
+                    NavigationLink("ChatGPT、Claude、Manus から読む (MCP)") { SyncSettings() }
+                    NavigationLink("伏せる名前") { NamesEditor() }
+                }
+                if !model.library.unreadable.isEmpty {
+                    Section("読めなかったファイル") {
+                        ForEach(model.library.unreadable, id: \.self) { Text($0) }
+                    }
+                }
+            }
+            .navigationTitle("設定")
+        }
+    }
+}
+
+/// 端末内のモデルの状態と、入れる・消す操作
+struct LocalModelStatus: View {
+    @Environment(AppModel.self) private var model
+    @State private var confirmsDelete = false
+
+    var body: some View {
+        let models = model.models
+        let size = ByteCountFormatStyle(style: .file).format(models.model.bytes)
+        if !LlamaRunner.isAvailable {
+            Text(LlamaRunner.Failure.unavailable.localizedDescription).foregroundStyle(.secondary)
+        } else {
+            switch models.state {
+            case .missing:
+                Button("モデルを入れる（\(size)）") { models.download() }
+                Link("利用条件", destination: URL(string: "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF")!)
+            case .downloading(let ratio):
+                ProgressView(value: ratio) { Text("ダウンロード中 \(Int(ratio * 100))%") }
+                Button("やめる") { models.cancel() }
+            case .verifying:
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("壊れていないか確かめています")
+                }
+            case .ready:
+                HStack {
+                    Label("入っています（\(size)）", systemImage: "checkmark.circle.fill")
+                    Spacer()
+                    Button("消す", role: .destructive) { confirmsDelete = true }
+                }
+                .confirmationDialog("モデルを消しますか？", isPresented: $confirmsDelete, titleVisibility: .visible) {
+                    Button("消す", role: .destructive) { model.attempt { try models.delete() } }
+                } message: {
+                    Text("議事録は消えません。使う時は、もう一度ダウンロードします。")
+                }
+            case .failed(let reason):
+                Text(reason).foregroundStyle(.red)
+                Button("もう一度") { models.download() }
+            }
+        }
+    }
+}
+
+// MARK: 時間割
+
+private struct TimetableEditor: View {
+    @Environment(AppModel.self) private var model
+    /// 月曜から土曜
+    private let weekdays = [2, 3, 4, 5, 6, 7]
+
+    var body: some View {
+        @Bindable var model = model
+        let periods = model.settings.timetable.periods
+        Form {
+            Section {
+                Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                    GridRow {
+                        Text("")
+                        ForEach(weekdays, id: \.self) { Text(Day.weekdayNames[$0 - 1]).font(.headline).frame(maxWidth: .infinity) }
+                    }
+                    ForEach(periods) { period in
+                        GridRow {
+                            Text("\(period.number)").font(.headline)
+                            ForEach(weekdays, id: \.self) { cell(weekday: $0, period: period.number) }
+                        }
+                    }
+                }
+                .buttonStyle(.borderless)
+            }
+            Section("時間") {
+                ForEach($model.settings.timetable.periods) { $period in
+                    HStack {
+                        Text("\(period.number)時間目")
+                        Spacer()
+                        TimePicker(minutes: $period.start)
+                        Text("–")
+                        TimePicker(minutes: $period.end)
+                    }
+                }
+                Stepper("1日\(periods.count)時間", value: Binding(get: { periods.count }, set: setCount), in: 1...10)
+            }
+        }
+        .navigationTitle("時間割")
+    }
+
+    private func cell(weekday: Int, period: Int) -> some View {
+        let subject = model.settings.timetable[weekday, period]
+        return Menu {
+            ForEach(model.settings.subjects, id: \.self) { name in
+                Button(name) { model.settings.timetable[weekday, period] = name }
+            }
+            Divider()
+            Button("なし") { model.settings.timetable[weekday, period] = "" }
+        } label: {
+            Text(subject.isEmpty ? "–" : subject)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .background(Paper.rule.opacity(subject.isEmpty ? 0.3 : 0.8), in: .rect(cornerRadius: 8))
+        }
+        .tint(Paper.ink)
+    }
+
+    private func setCount(_ count: Int) {
+        var periods = model.settings.timetable.periods
+        while periods.count > count { periods.removeLast() }
+        while periods.count < count {
+            let start = min((periods.last?.end ?? 520) + 10, 23 * 60)
+            periods.append(.init(number: periods.count + 1, start: start, end: min(start + 50, 24 * 60 - 1)))
+        }
+        model.settings.timetable.periods = periods
+    }
+}
+
+/// 0時からの分を時刻として選ぶ
+private struct TimePicker: View {
+    @Binding var minutes: Int
+
+    var body: some View {
+        DatePicker("", selection: Binding(
+            get: { Day.calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date()) ?? Date() },
+            set: { minutes = Timetable.minutes(of: $0) }), displayedComponents: .hourAndMinute)
+            .labelsHidden()
+    }
+}
+
+// MARK: 科目
+
+private struct TemplateList: View {
+    @Environment(AppModel.self) private var model
+    @State private var name = ""
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                ForEach($model.settings.templates) { $template in
+                    NavigationLink {
+                        TemplateEditor(template: $template)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            SubjectLabel(subject: template.subject)
+                            Text(template.sections.joined(separator: "、")).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .onDelete { model.settings.templates.remove(atOffsets: $0) }
+                HStack {
+                    TextField("科目を足す", text: $name).onSubmit(add)
+                    Button("足す", action: add).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            } footer: {
+                Text("どの科目にも、要点、授業の流れ、質疑応答、宿題、テスト範囲、次回、AIの補足が入ります。")
+            }
+        }
+        .navigationTitle("科目と議事録の項目")
+    }
+
+    private func add() {
+        let subject = name.trimmingCharacters(in: .whitespaces)
+        guard !subject.isEmpty, !model.settings.subjects.contains(subject) else { return }
+        model.settings.templates.append(SubjectTemplate(subject: subject, sections: ["重要語句"]))
+        name = ""
+    }
+}
+
+private struct TemplateEditor: View {
+    @Binding var template: SubjectTemplate
+    @State private var name = ""
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(template.sections, id: \.self) { Text($0) }
+                    .onDelete { template.sections.remove(atOffsets: $0) }
+                    .onMove { template.sections.move(fromOffsets: $0, toOffset: $1) }
+                HStack {
+                    TextField("項目を足す", text: $name).onSubmit(add)
+                    Button("足す", action: add).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            } footer: {
+                Text("次に作る議事録から変わります。")
+            }
+        }
+        .navigationTitle(template.subject)
+        .toolbar { EditButton() }
+    }
+
+    private func add() {
+        let section = name.trimmingCharacters(in: .whitespaces)
+        guard !section.isEmpty, !template.sections.contains(section) else { return }
+        template.sections.append(section)
+        name = ""
+    }
+}
+
+// MARK: 用語
+
+private struct GlossaryEditor: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                ForEach($model.settings.glossary.entries) { $entry in
+                    HStack(spacing: 16) {
+                        TextField("正しい語", text: $entry.word)
+                        TextField("聞き間違い（、で区切る）", text: Binding(
+                            get: { entry.misheard.joined(separator: "、") },
+                            set: { entry.misheard = $0.components(separatedBy: "、") }))
+                        Picker("科目", selection: $entry.subject) {
+                            Text("全科目").tag("")
+                            ForEach(model.settings.subjects, id: \.self) { Text($0).tag($0) }
+                        }
+                        .labelsHidden()
+                    }
+                }
+                .onDelete { model.settings.glossary.entries.remove(atOffsets: $0) }
+                Button("用語を足す", systemImage: "plus") { model.settings.glossary.entries.append(GlossaryEntry(word: "")) }
+            } footer: {
+                Text("正しい語は、文字起こしと議事録の手がかりになります。聞き間違いを書くと、文字起こしで見つけた時に正しい語へ直します。")
+            }
+        }
+        .navigationTitle("専門用語の辞書")
+    }
+}
+
+// MARK: 名前
+
+private struct NamesEditor: View {
+    @Environment(AppModel.self) private var model
+    @State private var name = ""
+
+    var body: some View {
+        let entries = model.library.names.entries.filter(\.active)
+        Form {
+            Section {
+                ForEach(entries) { entry in
+                    HStack {
+                        Text(entry.text)
+                        Spacer()
+                        Text(entry.detected ? "自動 → ［名前\(entry.number)］" : "［名前\(entry.number)］").foregroundStyle(.secondary)
+                    }
+                }
+                .onDelete { offsets in
+                    let numbers = offsets.map { entries[$0].number }
+                    model.attempt { try model.library.updateNames { names in numbers.forEach { names.remove($0) } } }
+                }
+                HStack {
+                    TextField("名前を足す", text: $name).onSubmit(add)
+                    Button("足す", action: add).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            } footer: {
+                Text("端末の外に送る議事録では、ここの語を［名前1］のように置き換えます。「さん」や「先生」が付いた名前、メールアドレス、電話番号は自動で足します。")
+            }
+        }
+        .navigationTitle("伏せる名前")
+    }
+
+    private func add() {
+        model.attempt { try model.library.updateNames { $0.add(name) } }
+        name = ""
+    }
+}
+
+// MARK: OpenAI
+
+private struct OpenAISettings: View {
+    @Environment(AppModel.self) private var model
+    @State private var key = ""
+    @State private var hasKey = Keychain.read(.openAIKey) != nil
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                if hasKey {
+                    HStack {
+                        Label("API キーを保存しています", systemImage: "key.fill")
+                        Spacer()
+                        Button("消す", role: .destructive) { save(nil) }
+                    }
+                } else {
+                    SecureField("API キー", text: $key).onSubmit { save(key) }
+                    Button("保存") { save(key) }.disabled(key.isEmpty)
+                }
+                TextField("モデル", text: $model.settings.openAIModel).autocorrectionDisabled().textInputAutocapitalization(.never)
+            } footer: {
+                Text("文字起こしを、名前を伏せてから OpenAI に送ります。音声は送りません。使った分の料金が OpenAI からかかります。")
+            }
+        }
+        .navigationTitle("OpenAI")
+    }
+
+    private func save(_ value: String?) {
+        model.attempt { try Keychain.write(.openAIKey, value?.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        key = ""
+        hasKey = Keychain.read(.openAIKey) != nil
+    }
+}
+
+// MARK: MCP
+
+private struct SyncSettings: View {
+    @Environment(AppModel.self) private var model
+    @State private var address = ""
+    @State private var password = ""
+    @State private var isBusy = false
+    @State private var failure: String?
+    @State private var grants: [SyncClient.Grant] = []
+
+    var body: some View {
+        Form {
+            if model.isPaired { paired } else { pairing }
+            if let failure { Text(failure).foregroundStyle(.red) }
+        }
+        .disabled(isBusy)
+        .overlay { if isBusy { ProgressView() } }
+        .navigationTitle("MCP")
+        .task(id: model.isPaired) {
+            address = model.settings.serverURL?.absoluteString ?? ""
+            await loadGrants()
+        }
+    }
+
+    private var pairing: some View {
+        Section {
+            TextField("サーバーの URL", text: $address)
+                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            SecureField("パスワード（OWNER_PASSWORD）", text: $password)
+            Button("つなぐ") {
+                run {
+                    try await model.connect(to: address, password: password)
+                    password = ""
+                }
+            }
+            .disabled(address.isEmpty || password.isEmpty)
+        } footer: {
+            Text("server フォルダを Cloudflare に置いてからつなぎます。議事録と宿題は、名前を伏せてサーバーにも保存されます。録音と文字起こしは送りません。")
+        }
+    }
+
+    @ViewBuilder private var paired: some View {
+        Section {
+            LabeledContent("AI に登録する URL") { Text(mcpURL).textSelection(.enabled) }
+            Button("URL をコピー", systemImage: "doc.on.doc") { UIPasteboard.general.string = mcpURL }
+        } footer: {
+            Text("ChatGPT、Claude、Manus の「コネクタ」に、この URL を登録します。")
+        }
+        Section("同期") {
+            if model.isSyncing {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("同期しています")
+                }
+            } else if let problem = model.syncProblem {
+                Text(problem).foregroundStyle(.red)
+            } else if let date = model.lastSync {
+                Text("最後の同期: \(date.formatted(date: .omitted, time: .standard))")
+            }
+            Button("今すぐ同期") { run { await model.sync() } }
+        }
+        Section("つながっている AI") {
+            if grants.isEmpty { Text("ありません").foregroundStyle(.secondary) }
+            ForEach(grants) { grant in
+                HStack {
+                    Text(grant.clientName ?? "名前のない AI")
+                    Spacer()
+                    Button("切断", role: .destructive) {
+                        run {
+                            try await model.client?.revokeGrant(grant.id)
+                            await loadGrants()
+                        }
+                    }
+                }
+            }
+        }
+        Section {
+            Button("この iPad の登録を解除", role: .destructive) { run { await model.disconnect() } }
+        } footer: {
+            Text("サーバーの議事録は消えません。")
+        }
+    }
+
+    private var mcpURL: String { model.settings.serverURL?.appending(path: "mcp").absoluteString ?? "" }
+
+    private func loadGrants() async {
+        guard let client = model.client else { return grants = [] }
+        do {
+            grants = try await client.grants()
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    private func run(_ action: @escaping () async throws -> Void) {
+        isBusy = true
+        failure = nil
+        Task {
+            do { try await action() } catch { failure = error.localizedDescription }
+            isBusy = false
+        }
+    }
+}
