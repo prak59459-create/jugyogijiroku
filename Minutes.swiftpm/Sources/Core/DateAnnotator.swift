@@ -37,7 +37,8 @@ enum DateAnnotator {
             guard let target = candidates.first(where: { day.days(until: $0) > -180 }) else { return original }
             return "\(original)（\(target)）"
         }
-        text = text.replacing(#/(月)?([0-9０-９]{1,2})日(?=まで)/#) { match -> String in
+        // 「8日に集めたノート」のような、済んだ話には書き足さない
+        text = text.replacing(#/(月)?([0-9０-９]{1,2})日(?=まで|に[^。た0-9０-９]{0,12}(?:集め(?!た)|提出(?!した)|出し(?!た)|テスト|持って))/#) { match -> String in
             let original = String(match.0)
             guard match.1 == nil, let date = number(match.2),
                   let target = (0...62).lazy.map({ day.adding($0) }).first(where: { $0.day == date }) else { return original }

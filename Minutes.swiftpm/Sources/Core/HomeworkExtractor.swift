@@ -18,7 +18,8 @@ enum HomeworkExtractor {
         let due = text.firstMatch(of: #/[0-9]{4}-[0-9]{2}-[0-9]{2}/#).flatMap { Day(String($0.0)) }
         // 日付は別に持つので、内容から外す。太字の記号も一覧ではいらない。
         text = text.replacing("**", with: "").replacing(#/[（(]\s*期限[:：]?[^）)]*[）)]/#, with: "")
-            .replacing(#/[（(\[]\s*[0-9]{4}-[0-9]{2}-[0-9]{2}\s*[）)\]]/#, with: "")
+        text = text.replacing(#/(?:期限|締め?切り?|日付)\s*[:：]\s*(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|不明)(?:\s*[（(][^）)]*[）)])?/#, with: "")
+        text = text.replacing(#/[（(\[]\s*[0-9]{4}-[0-9]{2}-[0-9]{2}\s*[）)\]]/#, with: "")
             .trimmingCharacters(in: CharacterSet(charactersIn: " 　。、\t"))
         guard !text.isEmpty, text != "なし", text != "特になし" else { return nil }
         return Item(text: text, due: due, done: match.1.map { $0 != " " } ?? false)

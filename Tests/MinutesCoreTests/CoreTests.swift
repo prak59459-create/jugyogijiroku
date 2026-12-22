@@ -38,6 +38,10 @@ import Testing
         #expect(annotate("明日までに出してください。") == "明日（2027-04-13）までに出してください。")
         #expect(annotate("5月6日までに提出。") == "5月6日（2027-05-06）までに提出。")
         #expect(annotate("２０日までに提出。") == "２０日（2027-04-20）までに提出。")
+        #expect(annotate("20日に小テストをします。") == "20日（2027-04-20）に小テストをします。")
+        for text in ["3日に1回、ノートを提出。", "8日に集めたノートを返します。提出は不要です。", "8日にやったテストを返します。"] {
+            #expect(annotate(text) == text)
+        }
         #expect(annotate("次回までにワークをやること。") == "次回（2027-04-15）までにワークをやること。")
     }
 
@@ -176,6 +180,10 @@ import Testing
         line = NoteLine("- 発表 [20:10]-[20:18]")
         #expect(line.text == "発表" && line.times == [1210, 1218])
         #expect(NoteLine("- 発表 [20:10-20:18]").times == [1210])
+        line = NoteLine("- 作者は太宰治。【00:00】【01:10】")
+        #expect(line.text == "作者は太宰治。" && line.times == [0, 70])
+        line = NoteLine("- already：もう（[11:20]、[12:25]）")
+        #expect(line.text == "already：もう" && line.times == [680, 745])
         #expect(NoteLine("- [ ] ワーク").kind == .check(false))
         #expect(NoteLine("- [x] ワーク").kind == .check(true))
         #expect(NoteLine("2. まとめ").kind == .number("2"))

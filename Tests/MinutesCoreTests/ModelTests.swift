@@ -40,8 +40,7 @@ import Testing
 struct LlamaTests {
     private var model: URL { URL(filePath: ProcessInfo.processInfo.environment["MINUTES_GGUF"] ?? "") }
 
-    private var prompt: (prompt: Prompt, headings: [String]) {
-        let headings = SubjectTemplate.headings(for: "理科", in: SubjectTemplate.standard)
+    private var lesson: (lesson: Lesson, transcript: Transcript) {
         let lesson = Lesson(date: day("2027-04-12"), period: 2, subject: "理科", startedAt: Date(), marks: [165])
         let lines: [(Double, Speaker, String)] = [
             (0, .teacher, "はい、始めます。今日は教科書の142ページ、光の性質に入ります。"),
@@ -52,9 +51,7 @@ struct LlamaTests {
             (2610, .teacher, "宿題です。ワークの24ページから26ページ、来週の月曜日に集めます。"),
             (2820, .teacher, "次回は凸レンズをやります。定規を持ってきてください。"),
         ]
-        let transcript = Transcript(utterances: lines.map { Utterance(start: $0.0, end: $0.0 + 20, speaker: $0.1, text: $0.2) }, complete: true)
-        let prompt = PromptBuilder.build(lesson: lesson, transcript: transcript, headings: headings, words: ["反射", "乱反射"], nextLesson: day("2027-04-15"))
-        return (prompt, headings)
+        return (lesson, Transcript(utterances: lines.map { Utterance(start: $0.0, end: $0.0 + 20, speaker: $0.1, text: $0.2) }, complete: true))
     }
 
     @Test(.timeLimit(.minutes(10))) func writesMinutes() async throws {
@@ -62,13 +59,17 @@ struct LlamaTests {
         var options = LlamaRunner.Options()
         options.thinkingTokens = 300
         options.isFinished = { MinutesText.isStartingOver($0) }
-        let (prompt, headings) = prompt
+        let (lesson, transcript) = lesson
+        let headings = SubjectTemplate.headings(for: "理科", in: SubjectTemplate.standard)
+        let prompt = PromptBuilder.build(lesson: lesson, transcript: transcript, headings: headings, words: ["反射", "乱反射"], nextLesson: day("2027-04-15"))
         let output = try await LlamaRunner.generate(model: model, prompt: prompt, options: options, control: GenerationControl()) { _ in }
         print(output)
         let result = try MinutesText.parse(output, headings: headings, subject: "理科")
         #expect(MinutesText.sections(of: result.body).map(\.heading).starts(with: ["要点", "授業の流れ"]))
         #expect(result.body.contains("反射の法則"))
-        #expect(HomeworkExtractor.items(in: result.body).contains { $0.due == day("2027-04-19") })
+        let passages = PromptBuilder.passages(lesson: lesson, transcript: transcript, nextLesson: day("2027-04-15"))
+        let body = ScheduleCheck.correct(result.body, passages: passages, on: lesson.date)
+        #expect(HomeworkExtractor.items(in: body).contains { $0.due == day("2027-04-19") })
     }
 
     @Test(.timeLimit(.minutes(2))) func stopsWhenCancelled() async throws {

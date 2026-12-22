@@ -220,9 +220,9 @@ final class Processor {
         try library.updateNames { names in transcript.utterances.forEach { names.detect(in: $0.text) } }
 
         let headings = SubjectTemplate.headings(for: lesson.subject, in: settings.templates)
+        let nextLesson = settings.timetable.nextDay(of: lesson.subject, after: lesson.date)
         let prompt = PromptBuilder.build(
-            lesson: lesson, transcript: transcript, headings: headings, words: settings.glossary.words(for: lesson.subject),
-            nextLesson: settings.timetable.nextDay(of: lesson.subject, after: lesson.date))
+            lesson: lesson, transcript: transcript, headings: headings, words: settings.glossary.words(for: lesson.subject), nextLesson: nextLesson)
         let output: String
         switch engine {
         case .local:
@@ -245,11 +245,13 @@ final class Processor {
         try Task.checkCancellation()
 
         let result = try MinutesText.parse(output, headings: headings, subject: lesson.subject)
+        let passages = PromptBuilder.passages(lesson: lesson, transcript: transcript, nextLesson: nextLesson)
+        let body = ScheduleCheck.correct(result.body, passages: passages, on: lesson.date)
         // 作っている間に書かれたメモも残す
         let old = library.minutes[id]
         var minutes = old ?? Minutes(id: id, date: lesson.date, period: lesson.period, subject: lesson.subject, title: "", body: "")
         minutes.title = result.title
-        minutes.body = MinutesText.settingMemo(MinutesText.memo(in: old?.body ?? ""), in: result.body)
+        minutes.body = MinutesText.settingMemo(MinutesText.memo(in: old?.body ?? ""), in: body)
         try library.save(minutes, byAI: true)
         try model.lessons.update(id) { $0.stage = .summarized }
     }

@@ -78,7 +78,14 @@ enum MinutesText {
         } else if text.contains("<think>") {
             throw OutputError.unfinished
         }
-        let parts = copies(in: PlainMath.convert(text))
+        // 「### 要点」「### ## 要点」のように、見出しの記号を間違えることがある
+        let names = headings + [SubjectTemplate.title]
+        text = PlainMath.convert(text).components(separatedBy: "\n").map { line -> String in
+            guard let match = line.wholeMatch(of: #/(?:#{1,6}\s+)*#{2,6}\s+(.+)/#) else { return line }
+            let name = String(match.1)
+            return names.contains { same($0, name) } ? "## \(name)" : line
+        }.joined(separator: "\n")
+        let parts = copies(in: text)
         let written = parts.map { copy in sections(of: copy.joined(separator: "\n")).filter { !$0.heading.isEmpty && !$0.isEmpty } }
         guard written.contains(where: { !$0.isEmpty }) else { throw OutputError.empty }
 
@@ -86,8 +93,10 @@ enum MinutesText {
         func lines(for heading: String) -> [String] {
             let found = written.map { copy in removingRepeats(copy.filter { same($0.heading, heading) }.flatMap(\.lines).map(none)) }
             let lines = found.first { !$0.isEmpty && $0 != ["なし"] } ?? ["なし"]
+            if same(heading, SubjectTemplate.homework) { return lines }
+            if same(heading, SubjectTemplate.questions) { return lines.flatMap(questionAndAnswer) }
             // 宿題に付ける四角を、ほかの見出しにも付けることがある
-            return same(heading, SubjectTemplate.homework) ? lines : lines.map { $0.replacing(#/^(\s*)[-*]\s*\[[ xX]\]\s*/#) { "\($0.1)- " } }
+            return lines.map { $0.replacing(#/^(\s*)[-*]\s*\[[ xX]\]\s*/#) { "\($0.1)- " } }
         }
         var result = headings.map { Section(heading: $0, lines: lines(for: $0)) }
         // 頼んでいない見出しの内容も捨てず、補足の前に置く
@@ -104,12 +113,15 @@ enum MinutesText {
         var copies: [[String]] = [[]]
         var first: String?
         for line in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") where !line.hasPrefix("```") && !line.hasPrefix("---") {
+            // 「- - [ ] 宿題」「### ## 要点」のように、行頭の記号が重なることがある
+            var line = line.replacing(#/^(\s*)[-*]\s+(?=[-*]\s)/#) { String($0.1) }.replacing(#/^(?:#+\s+)+(?=##\s)/#, with: "")
+            // 「★」は大事な所を AI に伝える印。まねして、関係のない行にも付けることがある。
+            line = line.replacing(#/\s*★\s*/#, with: " ").replacing(#/\s+$/#, with: "")
             if let heading = heading(line) {
                 if let first, same(heading, first) { copies.append([]) }
                 first = first ?? heading
             }
-            // 「- - [ ] 宿題」のように、行頭の記号が重なることがある
-            copies[copies.count - 1].append(line.replacing(#/^(\s*)[-*]\s+(?=[-*]\s)/#) { String($0.1) }.replacing(#/\s+$/#, with: ""))
+            copies[copies.count - 1].append(line)
         }
         return copies
     }
@@ -117,6 +129,14 @@ enum MinutesText {
     /// 「- [ ] なし（期限: 不明）」のような行を「なし」に揃える
     private static func none(_ line: String) -> String {
         line.contains(#/^\s*(?:[-*]\s*)?(?:\[[ xX]\]\s*)?(?:特に)?なし(?:（[^）]*）)?[。\s]*$/#) ? "なし" : line
+    }
+
+    /// 「- Q: 質問 A: 答え」のように続けて書かれた答えを、次の行に分ける
+    private static func questionAndAnswer(_ line: String) -> [String] {
+        if let match = line.wholeMatch(of: #/(\s*[-*]\s*Q[:：].+?)\s+A[:：]\s*(.+)/#) {
+            return [String(match.1), "  - A: \(match.2)"]
+        }
+        return [line.replacing(#/^\s*(?:[-*]\s*)?A[:：]\s*/#, with: "  - A: ")]
     }
 
     /// 題名の代わりに、科目名や日付を書いてくることがある

@@ -35,43 +35,60 @@ enum PromptBuilder {
         - 議事録は1回だけ書く。
         """
 
+    /// 落とすと困るものから順に書き出させる。質問を先に探させると、1行ずつ調べて考える長さを使い切る。
     private static let thinking = """
         文字起こしを最後まで読んで、次の5つだけを短く書き出します。
-        1. 生徒の質問と先生の答え（なければ「なし」）
-        2. 特に大事なこと（8つまで）
-        3. 宿題と期限（1件ずつ。なければ「なし」）
-        4. テストの日付と範囲（宿題とは別）
-        5. 次回の内容
+        1. 宿題と期限（1件ずつ。なければ「なし」）
+        2. テストの日付と範囲（宿題とは別）
+        3. 次回の内容
+        4. 生徒が先生に聞いたことと、先生の答え（教科書を読む声は入れない。なければ「なし」）
+        5. 特に大事なこと（8つまで）
 
-        1. 生徒の質問と先生の答え
+        1. 宿題と期限
 
         """
 
     static func build(lesson: Lesson, transcript: Transcript, headings: [String], words: [String], nextLesson: Day?) -> Prompt {
         var parts = ["授業: \(lesson.date)（\(lesson.date.weekdayName)）\(periodLabel(lesson.period)) \(lesson.subject)"]
-        parts.append("文字起こし:\n" + lines(lesson: lesson, transcript: transcript, nextLesson: nextLesson).joined(separator: "\n"))
+        let title = transcript.hasStudent ? "文字起こし:" : "文字起こし（先生と生徒の声が混ざっている）:"
+        parts.append(([title] + lines(lesson: lesson, transcript: transcript, nextLesson: nextLesson)).joined(separator: "\n"))
         if !words.isEmpty { parts.append("用語: " + words.prefix(200).joined(separator: "、")) }
         parts.append("見出し:\n" + (headings + [SubjectTemplate.title]).map { "## \($0)" }.joined(separator: "\n"))
         parts.append(request)
         return Prompt(system: system, user: parts.joined(separator: "\n\n"), thinking: thinking)
     }
 
-    /// 同じ話者の発言を1分ほどずつまとめる
-    static func lines(lesson: Lesson, transcript: Transcript, nextLesson: Day?) -> [String] {
+    /// 同じ話者が1分ほどの間に話したこと
+    struct Passage: Equatable {
+        var start: Double
+        var speaker: Speaker
+        /// 「来週の月曜日」などの後ろに日付を書き足してある
+        var text: String
+    }
+
+    static func passages(lesson: Lesson, transcript: Transcript, nextLesson: Day?) -> [Passage] {
         let utterances = transcript.utterances.filter { !$0.text.isEmpty }
         let marked = Set(lesson.marks.compactMap { mark in utterances.last { $0.start <= mark }?.id })
-        var lines: [(start: Double, speaker: Speaker, text: String)] = []
+        var passages: [Passage] = []
         for utterance in utterances {
             let star = marked.contains(utterance.id)
-            if let last = lines.last, last.speaker == utterance.speaker, !star, utterance.start - last.start < 60 {
-                lines[lines.count - 1].text += utterance.text
+            if let last = passages.last, last.speaker == utterance.speaker, !star, utterance.start - last.start < 60 {
+                passages[passages.count - 1].text += utterance.text
             } else {
-                lines.append((utterance.start, utterance.speaker, (star ? "★" : "") + utterance.text))
+                passages.append(Passage(start: utterance.start, speaker: utterance.speaker, text: (star ? "★" : "") + utterance.text))
             }
         }
-        return lines.map { line in
-            let text = DateAnnotator.annotate(PlainMath.fractions(in: line.text), on: lesson.date, nextLesson: nextLesson)
-            return "[\(Clock.text(line.start))] \(line.speaker.label): \(text)"
+        return passages.map { passage in
+            var passage = passage
+            passage.text = DateAnnotator.annotate(PlainMath.fractions(in: passage.text), on: lesson.date, nextLesson: nextLesson)
+            return passage
+        }
+    }
+
+    /// 話す人を切り替えていない授業では、生徒の声も「先生」になっているので、話した人を書かない。
+    static func lines(lesson: Lesson, transcript: Transcript, nextLesson: Day?) -> [String] {
+        passages(lesson: lesson, transcript: transcript, nextLesson: nextLesson).map { passage in
+            "[\(Clock.text(passage.start))] \(transcript.hasStudent ? "\(passage.speaker.label): " : "")\(passage.text)"
         }
     }
 }

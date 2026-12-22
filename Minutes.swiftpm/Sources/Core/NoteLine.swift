@@ -33,8 +33,10 @@ struct NoteLine: Equatable {
             kind = .number(String(match.1))
             rest.removeSubrange(match.range)
         }
-        // 「[09:00]-[09:06]」や「[09:00-09:06]」と書かれた時は、始まりを使う
-        let time = #/\s*\[([0-9]{1,3}:[0-5][0-9])(?:\s*[-–〜~]\s*[0-9]{1,3}:[0-5][0-9])?\](?:\s*[-–〜~、,]\s*(?=\[))?/#
+        // 「（[09:00]）」のように、かっこで囲まれることがある
+        rest = rest.replacing(#/[（(]((?:\s*[\[【［][0-9]{1,3}:[0-5][0-9][^\]】］]{0,10}[\]】］]\s*[、,]?)+)\s*[）)]/#) { String($0.1) }
+        // 「[09:00]-[09:06]」や「[09:00-09:06]」と書かれた時は、始まりを使う。「【09:00】」と書かれることもある。
+        let time = #/\s*[\[【［]([0-9]{1,3}:[0-5][0-9])(?:\s*[-–〜~]\s*[0-9]{1,3}:[0-5][0-9])?[\]】］](?:\s*[-–〜~、,]\s*(?=[\[【［]))?/#
         times = rest.matches(of: time).compactMap { Clock.seconds($0.1) }
         text = rest.replacing(time, with: "").trimmingCharacters(in: .whitespaces)
     }

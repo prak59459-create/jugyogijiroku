@@ -25,7 +25,8 @@ struct MinutesListView: View {
                 }
             }
             .navigationTitle("議事録")
-            .searchable(text: $query, prompt: "議事録と文字起こしを検索")
+            // 自動の位置だと、下へ引くまで検索欄が出てこない
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "議事録と文字起こしを検索")
             .toolbar {
                 Picker("科目", selection: $subject) {
                     Text("全科目").tag("")

@@ -62,6 +62,25 @@ import Testing
         #expect(result.body == "## 宿題\n\nなし\n\n## テスト範囲\n\nなし\n\n## 次回\n\n- 定規なしで書く")
     }
 
+    @Test func readsBrokenHeadings() throws {
+        let output = "### ## 要点\n- A\n### ## まとめ\n- B\n### 宿題\n- [ ] C\n### 小見出し\n- D"
+        let result = try MinutesText.parse(output, headings: ["要点", "宿題"], subject: "社会")
+        #expect(result.body == "## 要点\n\n- A\n\n## 宿題\n\n- [ ] C\n### 小見出し\n- D\n\n## まとめ\n\n- B")
+        #expect(MinutesText.isStartingOver("### ## 要点\n- A\n### ## 要点"))
+    }
+
+    @Test func removesStars() throws {
+        let output = "## 要点\n- ★ 比例は一次関数の特別な場合。★ [07:35]\n## 宿題\n- [ ] ★ワーク"
+        let result = try MinutesText.parse(output, headings: ["要点", "宿題"], subject: "数学")
+        #expect(result.body == "## 要点\n\n- 比例は一次関数の特別な場合。 [07:35]\n\n## 宿題\n\n- [ ] ワーク")
+    }
+
+    @Test func putsAnswersOnTheirOwnLines() throws {
+        let output = "## 質疑応答\n- Q: 何が違うのか？ A: 今につながっている。[12:25]\n- Q: だめか？\n  A: 使える。\n- A: 補足\n- なし"
+        let result = try MinutesText.parse(output, headings: ["質疑応答"], subject: "英語")
+        #expect(result.body == "## 質疑応答\n\n- Q: 何が違うのか？\n  - A: 今につながっている。[12:25]\n- Q: だめか？\n  - A: 使える。\n  - A: 補足\nなし")
+    }
+
     @Test func ordersHeadingsAndKeepsExtras() throws {
         let output = "はい、作成します。\n```markdown\n# 題名\n## 次回\n- レンズ\n---\n## まとめ\n- 追加\n## 要点\n- A\n- A\n```"
         let result = try MinutesText.parse(output, headings: ["要点", "次回", "AIの補足"], subject: "理科")
@@ -117,6 +136,7 @@ import Testing
             == .init(text: "実験レポート、今週の金曜日まで出す", due: day("2027-04-16"), done: false))
         #expect(HomeworkExtractor.item("- [ ] ワーク38ページから41ページを次の授業（2027-05-20）までにやってきて、丸つけまで自分でやる。 [44:40]")
             == .init(text: "ワーク38ページから41ページを次の授業までにやってきて、丸つけまで自分でやる", due: day("2027-05-20"), done: false))
+        #expect(HomeworkExtractor.item("- [ ] 線を引く。期限: 2027-09-20（来週の月曜日）[40:05]") == .init(text: "線を引く", due: day("2027-09-20"), done: false))
         #expect(HomeworkExtractor.item("- [ ] なし（期限: 不明）") == nil)
         #expect(HomeworkExtractor.item("- なし") == nil)
         #expect(HomeworkExtractor.item("なし") == nil)
@@ -153,8 +173,8 @@ import Testing
         #expect(prompt.user.hasPrefix("""
             授業: 2027-04-12（月）2時間目 理科
 
-            文字起こし:
-            [00:00] 先生: 始めます。
+            文字起こし（先生と生徒の声が混ざっている）:
+            [00:00] 始めます。
 
             用語: 屈折
 

@@ -53,6 +53,8 @@ struct Transcript: Codable, Equatable {
     var complete = false
 
     var isEmpty: Bool { utterances.allSatisfy { $0.text.isEmpty } }
+    /// 話す人を「生徒」に切り替えた所がある
+    var hasStudent: Bool { utterances.contains { $0.speaker == .student } }
 }
 
 /// 録音1回分の情報。id は議事録と共通。
