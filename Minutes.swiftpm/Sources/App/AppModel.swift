@@ -15,13 +15,17 @@ final class AppModel {
     let models: ModelStore
     let player = Player()
     @ObservationIgnored private(set) var processor: Processor!
+    @ObservationIgnored private(set) var backup: BackupStore!
+    @ObservationIgnored private(set) var dimmer: Dimmer!
 
     var settings: AppSettings {
         didSet {
             guard settings != oldValue else { return }
             attempt { try JSONFile.write(settings, to: settingsFile) }
             AppKeyboard.shared.isEnabled = settings.appKeyboard
-            if settings.engine != oldValue.engine || settings.autoSummary != oldValue.autoSummary { processor.kick() }
+            backup.schedule()
+            dimmer.update()
+            processor.kick()
         }
     }
 
@@ -49,6 +53,8 @@ final class AppModel {
 
     init(documents: URL = .documentsDirectory, data: URL = .applicationSupportDirectory.appending(path: "Minutes")) throws {
         try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        // なくなったか壊れているファイル。アプリの外の写しから戻す。
+        let lost = BackupSource.merged.filter { !BackupFolder.isReadable(data.appending(path: $0)) }
         settingsFile = data.appending(path: "settings.json")
         settings = JSONFile.readOrSetAside(AppSettings.self, at: settingsFile).value ?? AppSettings()
         library = try Library(documents: documents, data: data)
@@ -56,11 +62,18 @@ final class AppModel {
         models = try ModelStore(data: data)
         recorder = Recorder(store: lessons)
         processor = Processor(model: self)
+        backup = BackupStore(model: self, source: BackupSource(documents: documents, data: data), lost: Set(lost))
+        dimmer = Dimmer(model: self)
 
-        library.onChange = { [weak self] in self?.scheduleSync() }
+        library.onChange = { [weak self] in
+            self?.scheduleSync()
+            self?.backup.schedule()
+        }
+        lessons.onChange = { [weak self] in self?.backup.schedule() }
         recorder.onFinish = { [weak self] lesson in self?.finished(lesson) }
         models.onReady = { [weak self] in self?.processor.kick() }
         AppKeyboard.shared.start(data: data)
+        AppKeyboard.shared.onLearn = { [weak self] in self?.backup.schedule() }
         AppKeyboard.shared.isEnabled = settings.appKeyboard
         processor.checkLastRun()
         finishOldRecordings()
@@ -80,12 +93,17 @@ final class AppModel {
             recorder.becameActive()
             models.becameActive()
             processor.becameActive()
+            backup.becameActive()
+            KeepAwake.refresh()
+            dimmer.becameActive()
             scheduleSync(after: .zero)
         case .inactive:
             processor.leftForeground()
+            dimmer.brighten()
         case .background:
-            recorder.enteredBackground()
+            recorder.enteredBackground(idle: dimmer.idle)
             processor.leftForeground()
+            backup.enteredBackground()
         @unknown default:
             break
         }
@@ -113,6 +131,7 @@ final class AppModel {
     func start(_ lesson: Lesson) {
         player.unload()
         processor.hold()
+        backup.hold()
         let glossary = settings.glossary
         Task {
             do {
@@ -122,7 +141,7 @@ final class AppModel {
                 showsRecorder = true
             } catch {
                 problem = error.localizedDescription
-                if !recorder.isActive { processor.release() }
+                if !recorder.isActive { releaseAll() }
             }
         }
     }
@@ -131,8 +150,21 @@ final class AppModel {
         showsRecorder = false
         Task {
             await processor.compress(lesson.id)
-            if !recorder.isActive { processor.release() }
+            if !recorder.isActive { releaseAll() }
         }
+    }
+
+    /// 録音の間に止めていたことを再開する
+    private func releaseAll() {
+        backup.release()
+        processor.release()
+    }
+
+    /// 録音中か圧縮中で、まだファイルが変わっている授業のフォルダ
+    var busyFolders: Set<String> {
+        var ids = processor.encoding
+        if let id = recorder.lesson?.id { ids.insert(id) }
+        return Set(ids.compactMap { lessons.folderName($0) })
     }
 
     /// 録音中に落ちた授業を、そこまでの録音で終える
@@ -247,10 +279,12 @@ final class AppModel {
         if processor.isWaiting(id) { return "順番待ち" }
         guard let lesson = lessons.lessons[id] else { return nil }
         if let failure = lesson.failure { return failure }
+        var reason = ""
+        if processor.waitsForPower { reason = PowerState.isCharging ? "（iPad が冷えると始めます）" : "（充電すると始めます）" }
         switch lesson.stage {
         case .recording: return "録音の途中"
-        case .recorded: return "文字起こし待ち"
-        case .transcribed: return library.minutes[id] == nil ? "議事録待ち" : nil
+        case .recorded: return "文字起こし待ち\(reason)"
+        case .transcribed: return library.minutes[id] == nil ? "議事録待ち\(reason)" : nil
         case .summarized: return nil
         }
     }
@@ -290,6 +324,23 @@ final class AppModel {
             if library.minutes[id] != nil { try library.delete(.minutes, id: id) }
             if lessons.lessons[id] != nil { try lessons.delete(id) }
         }
+    }
+
+    // MARK: 保存先から戻す
+
+    /// 保存先から戻ったファイルを読み、混ぜて戻すファイルは今あるものに足す
+    func absorb(_ files: [String: Data]) throws {
+        func read<T: Decodable>(_ type: T.Type, _ name: String) -> T? { files[name].flatMap { try? JSONDecoder().decode(type, from: $0) } }
+        try lessons.load()
+        try library.absorb(homework: read([String: Homework].self, "homework.json") ?? [:], names: read(NameBook.self, "names.json") ?? NameBook())
+        if let old = read(AppSettings.self, "settings.json") { settings.fill(from: old) }
+        if let words = read([TypingMemory.Word].self, "typing.json") { AppKeyboard.shared.remember(words) }
+        processor.kick()
+    }
+
+    func deleteModel() {
+        attempt { try models.delete() }
+        backup.dropModel()
     }
 
     // MARK: 同期

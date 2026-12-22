@@ -28,6 +28,11 @@ struct AppSettings: Codable, Equatable {
     /// iPad のキーボードの代わりに、アプリの中のキーボードで打つ
     var appKeyboard = true
 
+    /// 録音や処理の間、触らない時は画面を暗くする
+    var dimsWhenIdle = true
+    /// 文字起こしと議事録づくりを、充電している時だけ自動で進める
+    var onlyWhileCharging = false
+
     var serverURL: URL?
     var deviceID: String?
 
@@ -52,8 +57,33 @@ extension AppSettings {
         try read(.thinks, &thinks)
         try read(.openAIModel, &openAIModel)
         try read(.appKeyboard, &appKeyboard)
+        try read(.dimsWhenIdle, &dimsWhenIdle)
+        try read(.onlyWhileCharging, &onlyWhileCharging)
         serverURL = try fields.decodeIfPresent(URL.self, forKey: .serverURL)
         deviceID = try fields.decodeIfPresent(String.self, forKey: .deviceID)
+    }
+}
+
+extension AppSettings {
+    /// まだ変えていない項目を、前の設定から戻す
+    mutating func fill(from old: AppSettings) {
+        let standard = AppSettings()
+        func take<T: Equatable>(_ item: WritableKeyPath<AppSettings, T>) {
+            if self[keyPath: item] == standard[keyPath: item] { self[keyPath: item] = old[keyPath: item] }
+        }
+        take(\.timetable)
+        take(\.templates)
+        take(\.glossary)
+        take(\.liveTranscription)
+        take(\.stopMargin)
+        take(\.autoSummary)
+        take(\.engine)
+        take(\.thinks)
+        take(\.openAIModel)
+        take(\.appKeyboard)
+        take(\.dimsWhenIdle)
+        take(\.onlyWhileCharging)
+        take(\.serverURL)
     }
 }
 

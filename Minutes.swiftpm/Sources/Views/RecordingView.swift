@@ -13,7 +13,7 @@ struct RecordingView: View {
             if let problem = recorder.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
             } else {
-                Text("画面を消したり、ほかのアプリに移ったりすると、その間は録音できません。").font(.subheadline).foregroundStyle(.secondary)
+                Text("画面が暗くなっても、録音は続きます。電源ボタンで画面を消すか、ほかのアプリに移ると、その間は録音できません。").font(.subheadline).foregroundStyle(.secondary)
             }
             LiveTranscript()
             controls
@@ -87,16 +87,7 @@ private struct RecordingClock: View {
                     Capsule().fill(recorder.state == .recording ? Color.red : .gray).frame(width: 280 * CGFloat(recorder.level))
                 }
                 .accessibilityLabel("音の大きさ")
-            Text(label).foregroundStyle(recorder.state == .recording ? Color.red : .secondary)
-        }
-    }
-
-    private var label: String {
-        switch model.recorder.state {
-        case .idle: ""
-        case .recording: "録音中"
-        case .paused: "一時停止中"
-        case .interrupted: "録音が止まっています"
+            Text(recorder.state.label).foregroundStyle(recorder.state == .recording ? Color.red : .secondary)
         }
     }
 }

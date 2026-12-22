@@ -33,6 +33,19 @@ struct NameBook: Codable, Equatable {
         entries[index].active = false
     }
 
+    /// 前の名簿に、新しい名簿にだけある名前を足したもの。送信済みの文章に合うよう、番号は前の名簿のままにする。
+    func merged(with new: NameBook) -> NameBook {
+        // どちらかがもう一方の続きなら、そのまま使える
+        let isSame = zip(entries, new.entries).allSatisfy { $0.text == $1.text }
+        if isSame { return new.entries.count >= entries.count ? new : self }
+        var book = self
+        for entry in new.entries where !entries.contains(where: { $0.text == entry.text }) {
+            book.add(entry.text, detected: entry.detected)
+            if !entry.active, let number = book.entries.last?.number { book.remove(number) }
+        }
+        return book
+    }
+
     // MARK: 置き換え
 
     private static let honorifics = "さん|くん|君|ちゃん|様|先生"

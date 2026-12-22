@@ -140,39 +140,7 @@ jobs:
           if grep -E "Sources/.*\.swift:[0-9]+:[0-9]+: warning:" playground.log | sort -u; then exit 1; fi
       - name: 画面を操作して確かめる
         if: ${{ !cancelled() }}
-        run: |
-          set -o pipefail
-          APP=$(find build/playground/Build/Products -maxdepth 2 -name '*.app' | head -1)
-          plutil -p "$APP/Info.plist"
-          ID=$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")
-          xcrun simctl bootstatus "$UDID"
-          xcrun simctl install "$UDID" "$APP"
-          xcrun simctl privacy "$UDID" grant microphone "$ID"
-          python3 Tests/demo.py "$(xcrun simctl get_app_container "$UDID" "$ID" data)"
-          # 「ファイル」の「この iPad 内」に、取り込む音声を置く
-          files() {
-            for info in ~/Library/Developer/CoreSimulator/Devices/"$UDID"/data/Containers/Shared/AppGroup/*/.com.apple.mobile_container_manager.metadata.plist; do
-              if [ "$(plutil -extract MCMMetadataIdentifier raw "$info")" = group.com.apple.FileProvider.LocalStorage ]; then echo "$(dirname "$info")/File Provider Storage"; fi
-            done
-          }
-          FILES=$(files)
-          if [ -z "$FILES" ]; then
-            # 「ファイル」を一度開くと、置き場所ができる
-            xcrun simctl launch "$UDID" com.apple.DocumentsApp && sleep 20
-            FILES=$(files)
-          fi
-          mkdir -p "$FILES"
-          say -o "$RUNNER_TEMP/memo.aiff" "This is a recording of a lesson."
-          afconvert -f m4af -d aac "$RUNNER_TEMP/memo.aiff" "$FILES/memo-recording.m4a"
-          mkdir -p screens
-          export TEST_RUNNER_SCREENS="$PWD/screens"
-          screens() {
-            xcodebuild "$@" -project Tests/Screens.xcodeproj -scheme Screens -destination "id=$UDID" -derivedDataPath build/screens \
-              | tee -a screens.log | grep -E "error:|Test Case|skipped|TEST|開き直す" || { tail -80 screens.log; exit 1; }
-          }
-          screens test
-          xcrun simctl ui "$UDID" appearance dark
-          TEST_RUNNER_DARK=1 screens test-without-building -only-testing:Screens/Screens/testDarkMode
+        run: Tests/ci/screens.sh "$(find build/playground/Build/Products -maxdepth 2 -name '*.app' | head -1)"
       - uses: actions/upload-artifact@v5
         if: always()
         with:

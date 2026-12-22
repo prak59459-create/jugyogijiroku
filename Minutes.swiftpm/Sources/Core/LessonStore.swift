@@ -6,20 +6,32 @@ import Observation
 final class LessonStore {
     private(set) var lessons: [String: Lesson] = [:]
 
+    /// 変更があった時に呼ぶ
+    @ObservationIgnored var onChange: () -> Void = {}
+
     @ObservationIgnored private var folders: [String: URL] = [:]
     @ObservationIgnored private let root: URL
 
     init(documents: URL) throws {
         root = documents.appending(path: "Recordings", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try load()
+    }
+
+    /// まだ読んでいないフォルダを読む。保存先からファイルを戻した後にも呼ぶ。
+    func load() throws {
+        let known = Set(folders.values.map { $0.lastPathComponent })
         for folder in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey]) {
-            guard (try? folder.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+            guard !known.contains(folder.lastPathComponent), (try? folder.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
             let lesson = (try? JSONFile.read(Lesson.self, at: folder.appending(path: Name.lesson))) ?? LessonStore.recover(folder)
             guard let lesson else { continue }
             lessons[lesson.id] = lesson
             folders[lesson.id] = folder
         }
     }
+
+    /// その授業のファイルを入れてあるフォルダの名前
+    func folderName(_ id: String) -> String? { folders[id]?.lastPathComponent }
 
     private enum Name {
         static let lesson = "lesson.json"
@@ -51,6 +63,7 @@ final class LessonStore {
         }
         try JSONFile.write(lesson, to: folder.appending(path: Name.lesson))
         lessons[lesson.id] = lesson
+        onChange()
     }
 
     func update(_ id: String, _ change: (inout Lesson) -> Void) throws {
@@ -63,6 +76,7 @@ final class LessonStore {
         if let folder = folders[id] { try FileManager.default.removeItem(at: folder) }
         folders[id] = nil
         lessons[id] = nil
+        onChange()
     }
 
     // MARK: 音声
@@ -84,6 +98,7 @@ final class LessonStore {
         for url in [encodedURL(id), recordingURL(id)].compactMap({ $0 }) where FileManager.default.fileExists(atPath: url.path) {
             try FileManager.default.removeItem(at: url)
         }
+        onChange()
     }
 
     // MARK: 文字起こし
@@ -97,5 +112,6 @@ final class LessonStore {
     func save(_ transcript: Transcript, for id: String) throws {
         guard let url = transcriptURL(id) else { return }
         try JSONFile.write(transcript, to: url)
+        onChange()
     }
 }

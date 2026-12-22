@@ -22,6 +22,14 @@ struct SettingsView: View {
                     Text("時間割にない録音は90分で止まります。")
                 }
                 Section {
+                    Toggle("触らない時は画面を暗くする", isOn: $model.settings.dimsWhenIdle)
+                    Toggle("文字起こしと議事録は充電中だけ", isOn: $model.settings.onlyWhileCharging)
+                } header: {
+                    Text("電池")
+                } footer: {
+                    Text("録音や処理の間は、自動ロックの時間が過ぎても画面を消さず、代わりに真っ暗にします。暗い間は録音だけを続け、文字起こしは授業の後にします。触ると戻ります。")
+                }
+                Section {
                     Picker("使う AI", selection: $model.settings.engine) {
                         ForEach(SummaryEngine.allCases) { Text($0.label).tag($0) }
                     }
@@ -51,6 +59,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("Swift Playground では iPad のキーボードが出ないことがあるので、アプリの中のキーボードで打ちます。")
                 }
+                BackupSection()
                 if !model.library.unreadable.isEmpty {
                     Section("読めなかったファイル") {
                         ForEach(model.library.unreadable, id: \.self) { Text($0) }
@@ -58,6 +67,38 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("設定")
+        }
+    }
+}
+
+private struct BackupSection: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let backup: BackupStore = model.backup
+        Section {
+            if let place = backup.place {
+                LabeledContent("保存先", value: place)
+                switch backup.state {
+                case .restoring, .saving:
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(backup.state == .saving ? "保存しています" : "前のデータを戻しています")
+                    }
+                case .failed(let reason):
+                    Text(reason).foregroundStyle(.red)
+                case .idle:
+                    if let date = backup.savedAt {
+                        LabeledContent("最後に保存", value: date.formatted(.dateTime.month().day().hour().minute()))
+                    }
+                }
+                Button("今すぐ保存") { backup.saveNow() }
+            }
+            FolderButton(title: backup.place == nil ? "保存先を選ぶ" : "保存先を変える")
+        } header: {
+            Text("データの保存")
+        } footer: {
+            Text("変わるたびに、「ファイル」の中の「授業議事録」にも自動で保存します。アプリを入れ直した時や新しい iPad では、そのフォルダを選ぶと元に戻ります。消したものは、30日の間「ゴミ箱」に残ります。")
         }
     }
 }
@@ -91,7 +132,7 @@ struct LocalModelStatus: View {
                 Button("消す", role: .destructive) { confirmsDelete = true }
             }
             .confirmationDialog("モデルを消しますか？", isPresented: $confirmsDelete, titleVisibility: .visible) {
-                Button("消す", role: .destructive) { model.attempt { try models.delete() } }
+                Button("消す", role: .destructive) { model.deleteModel() }
             } message: {
                 Text("議事録は消えません。使う時は、もう一度ダウンロードします。")
             }

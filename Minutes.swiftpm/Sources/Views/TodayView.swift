@@ -155,6 +155,7 @@ private struct Notices: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        BackupNotice()
         if let lesson = model.resumable {
             Notice(icon: "exclamationmark.arrow.circlepath", title: "\(lesson.subject)の録音が途中で止まりました", message: "そこまでの音声は残っています。") {
                 Button("続きから録音する") { model.start(lesson) }.buttonStyle(.borderedProminent).tint(.red)
@@ -182,6 +183,43 @@ private struct Notices: View {
                 Button("もう一度") { model.scheduleSync(after: .zero) }.buttonStyle(.bordered)
             }
         }
+    }
+}
+
+/// アプリの外への保存について、選んでほしい時と、できていない時に出す
+private struct BackupNotice: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if case .restoring(let ratio) = model.backup.state {
+            Notice(icon: "arrow.counterclockwise", title: "前のデータを戻しています") { ProgressView(value: ratio) }
+        } else if model.backup.place == nil {
+            Notice(
+                icon: "folder.badge.plus", title: "データの保存先を選んでください",
+                message: "アプリを消しても残るように、「ファイル」にも自動で保存します。「このiPad内」を選んで「開く」を押してください。前に保存したものがあれば、元に戻ります。"
+            ) {
+                FolderButton(title: "保存先を選ぶ").buttonStyle(.borderedProminent)
+            }
+        } else if case .failed(let reason) = model.backup.state {
+            Notice(icon: "exclamationmark.triangle", title: "「ファイル」に保存できていません", message: reason) {
+                Button("もう一度") { model.backup.saveNow() }.buttonStyle(.borderedProminent)
+                FolderButton(title: "保存先を選び直す").buttonStyle(.bordered)
+            }
+        }
+    }
+}
+
+/// データの保存先にするフォルダを選ぶ
+struct FolderButton: View {
+    var title: String
+    @Environment(AppModel.self) private var model
+    @State private var isPicking = false
+
+    var body: some View {
+        Button(title) { isPicking = true }
+            .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
+                model.attempt { try model.backup.choose(result.get()) }
+            }
     }
 }
 

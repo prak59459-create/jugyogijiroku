@@ -20,6 +20,9 @@ final class AppKeyboard: NSObject {
         }
     }
 
+    /// 覚えた変換を書いた時に呼ぶ
+    var onLearn: () -> Void = {}
+
     private let view = KeyboardView()
     /// iPad のキーボードの代わりに渡す、何もない画面
     private let blank = UIView()
@@ -238,6 +241,15 @@ final class AppKeyboard: NSObject {
         // 書けなくても、打つことはできる
         try? JSONFile.write(words, to: memoryFile)
         saved = words
+        onLearn()
+    }
+
+    /// 前に覚えた変換を戻す
+    func remember(_ old: [TypingMemory.Word]) {
+        guard let words = composer.converter?.memory.words else { return }
+        let known = Set(words)
+        composer.converter?.memory = TypingMemory(Array((old.filter { !known.contains($0) } + words).suffix(2_000)))
+        saveMemory()
     }
 
     // MARK: 出す・しまう

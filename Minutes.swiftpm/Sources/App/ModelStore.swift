@@ -58,7 +58,7 @@ final class ModelStore {
                 try await convert()
                 state = .ready
             } catch is CancellationError {
-                state = .missing
+                state = LocalModel.isConverted(folder) ? .ready : .missing
             } catch {
                 state = .failed(error.localizedDescription)
             }
@@ -77,6 +77,15 @@ final class ModelStore {
     func delete() throws {
         try FileManager.default.removeItem(at: folder)
         state = .missing
+    }
+
+    /// 保存先から folder に戻した時に呼ぶ
+    func restored() {
+        guard state != .ready, LocalModel.isConverted(folder) else { return }
+        // ダウンロードの途中なら、もう要らない
+        cancel()
+        state = .ready
+        onReady()
     }
 
     // MARK: 手順

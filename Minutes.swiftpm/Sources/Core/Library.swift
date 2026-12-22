@@ -100,6 +100,24 @@ final class Library {
         }
     }
 
+    /// 保存先から戻ったファイルを読み、宿題と名前も戻す。同じものがあれば、今ある方を使う。
+    func absorb(homework old: [String: Homework], names oldNames: NameBook) throws {
+        unreadable.removeAll { $0.hasSuffix(".md") }
+        try loadMinutes()
+        for (id, item) in old where homework[id] == nil && sync[.homework, id]?.deleted != true {
+            homework[id] = item
+            homework[id]?.id = id
+        }
+        // 名前の記録がない間にサーバーから取り直した文には、名前の印がそのまま残っている
+        for item in minutes.values where item.unmasked(by: oldNames) != item { try write(item.unmasked(by: oldNames)) }
+        homework = homework.mapValues { $0.unmasked(by: oldNames) }
+        try writeHomework()
+        repairSync()
+        try writeSync()
+        try updateNames { $0 = oldNames.merged(with: $0) }
+        onChange()
+    }
+
     // MARK: 端末での変更
 
     /// 保存し、次の同期で送る。AI が書いた本文なら byAI を true にする。

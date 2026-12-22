@@ -9,6 +9,15 @@ final class Recorder {
         case idle, recording, paused
         /// 通話などで止められた
         case interrupted
+
+        var label: String {
+            switch self {
+            case .idle: ""
+            case .recording: "録音中"
+            case .paused: "一時停止中"
+            case .interrupted: "録音が止まっています"
+            }
+        }
     }
 
     enum LiveState: Equatable {
@@ -19,6 +28,7 @@ final class Recorder {
 
     private(set) var state = State.idle
     private(set) var lesson: Lesson?
+    /// 画面に出す長さ。電池のため、秒が変わった時だけ書き換える。
     private(set) var seconds = 0.0
     private(set) var level: Float = 0
     /// 録音中の文字起こしで確定した分と、まだ変わる分
@@ -35,8 +45,15 @@ final class Recorder {
     @ObservationIgnored private var transcriber: LiveTranscriber?
     @ObservationIgnored private var liveTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// 録音した長さ
+    @ObservationIgnored private var time = 0.0 {
+        didSet { if Int(time) != Int(seconds) { seconds = time } }
+    }
+    /// 画面を暗くしている
+    @ObservationIgnored private var isDimmed = false
     /// 録音したままアプリを離れた時刻
     @ObservationIgnored private var leftAt: Date?
+    @ObservationIgnored private var wasLocked = false
     @ObservationIgnored private var words: [String] = []
     @ObservationIgnored private var correct: (String) -> String = { $0 }
 
@@ -69,7 +86,7 @@ final class Recorder {
                 onFailure: { [weak self] error in
                     DispatchQueue.main.async { MainActor.assumeIsolated { self?.fail(error) } }
                 })
-            seconds = capture.seconds
+            time = capture.seconds
             try capture.start()
             self.capture = capture
         } catch {
@@ -112,12 +129,12 @@ final class Recorder {
     }
 
     func mark() {
-        change { $0.marks.append(seconds) }
+        change { $0.marks.append(time) }
     }
 
     func setSpeaker(_ speaker: Speaker) {
         guard speaker != self.speaker else { return }
-        change { $0.speakerChanges.append(.init(time: seconds, speaker: speaker)) }
+        change { $0.speakerChanges.append(.init(time: time, speaker: speaker)) }
     }
 
     func stop() {
@@ -126,12 +143,10 @@ final class Recorder {
         let task = UIApplication.shared.beginBackgroundTask()
         defer { UIApplication.shared.endBackgroundTask(task) }
 
-        lesson.duration = (try? capture.finish()) ?? seconds
+        lesson.duration = (try? capture.finish()) ?? time
         lesson.endedAt = Date()
         lesson.stage = .recorded
-        if !pending.isEmpty {
-            utterances.append(Utterance(start: utterances.last?.end ?? 0, end: lesson.duration, speaker: speaker, text: pending))
-        }
+        keepPending(until: lesson.duration)
         try? store.save(Transcript(utterances: utterances), for: lesson.id)
         do { try store.save(lesson) } catch { problem = error.localizedDescription }
 
@@ -143,7 +158,7 @@ final class Recorder {
         self.lesson = nil
         leftAt = nil
         state = .idle
-        seconds = 0
+        time = 0
         level = 0
         utterances = []
         pending = ""
@@ -152,12 +167,15 @@ final class Recorder {
     }
 
     /// Swift Playground のアプリは、裏にいる間マイクを使えない。止めておき、戻った時に続きから録る。
-    func enteredBackground() {
+    /// idle は、最後に画面に触ってからの秒数。
+    func enteredBackground(idle: TimeInterval) {
         guard state == .recording else { return }
         capture?.stop()
         state = .interrupted
         level = 0
         leftAt = Date()
+        // 触らないまま、自動ロックで選べる時間（2、5、10、15分）がちょうど過ぎていれば、自動ロックで消えている
+        wasLocked = [120, 300, 600, 900].contains { abs(idle - $0) < 10 }
     }
 
     /// アプリが前面に戻った時に呼ぶ
@@ -165,7 +183,10 @@ final class Recorder {
         stopIfOver()
         if state == .interrupted { resume() }
         if state == .recording, let leftAt {
-            problem = "アプリを離れていた \(Clock.text(Date().timeIntervalSince(leftAt))) の間は、録音できていません。"
+            let length = Clock.text(Date().timeIntervalSince(leftAt))
+            problem = wasLocked
+                ? "自動ロックで画面が消え、\(length) の間は録音できていません。iPad の 設定 > 画面表示と明るさ > 自動ロック を「なし」にするか、ボイスメモで録ってください。"
+                : "アプリを離れていた \(length) の間は、録音できていません。"
         }
         leftAt = nil
     }
@@ -174,8 +195,8 @@ final class Recorder {
 
     private func receive(_ chunk: AudioCapture.Chunk) {
         guard isActive else { return }
-        seconds = chunk.end
-        level = chunk.level
+        time = chunk.end
+        if !isDimmed { level = chunk.level }
         transcriber?.feed(chunk.buffer, start: chunk.start)
         stopIfOver()
     }
@@ -211,7 +232,7 @@ final class Recorder {
 
     private func startLive() {
         guard liveTask == nil, transcriber == nil else { return }
-        if PowerState.shouldSave {
+        if savesPower {
             live = .savingPower
             return
         }
@@ -241,6 +262,14 @@ final class Recorder {
         transcriber?.stop()
         transcriber = nil
         live = next
+        keepPending(until: time)
+    }
+
+    /// まだ変わるはずだった文も残す
+    private func keepPending(until end: Double) {
+        guard !pending.isEmpty else { return }
+        utterances.append(Utterance(start: utterances.last?.end ?? 0, end: end, speaker: speaker, text: pending))
+        pending = ""
     }
 
     private func add(_ piece: SpeechEngine.Piece) {
@@ -281,10 +310,7 @@ final class Recorder {
             recorder.state = .interrupted
             recorder.resume()
         }
-        UIDevice.current.isBatteryMonitoringEnabled = true
-        for name in [UIDevice.batteryLevelDidChangeNotification, UIDevice.batteryStateDidChangeNotification, ProcessInfo.thermalStateDidChangeNotification] {
-            on(name) { recorder, _ in recorder.powerChanged() }
-        }
+        for name in PowerState.changes { on(name) { recorder, _ in recorder.powerChanged() } }
     }
 
     private func interrupted(_ note: Notification) {
@@ -302,8 +328,18 @@ final class Recorder {
         }
     }
 
+    /// 画面を暗くしている間は、電池のために録音だけを続ける。文字は、授業の後の文字起こしで揃う。
+    func setDimmed(_ isDimmed: Bool) {
+        self.isDimmed = isDimmed
+        guard isActive else { return }
+        level = 0
+        powerChanged()
+    }
+
+    private var savesPower: Bool { isDimmed || PowerState.shouldSave }
+
     private func powerChanged() {
-        if PowerState.shouldSave {
+        if savesPower {
             if live == .running || live == .starting { stopLive(.savingPower) }
         } else if live == .savingPower {
             startLive()
@@ -314,11 +350,27 @@ final class Recorder {
 /// 電池と温度。余裕がない時は録音だけを続ける。
 @MainActor
 enum PowerState {
-    static var shouldSave: Bool {
-        let device = UIDevice.current
-        device.isBatteryMonitoringEnabled = true
-        let low = device.batteryState == .unplugged && device.batteryLevel >= 0 && device.batteryLevel < 0.2
-        let hot = ProcessInfo.processInfo.thermalState == .serious || ProcessInfo.processInfo.thermalState == .critical
-        return low || hot
+    static var shouldSave: Bool { isLow || isHot }
+
+    static var isCharging: Bool { battery == .charging || battery == .full }
+
+    private static var isLow: Bool {
+        guard battery == .unplugged else { return false }
+        return ProcessInfo.processInfo.isLowPowerModeEnabled || (0..<0.2).contains(UIDevice.current.batteryLevel)
     }
+
+    private static var isHot: Bool {
+        ProcessInfo.processInfo.thermalState == .serious || ProcessInfo.processInfo.thermalState == .critical
+    }
+
+    private static var battery: UIDevice.BatteryState {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        return UIDevice.current.batteryState
+    }
+
+    /// これらが届いた時は、上の値が変わっているかもしれない
+    static let changes: [Notification.Name] = [
+        UIDevice.batteryLevelDidChangeNotification, UIDevice.batteryStateDidChangeNotification,
+        ProcessInfo.thermalStateDidChangeNotification, .NSProcessInfoPowerStateDidChange,
+    ]
 }

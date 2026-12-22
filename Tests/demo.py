@@ -23,7 +23,8 @@ def write(path, value):
 minute = min(max(now.hour * 60 + now.minute, 150), 1230)
 periods = [{"number": n, "start": minute - 20 + (n - 3) * 60, "end": minute + 30 + (n - 3) * 60} for n in range(1, 7)]
 subjects = {str(n + 1): name for n, name in enumerate(["国語", "理科", "数学", "英語", "社会", "情報・専門"])}
-write(data / "settings.json", {"timetable": {"periods": periods, "subjects": {str(day): subjects for day in range(1, 8)}}})
+# 遅いシミュレーターでは、操作の間に画面が暗くなってしまう
+write(data / "settings.json", {"timetable": {"periods": periods, "subjects": {str(day): subjects for day in range(1, 8)}}, "dimsWhenIdle": False})
 
 BODY = f"""## 要点
 

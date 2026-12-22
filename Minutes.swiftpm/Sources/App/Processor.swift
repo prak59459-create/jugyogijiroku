@@ -45,6 +45,12 @@ final class Processor {
 
     init(model: AppModel) {
         self.model = model
+        // 充電を始めた時に、待っていた分を始める
+        for name in PowerState.changes {
+            _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.kick() }
+            }
+        }
     }
 
     // MARK: 利用者の操作
@@ -63,6 +69,9 @@ final class Processor {
     }
 
     func isWaiting(_ id: String) -> Bool { requests.contains { $0.id == id } }
+
+    /// 圧縮している授業
+    var encoding: Set<String> { Set(encodings.keys) }
 
     // MARK: アプリの状態
 
@@ -159,9 +168,12 @@ final class Processor {
         }
     }
 
+    /// 電池のために、頼まれていない処理は後にする
+    var waitsForPower: Bool { PowerState.shouldSave || model.settings.onlyWhileCharging && !PowerState.isCharging }
+
     private func next() -> (String, Work)? {
         if let request = requests.first { return (request.id, request.work) }
-        guard !PowerState.shouldSave else { return nil }
+        guard !waitsForPower else { return nil }
         for lesson in model.lessons.lessons.values.sorted(by: { $0.startedAt < $1.startedAt }) where lesson.failure == nil {
             for work in [Work.transcribe, .summarize(model.settings.engine)] where isAutomatic(lesson.id, work) {
                 return (lesson.id, work)
@@ -206,6 +218,7 @@ final class Processor {
         await encoding.value
         encodings[id] = nil
         UIApplication.shared.endBackgroundTask(background)
+        model.backup.schedule()
     }
 
     // MARK: 文字起こし
