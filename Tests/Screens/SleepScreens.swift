@@ -1,20 +1,12 @@
 import XCTest
 
-/// 録音中に触らずにいると画面が暗くなり、触ると戻る
-final class PowerScreens: ScreenTest {
+/// 録音中に触らずにいると画面が暗くなり、触ると戻る。
+/// 録音が増えるので、名前の順でほかの試験より後に動かす。
+final class SleepScreens: ScreenTest {
     func testDimming() throws {
         switchDimming(on: true)
         open("今日")
-        let current = app.buttons.matching(identifier: "録音").element(boundBy: 2)
-        waitFor(current)
-        scroll(to: current)
-        current.tap()
-        if app.alerts["できませんでした"].waitForExistence(timeout: 15) {
-            app.alerts.buttons.firstMatch.tap()
-            switchDimming(on: false)
-            throw XCTSkip("音声の入力がない")
-        }
-        waitFor(app.buttons["終える"])
+        try startRecording()
 
         let cover = find("label CONTAINS %@", "触ると戻ります")
         waitFor(cover, 180)
@@ -26,10 +18,7 @@ final class PowerScreens: ScreenTest {
         waitFor(app.staticTexts["録音中"])
         photo("brightened")
 
-        app.buttons["終える"].tap()
-        waitFor(app.buttons["録音を終える"])
-        app.buttons["録音を終える"].tap()
-        XCTAssert(app.buttons["終える"].waitForNonExistence(timeout: 30))
+        finishRecording()
         switchDimming(on: false)
     }
 

@@ -127,7 +127,8 @@ struct BackupFolder: Sendable {
 
         var result = Restored()
         // 授業の情報を先に戻す。途中で終わっても、音声だけの授業にはならない。
-        let ordered = missing.sorted { ($0.hasSuffix("/lesson.json") ? 0 : 1, $0) < ($1.hasSuffix("/lesson.json") ? 0 : 1, $1) }
+        let lessons = missing.filter { $0.hasSuffix("/lesson.json") }.sorted()
+        let ordered = lessons + missing.filter { !$0.hasSuffix("/lesson.json") }.sorted()
         for (index, path) in ordered.enumerated() {
             progress(Double(index) / Double(ordered.count))
             do {

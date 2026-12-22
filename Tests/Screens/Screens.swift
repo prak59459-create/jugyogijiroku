@@ -49,6 +49,7 @@ final class Screens: ScreenTest {
 
     func testMinutes() throws {
         waitFor(app.buttons["光の性質"])
+        scroll(to: app.buttons["光の性質"])
         app.buttons["光の性質"].tap()
         waitFor(app.staticTexts["質疑応答"])
         photo("minutes")
@@ -130,6 +131,7 @@ final class Screens: ScreenTest {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["DARK"] != nil)
         waitFor(app.buttons["光の性質"])
         photo("today-dark")
+        scroll(to: app.buttons["光の性質"])
         app.buttons["光の性質"].tap()
         waitFor(app.staticTexts["質疑応答"])
         photo("minutes-dark")
@@ -137,14 +139,7 @@ final class Screens: ScreenTest {
 
     /// 音声の入力がない環境では、理由を出して止まることだけを確かめる
     func testRecording() throws {
-        waitFor(app.buttons["録音"].firstMatch)
-        let current = app.buttons.matching(identifier: "録音").element(boundBy: 2)
-        current.tap()
-        if app.alerts["できませんでした"].waitForExistence(timeout: 15) {
-            photo("recording-failed")
-            throw XCTSkip("音声の入力がない: \(app.alerts.staticTexts.allElementsBoundByIndex.map(\.label))")
-        }
-        waitFor(app.buttons["終える"])
+        try startRecording()
         sleep(4)
         photo("recording")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH '大事な所'")).firstMatch.tap()
@@ -166,10 +161,6 @@ final class Screens: ScreenTest {
         bar.tap()
         waitFor(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'アプリを離れていた'")).firstMatch)
         photo("recording-resumed")
-        waitFor(app.buttons["終える"])
-        app.buttons["終える"].tap()
-        waitFor(app.buttons["録音を終える"])
-        app.buttons["録音を終える"].tap()
-        XCTAssert(app.buttons["終える"].waitForNonExistence(timeout: 30))
+        finishRecording()
     }
 }

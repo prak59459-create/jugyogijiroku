@@ -168,12 +168,16 @@ final class Processor {
         }
     }
 
-    /// 電池のために、頼まれていない処理は後にする
-    var waitsForPower: Bool { PowerState.shouldSave || model.settings.onlyWhileCharging && !PowerState.isCharging }
+    /// 電池や温度のために、頼まれていない処理を後にしている理由
+    var waitReason: String? {
+        if PowerState.isHot { return "iPad が冷えると始めます" }
+        if PowerState.isLow || (model.settings.onlyWhileCharging && !PowerState.isCharging) { return "充電すると始めます" }
+        return nil
+    }
 
     private func next() -> (String, Work)? {
         if let request = requests.first { return (request.id, request.work) }
-        guard !waitsForPower else { return nil }
+        guard waitReason == nil else { return nil }
         for lesson in model.lessons.lessons.values.sorted(by: { $0.startedAt < $1.startedAt }) where lesson.failure == nil {
             for work in [Work.transcribe, .summarize(model.settings.engine)] where isAutomatic(lesson.id, work) {
                 return (lesson.id, work)

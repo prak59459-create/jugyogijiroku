@@ -127,6 +127,29 @@ class ScreenTest: XCTestCase {
         waitFor(element)
     }
 
+    // MARK: 録音
+
+    /// 「今日」で、今の授業の録音を始める
+    func startRecording() throws {
+        let current = app.buttons.matching(identifier: "録音").element(boundBy: 2)
+        waitFor(current)
+        scroll(to: current)
+        current.tap()
+        if app.alerts["できませんでした"].waitForExistence(timeout: 15) {
+            photo("recording-failed")
+            throw XCTSkip("音声の入力がない: \(app.alerts.staticTexts.allElementsBoundByIndex.map(\.label))")
+        }
+        waitFor(app.buttons["終える"])
+    }
+
+    func finishRecording() {
+        waitFor(app.buttons["終える"])
+        app.buttons["終える"].tap()
+        waitFor(app.buttons["録音を終える"])
+        app.buttons["録音を終える"].tap()
+        XCTAssert(app.buttons["終える"].waitForNonExistence(timeout: 30))
+    }
+
     // MARK: アプリのキーボード
 
     /// 出ているキーと変換の候補の場所

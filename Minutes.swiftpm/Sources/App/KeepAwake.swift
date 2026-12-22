@@ -32,12 +32,15 @@ enum KeepAwake {
         UIApplication.shared.isIdleTimerDisabled = isOn
         if isOn { video.play() } else { video.stop() }
         if isOn, timer == nil {
-            timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in MainActor.assumeIsolated { refresh() } }
+            timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in MainActor.assumeIsolated { KeepAwake.refresh() } }
         } else if !isOn {
             timer?.invalidate()
             timer = nil
         }
     }
+
+    /// 画面を覆う幕を出した後に呼ぶ。隠れた動画では、画面を消さない効き目がなくなるかもしれない。
+    static func bringToFront() { video.bringToFront() }
 }
 
 /// 画面の隅の 1 ドットで、黒い動画を繰り返す
@@ -48,7 +51,12 @@ private final class VideoLoop {
 
     func play() {
         guard let window = UIWindow.current else { return }
+        // 音と動画の仕組みが作り直されると、前のものは動かない
+        if looper?.status == .failed || view.player?.status == .failed { stop() }
         if looper == nil, let file = try? BlackVideo.file() {
+            // 初めの設定のまま流すと、ほかのアプリの音楽が止まることがある
+            let session = AVAudioSession.sharedInstance()
+            if session.category == .soloAmbient { try? session.setCategory(.ambient) }
             let player = AVQueuePlayer()
             player.isMuted = true
             player.allowsExternalPlayback = false
@@ -57,12 +65,15 @@ private final class VideoLoop {
             view.player = player
         }
         if view.superview !== window {
+            view.isUserInteractionEnabled = false
             view.frame = CGRect(x: 0, y: window.bounds.height - 1, width: 1, height: 1)
             view.autoresizingMask = .flexibleTopMargin
             window.addSubview(view)
         }
         view.player?.play()
     }
+
+    func bringToFront() { view.superview?.bringSubviewToFront(view) }
 
     func stop() {
         view.player?.pause()

@@ -1,12 +1,10 @@
-import Foundation
 import UIKit
-import UIKit.UIGestureRecognizerSubclass
 
 /// 録音や処理の間、しばらく触らなければ画面を真っ暗にして、電池を節約する。触ると戻る。
 @MainActor
 final class Dimmer {
     private unowned let model: AppModel
-    private let watcher = TouchWatcher(target: nil, action: nil)
+    private let watcher = TouchWatcher()
     private let cover = DimCover()
     private var timer: Timer?
     private var lastTouch = Date()
@@ -14,8 +12,6 @@ final class Dimmer {
 
     init(model: AppModel) {
         self.model = model
-        watcher.cancelsTouchesInView = false
-        watcher.delaysTouchesEnded = false
         watcher.onTouch = { [weak self] in self?.touched() }
         KeepAwake.onChange = { [weak self] in self?.update() }
         // 外付けのキーボードで打っている時は、画面に触らない
@@ -29,28 +25,6 @@ final class Dimmer {
     /// 最後に触ってからの秒数
     var idle: TimeInterval { Date().timeIntervalSince(lastTouch) }
 
-    // MARK: 暗くする時
-
-    /// 録音や処理の始まりと終わり、設定が変わった時に呼ぶ
-    func update() {
-        // 暗くした後は、終わっても触るまでそのままにする。明るくすると、自動ロックまでの間の電池が無駄になる。
-        guard !isDimmed else { return }
-        timer?.invalidate()
-        timer = nil
-        guard KeepAwake.isOn, model.settings.dimsWhenIdle, let window = UIWindow.current else { return }
-        if watcher.view !== window { window.addGestureRecognizer(watcher) }
-        timer = Timer.scheduledTimer(withTimeInterval: max(1, delay - idle), repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.check() }
-        }
-    }
-
-    /// 処理の間は議事録を読んでいるかもしれないので、長めに待つ
-    private var delay: TimeInterval { model.recorder.isActive ? 60 : 180 }
-
-    private func check() {
-        if idle >= delay { dim() } else { update() }
-    }
-
     private func touched() {
         lastTouch = Date()
         brighten()
@@ -63,19 +37,56 @@ final class Dimmer {
         update()
     }
 
-    private func dim() {
-        guard let window = UIWindow.current, let scene = window.windowScene, scene.activationState == .foregroundActive else { return }
+    // MARK: 暗くする時を待つ
+
+    /// 録音や処理の始まりと終わり、設定が変わった時に呼ぶ
+    func update() {
+        // 暗くした後は、処理が終わっても触るまでそのままにする。明るくすると、自動ロックまでの電池が無駄になる。
+        guard !isDimmed else { return }
+        timer?.invalidate()
+        timer = nil
+        guard let window = UIWindow.current else { return }
+        watcher.watch(window)
+        guard KeepAwake.isOn, model.settings.dimsWhenIdle else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: max(10, delay - idle), repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.check() }
+        }
+    }
+
+    /// 処理の間は議事録を読んでいるかもしれないので、長めに待つ
+    private var delay: TimeInterval { model.recorder.isActive ? 60 : 180 }
+
+    private func check() {
+        if idle >= delay, let window = UIWindow.current, fillsScreen(window) { dim(window) } else { update() }
+    }
+
+    /// 画面を分けて、ほかのアプリを使っている時は暗くしない
+    private func fillsScreen(_ window: UIWindow) -> Bool {
+        guard let scene = window.windowScene, scene.activationState == .foregroundActive else { return false }
+        let screen = scene.screen.bounds
+        return window.bounds.width * window.bounds.height > screen.width * screen.height * 0.8
+    }
+
+    // MARK: 暗くする
+
+    private func dim(_ window: UIWindow) {
         isDimmed = true
-        UserDefaults.standard.set(Double(scene.screen.brightness), forKey: Dimmer.brightness)
-        cover.text = status
+        if let screen = window.windowScene?.screen { UserDefaults.standard.set(Double(screen.brightness), forKey: Dimmer.brightness) }
         cover.show(in: window)
-        scene.screen.brightness = 0
+        tick()
         model.recorder.setDimmed(true)
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                if let self { self.cover.text = self.status }
-            }
+            MainActor.assumeIsolated { self?.tick() }
         }
+    }
+
+    private func tick() {
+        cover.text = status
+        // 後から出た画面に隠れないようにする
+        cover.superview?.bringSubviewToFront(cover)
+        KeepAwake.bringToFront()
+        // 明るさの自動調節で、明るくなることがある
+        if let screen = cover.window?.windowScene?.screen, screen.brightness > 0 { screen.brightness = 0 }
     }
 
     /// 元に戻す。アプリが前面でなくなる時にも呼ぶ。
@@ -105,13 +116,21 @@ final class Dimmer {
     }
 }
 
-/// どこかに触ったことだけを知る。ほかの操作の邪魔はしない。
-private final class TouchWatcher: UIGestureRecognizer {
+/// どこかに触ったことだけを知る。タッチは受け取らないので、ほかの操作の邪魔をしない。
+@MainActor
+private final class TouchWatcher: NSObject, UIGestureRecognizerDelegate {
     var onTouch: () -> Void = {}
+    private let recognizer = UITapGestureRecognizer()
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        state = .failed
+    func watch(_ window: UIWindow) {
+        guard recognizer.view !== window else { return }
+        recognizer.delegate = self
+        window.addGestureRecognizer(recognizer)
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         onTouch()
+        return false
     }
 }
 
@@ -131,8 +150,8 @@ private final class DimCover: UIView {
         super.init(frame: .zero)
         backgroundColor = .black
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        label.font = .monospacedDigitSystemFont(ofSize: 20, weight: .regular)
-        label.textColor = .gray
+        label.font = .monospacedDigitSystemFont(ofSize: 28, weight: .regular)
+        label.textColor = .lightGray
         label.textAlignment = .center
         label.numberOfLines = 0
         label.autoresizingMask = [.flexibleWidth, .flexibleHeight]

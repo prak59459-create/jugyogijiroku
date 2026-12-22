@@ -279,8 +279,7 @@ final class AppModel {
         if processor.isWaiting(id) { return "順番待ち" }
         guard let lesson = lessons.lessons[id] else { return nil }
         if let failure = lesson.failure { return failure }
-        var reason = ""
-        if processor.waitsForPower { reason = PowerState.isCharging ? "（iPad が冷えると始めます）" : "（充電すると始めます）" }
+        let reason = processor.waitReason.map { "（\($0)）" } ?? ""
         switch lesson.stage {
         case .recording: return "録音の途中"
         case .recorded: return "文字起こし待ち\(reason)"

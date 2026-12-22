@@ -175,7 +175,8 @@ final class Recorder {
         level = 0
         leftAt = Date()
         // 触らないまま、自動ロックで選べる時間（2、5、10、15分）がちょうど過ぎていれば、自動ロックで消えている
-        wasLocked = [120, 300, 600, 900].contains { abs(idle - $0) < 10 }
+        let limits: [TimeInterval] = [120, 300, 600, 900]
+        wasLocked = limits.contains { abs(idle - $0) < 15 }
     }
 
     /// アプリが前面に戻った時に呼ぶ
@@ -225,6 +226,8 @@ final class Recorder {
         // ほかのアプリが音を出しても録音が止まらないよう、混ぜて使う設定にする
         try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers])
         try? session.setPrefersNoInterruptionsFromSystemAlerts(true)
+        // 電池のため、マイクの音をまとめて受け取る
+        try? session.setPreferredIOBufferDuration(0.04)
         try session.setActive(true)
     }
 
@@ -345,32 +348,4 @@ final class Recorder {
             startLive()
         }
     }
-}
-
-/// 電池と温度。余裕がない時は録音だけを続ける。
-@MainActor
-enum PowerState {
-    static var shouldSave: Bool { isLow || isHot }
-
-    static var isCharging: Bool { battery == .charging || battery == .full }
-
-    private static var isLow: Bool {
-        guard battery == .unplugged else { return false }
-        return ProcessInfo.processInfo.isLowPowerModeEnabled || (0..<0.2).contains(UIDevice.current.batteryLevel)
-    }
-
-    private static var isHot: Bool {
-        ProcessInfo.processInfo.thermalState == .serious || ProcessInfo.processInfo.thermalState == .critical
-    }
-
-    private static var battery: UIDevice.BatteryState {
-        UIDevice.current.isBatteryMonitoringEnabled = true
-        return UIDevice.current.batteryState
-    }
-
-    /// これらが届いた時は、上の値が変わっているかもしれない
-    static let changes: [Notification.Name] = [
-        UIDevice.batteryLevelDidChangeNotification, UIDevice.batteryStateDidChangeNotification,
-        ProcessInfo.thermalStateDidChangeNotification, .NSProcessInfoPowerStateDidChange,
-    ]
 }
