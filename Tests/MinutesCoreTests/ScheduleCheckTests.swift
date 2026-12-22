@@ -29,6 +29,33 @@ import Testing
         ])
     }
 
+    @Test func findsRangeAroundTests() {
+        let english = passages(
+            (2920, "期末テストの範囲がもう出てます。Unit 3 の最初から Unit 4 の Part 2 まで、教科書だと38ページから57ページです。テストは7月2日です。"),
+            on: "2027-06-15", next: nil)
+        #expect(ScheduleCheck.notices(in: english) == [
+            .init(text: "Unit 3 の最初から Unit 4 の Part 2 まで、教科書だと38ページから57ページです。テストは7月2日です",
+                  day: day("2027-07-02"), time: 2920, asks: false, isExam: true),
+        ])
+    }
+
+    @Test func showsScheduleInPrompt() {
+        let lesson = Lesson(date: day("2027-05-17"), period: 3, subject: "数学", startedAt: Date())
+        let transcript = Transcript(utterances: [
+            Utterance(start: 60, end: 70, text: "5月10日のテストを返します。"),
+            Utterance(start: 2680, end: 2700, text: "宿題です。ワークの38ページ、これを次の授業までにやってきてください。来週の火曜日に小テストをします。範囲は58ページから63ページ。"),
+        ])
+        let prompt = PromptBuilder.build(lesson: lesson, transcript: transcript, headings: ["宿題"], words: [], nextLesson: day("2027-05-20"))
+        #expect(prompt.user.contains("""
+            日付が決まっている宿題とテスト:
+            - 宿題（期限: 2027-05-20）: ワークの38ページ、これを次の授業までにやってきてください
+            - テスト（2027-05-25）: 来週の火曜日に小テストをします。範囲は58ページから63ページ
+
+            見出し:
+            """))
+        #expect(prompt.user.contains("- 宿題には、「日付が決まっている宿題とテスト」の宿題と、ほかに先生が出した宿題を、"))
+    }
+
     /// 実際にモデルが書いた宿題とテスト範囲
     @Test func correctsDatesAndAddsWhatIsMissing() {
         let written = body(

@@ -81,7 +81,7 @@ enum MinutesText {
         // 「### 要点」「### ## 要点」のように、見出しの記号を間違えることがある
         let names = headings + [SubjectTemplate.title]
         text = PlainMath.convert(text).components(separatedBy: "\n").map { line -> String in
-            guard let match = line.wholeMatch(of: #/(?:#{1,6}\s+)*#{2,6}\s+(.+)/#) else { return line }
+            guard let match = line.wholeMatch(of: #/(?:#{1,6}\s+)*#{2,6}\s+(.+)/#) else { return times(line) }
             let name = String(match.1)
             return names.contains { same($0, name) } ? "## \(name)" : line
         }.joined(separator: "\n")
@@ -93,8 +93,12 @@ enum MinutesText {
         func lines(for heading: String) -> [String] {
             let found = written.map { copy in removingRepeats(copy.filter { same($0.heading, heading) }.flatMap(\.lines).map(none)) }
             let lines = found.first { !$0.isEmpty && $0 != ["なし"] } ?? ["なし"]
-            if same(heading, SubjectTemplate.homework) { return lines }
-            if same(heading, SubjectTemplate.questions) { return lines.flatMap(questionAndAnswer) }
+            if same(heading, SubjectTemplate.homework) {
+                // 次の授業の内容を、宿題にも書くことがある
+                let homework = lines.filter { !$0.contains(#/^\s*[-*]\s*(?:\[[ xX]\]\s*)?次回\s*[:：]/#) }
+                return homework.isEmpty ? ["なし"] : homework
+            }
+            if same(heading, SubjectTemplate.questions) { return questions(lines.flatMap(questionAndAnswer)) }
             // 宿題に付ける四角を、ほかの見出しにも付けることがある
             return lines.map { $0.replacing(#/^(\s*)[-*]\s*\[[ xX]\]\s*/#) { "\($0.1)- " } }
         }
@@ -126,9 +130,10 @@ enum MinutesText {
         return copies
     }
 
-    /// 「- [ ] なし（期限: 不明）」のような行を「なし」に揃える
+    /// 「- [ ] なし（期限: 不明）」「- 今日は宿題はありません。」のような行を「なし」に揃える
     private static func none(_ line: String) -> String {
-        line.contains(#/^\s*(?:[-*]\s*)?(?:\[[ xX]\]\s*)?(?:特に)?なし(?:（[^）]*）)?[。\s]*$/#) ? "なし" : line
+        let pattern = #/^\s*(?:[-*]\s*)?(?:\[[ xX]\]\s*)?(?:(?:今日|今回|本日)は、?)?(?:宿題は)?(?:特に)?(?:なし|ありません|ないです)[。\s]*(?:（[^）]*）)?[。\s]*$/#
+        return line.contains(pattern) ? "なし" : line
     }
 
     /// 「- Q: 質問 A: 答え」のように続けて書かれた答えを、次の行に分ける
@@ -139,9 +144,42 @@ enum MinutesText {
         return [line.replacing(#/^\s*(?:[-*]\s*)?A[:：]\s*/#, with: "  - A: ")]
     }
 
-    /// 題名の代わりに、科目名や日付を書いてくることがある
+    /// 例文や先生の説明を、生徒の質問として書くことがある。質問の形をしていないものは、答えと一緒に外す。
+    private static func questions(_ lines: [String]) -> [String] {
+        var isQuestion = true
+        let questions = lines.filter { line in
+            if let match = line.wholeMatch(of: #/\s*[-*]\s*Q[:：]\s*(.+)/#) {
+                isQuestion = asks(String(match.1))
+            } else if let first = line.first, first != " " {
+                isQuestion = true
+            }
+            return isQuestion
+        }
+        return questions.isEmpty ? ["なし"] : questions
+    }
+
+    private static func asks(_ question: String) -> Bool {
+        let text = NoteLine(question).text
+        if text.contains(#/^「?先生\s*[:：]/#) || !text.contains(#/\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Han}/#) { return false }
+        if text.contains(#/[?？]|か(?:[。、」』）)\s]|$)|の[。」』）)]*$|違い|理由|意味|方法|なぜ|なんで|どう|どこ|いつ|誰|だれ|何/#) { return true }
+        return !text.contains(#/(?:。|です|ます|ました|でした|ません|ください|ましょう|ですね|ますね)[」』）)]*$/#)
+    }
+
+    /// 「（10:00）」「(11:20, 12:25)」と書かれた時刻も [分:秒] に揃える
+    private static func times(_ line: String) -> String {
+        line.replacing(#/\s*[（(]\s*([0-9]{1,3}:[0-5][0-9](?:\s*[、,]\s*[0-9]{1,3}:[0-5][0-9])*)\s*[）)]/#) { match in
+            match.1.split { "、, ".contains($0) }.map { "[\($0)]" }.joined()
+        }
+    }
+
+    /// 題名の代わりに、科目名や日付を書いてくることがある。「今日習った内容: 光の性質」のように書くこともある。
     private static func title(from lines: [String], subject: String) -> String? {
-        lines.lazy.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " 　#*-・「」『』\"。")) }.first {
+        lines.lazy.map { line in
+            line.replacing(#/\*\*|`/#, with: "")
+                .replacing(#/^[\s#*・-]*(?:(?:今日|本日|今回|授業).{0,8}内容|題名|タイトル)\s*[:：]\s*/#, with: "")
+                .trimmingCharacters(in: CharacterSet(charactersIn: " 　#*-・「」『』\"。"))
+                .replacing(#/^今日の(?=.{4})/#, with: "")
+        }.first {
             !$0.isEmpty && $0 != "なし" && !same($0, subject) && $0.count <= 40 && !$0.contains(#/[0-9]{4}-[0-9]{2}|時間目/#)
         }
     }

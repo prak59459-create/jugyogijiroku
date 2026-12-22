@@ -61,8 +61,9 @@ enum ScheduleCheck {
             item.due = due
             written.append(item)
         }
+        let upcoming = ScheduleCheck.upcoming(notices, from: lessonDay)
         // AI が飛ばした宿題
-        for notice in notices where notice.asks && (0...60).contains(lessonDay.days(until: notice.day)) {
+        for notice in upcoming where notice.asks {
             if written.contains(where: { $0.due == notice.day && likeness($0.text, notice.text) >= 0.2 }) { continue }
             homework.append(homeworkLine(notice.text, due: notice.day, times: [notice.time]))
             written.append(HomeworkExtractor.Item(text: notice.text, due: notice.day, done: false))
@@ -77,7 +78,7 @@ enum ScheduleCheck {
             return exam
         }
         // AI が飛ばしたテスト
-        for notice in notices where notice.isExam && !notice.asks && (0...180).contains(lessonDay.days(until: notice.day)) {
+        for notice in upcoming where !notice.asks {
             if exams.contains(where: { $0.contains(notice.day.description) }) { continue }
             exams.append("- \(notice.text)（\(notice.day)）[\(Clock.text(notice.time))]")
         }
@@ -94,6 +95,14 @@ enum ScheduleCheck {
     }
 
     // MARK: 日付を言った所
+
+    /// これからの宿題とテストだけを残す。歴史の日付や、済んだテストを外す。
+    static func upcoming(_ notices: [Notice], from day: Day) -> [Notice] {
+        notices.filter { notice in
+            let days = day.days(until: notice.day)
+            return notice.asks ? (0...60).contains(days) : notice.isExam && (0...180).contains(days)
+        }
+    }
 
     static func notices(in passages: [PromptBuilder.Passage]) -> [Notice] {
         let date = #/（([0-9]{4}-[0-9]{2}-[0-9]{2})）/#
@@ -120,8 +129,13 @@ enum ScheduleCheck {
                 // 「宿題です。ワークの38ページ、次の授業まで。」のように、頼む言葉がないもの
                 let followsHomework = !isExam && text.contains("まで") && sentences[max(0, index - 3)..<index].contains { isAboutHomework($0.text) }
                 let asks = isRequest(text) || followsHomework
-                if isExam, !asks, !text.contains("範囲"), index + 1 < sentences.count, sentences[index + 1].text.contains("範囲") {
-                    text += sentences[index + 1].text.replacing(date, with: "")
+                if isExam, !asks, !text.contains(#/範囲|ページ/#) {
+                    // 範囲は、すぐ後か、すぐ前の文で言う
+                    if index + 1 < sentences.count, sentences[index + 1].text.contains(#/範囲|ページ/#) {
+                        text += sentences[index + 1].text.replacing(date, with: "")
+                    } else if index > 0, sentences[index - 1].text.contains(#/範囲|ページ/#), !isRequest(sentences[index - 1].text) {
+                        text = sentences[index - 1].text.replacing(date, with: "") + text
+                    }
                 }
                 text = text.replacing(#/^\s*(?:(?:はい|で)、|(?:それから|それと|あと|じゃあ|では|えーと|えっと)、?)+/#, with: "")
                     .trimmingCharacters(in: CharacterSet(charactersIn: " 　。、\t"))

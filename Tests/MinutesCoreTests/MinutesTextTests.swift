@@ -30,6 +30,9 @@ import Testing
         let copy = "## 要点\n- A\n## 題名\n「光の性質」\n"
         let result = try MinutesText.parse("# 理科\n" + copy, headings: ["要点"], subject: "理科")
         #expect(result == .init(title: "光の性質", body: "## 要点\n\n- A"))
+        #expect(try MinutesText.parse("## 要点\n- A\n## 題名\n- 今日の習った内容: **現在完了**", headings: ["要点"], subject: "英語").title == "現在完了")
+        #expect(try MinutesText.parse("## 要点\n- A\n## 題名\n- 今日の現在完了・完了用法と `just`, `already`, `yet` の使い分け", headings: ["要点"], subject: "英語").title
+            == "現在完了・完了用法と just, already, yet の使い分け")
         #expect(!MinutesText.isStartingOver(copy))
         #expect(MinutesText.isStartingOver(copy + "\n" + "## 要点"))
         #expect(try MinutesText.parse(copy + copy, headings: ["要点"], subject: "理科") == result)
@@ -60,6 +63,8 @@ import Testing
         let output = "## 宿題\n- - [ ] なし（期限: 不明）  \n## テスト範囲\n- 特になし。\n## 次回\n- 定規なしで書く"
         let result = try MinutesText.parse(output, headings: ["宿題", "テスト範囲", "次回"], subject: "社会")
         #expect(result.body == "## 宿題\n\nなし\n\n## テスト範囲\n\nなし\n\n## 次回\n\n- 定規なしで書く")
+        let said = "## 宿題\n- [ ] 今日は宿題はありません。（期限: 不明）\n- [ ] 今日は、宿題はありません（期限: 不明）\n- [ ] 宿題は特にありません"
+        #expect(try MinutesText.parse(said, headings: ["宿題"], subject: "社会").body == "## 宿題\n\nなし")
     }
 
     @Test func readsBrokenHeadings() throws {
@@ -79,6 +84,44 @@ import Testing
         let output = "## 質疑応答\n- Q: 何が違うのか？ A: 今につながっている。[12:25]\n- Q: だめか？\n  A: 使える。\n- A: 補足\n- なし"
         let result = try MinutesText.parse(output, headings: ["質疑応答"], subject: "英語")
         #expect(result.body == "## 質疑応答\n\n- Q: 何が違うのか？\n  - A: 今につながっている。[12:25]\n- Q: だめか？\n  - A: 使える。\n  - A: 補足\nなし")
+    }
+
+    /// どれも実際にモデルが書いたもの。例文や先生の説明は質問ではない。
+    @Test func keepsOnlyQuestions() throws {
+        let output = """
+            ## 質疑応答
+            - - Q: 疑問文で already を使ったらだめなんですか？
+              A: 使えないわけじゃない（19:00）。
+            - - Q: I have eat って書いた人が多いです。
+              A: 過去分詞にしてください。
+            - - Q: Has Ken left school yet?
+              A: Has が前に出る（37:40）。
+            - - Q: 先生：今日は現在完了の完了用法。今日やったのは...
+              A: 今日の主題は3つの使い分け。
+            - Q: 「王様はなんで許したんですか。」
+              - A: 帰ってこないと思っているから。(36:12, 37:55)
+            - Q: 「激怒した」と「怒った」の違い。
+            - Q: 次はグラフをやります（定規と方眼ノート）。
+            ## 宿題
+            - [ ] ワークの35ページ（期限: 2027-06-17）
+            - [ ] 次回：現在完了の3つ目「経験」
+            """
+        let result = try MinutesText.parse(output, headings: ["質疑応答", "宿題"], subject: "英語")
+        #expect(result.body == """
+            ## 質疑応答
+
+            - Q: 疑問文で already を使ったらだめなんですか？
+              - A: 使えないわけじゃない[19:00]。
+            - Q: 「王様はなんで許したんですか。」
+              - A: 帰ってこないと思っているから。[36:12][37:55]
+            - Q: 「激怒した」と「怒った」の違い。
+
+            ## 宿題
+
+            - [ ] ワークの35ページ（期限: 2027-06-17）
+            """)
+        let none = "## 質疑応答\n- Q: She has already left home.\n  - A: 今もう家にいない。\n## 宿題\n- [ ] 次回：経験"
+        #expect(try MinutesText.parse(none, headings: ["質疑応答", "宿題"], subject: "英語").body == "## 質疑応答\n\nなし\n\n## 宿題\n\nなし")
     }
 
     @Test func ordersHeadingsAndKeepsExtras() throws {
