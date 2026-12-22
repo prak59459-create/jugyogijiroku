@@ -230,7 +230,7 @@ final class Processor {
             self.control = control
             var options = LlamaRunner.Options()
             if !settings.thinks { options.thinkingTokens = 0 }
-            options.isFinished = MinutesText.isStartingOver
+            options.isFinished = { MinutesText.isStartingOver($0) }
             output = try await LlamaRunner.generate(model: model.models.url, prompt: prompt, options: options, control: control) { [weak self] progress in
                 Task { @MainActor in
                     if self?.activity?.lessonID == id { self?.show(id, progress.label, progress.ratio) }

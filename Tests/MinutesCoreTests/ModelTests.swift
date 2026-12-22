@@ -4,7 +4,7 @@ import Testing
 
 @Suite struct OpenAIWriterTests {
     @Test func readsAnswer() throws {
-        let answer = #"{"output":[{"type":"reasoning"},{"type":"message","content":[{"type":"output_text","text":"# 光"},{"type":"output_text","text":"の性質"}]}]}"#
+        let answer = ##"{"output":[{"type":"reasoning"},{"type":"message","content":[{"type":"output_text","text":"# 光"},{"type":"output_text","text":"の性質"}]}]}"##
         #expect(try OpenAIWriter.text(from: Data(answer.utf8)) == "# 光の性質")
         let cut = #"{"output":[],"incomplete_details":{"reason":"max_output_tokens"}}"#
         #expect(throws: OpenAIWriter.Failure.self) { try OpenAIWriter.text(from: Data(cut.utf8)) }
@@ -61,7 +61,7 @@ struct LlamaTests {
         try LocalModel.standard.verify(model)
         var options = LlamaRunner.Options()
         options.thinkingTokens = 300
-        options.isFinished = MinutesText.isStartingOver
+        options.isFinished = { MinutesText.isStartingOver($0) }
         let (prompt, headings) = prompt
         let output = try await LlamaRunner.generate(model: model, prompt: prompt, options: options, control: GenerationControl()) { _ in }
         print(output)
