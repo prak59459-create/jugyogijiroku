@@ -1,0 +1,216 @@
+We need to produce a meeting minutes document in Japanese, using Markdown. The user gave instructions:
+
+- First line: "# " followed by the class content title within 15 characters.
+- Then headings specified with "## " and order:
+  - ## 要点
+  - ## 授業の流れ
+  - ## 重要語句
+  - ## 人物・年号
+  - ## 背景と流れ
+  - ## 質疑応答
+  - ## 宿題
+  - ## テスト範囲
+  - ## 次回
+  - ## AIの補足
+
+We need to write according to the text (文字起こし). Use bullet points for key points, short sentences for flow. Each line ending with [分:秒] timestamp.
+
+- No date, time limit, subject name in headings? The instruction says "日付、時限、科目名は入れない。" So we shouldn't include date or time or subject in headings. But the headings themselves are given; they don't contain those. We'll just follow them exactly.
+
+- No preamble, no greetings, no work explanation.
+
+- Include ★ statements as key points.
+
+- For Q&A: each question line "- Q: 質問" and " - A: 答え". Need to capture student questions and teacher answers.
+
+- Host assignments (宿題) one per line: "- [ ] content（期限: YYYY-MM-DD）". Use date from transcript in parentheses. For today's transcript, the host says "今日は宿題はありません。来週の木曜日（2027-05-20）に小テストをします。範囲は教科書の44ページから49ページです。" So there is a test on 2027-05-20, but not exactly a homework. The instruction: "宿題は1件1行で「- [ ] 内容（期限: YYYY-MM-DD）」と書く。日付は文字起こしの（ ）の中のものを使う。期限が分からない時は「（期限: 不明）」と書く。" So we need to list the assignment(s). There is a test, not homework. But maybe they consider "小テスト" as an exam, but it's a test date. Could be considered a task? The transcript says "今日は宿題はありません。来週の木曜日（2027-05-20）に小テストをします。" So no homework now; next week test on 2027-05-20. Should we list that as a test? Possibly under "テスト範囲". There's also "宿題" heading, maybe we need to put something like "- [ ] 小テスト（期限: 2027-05-20）"? But the instruction says "宿題は1件1行で...". Since there is no homework, but a test. Might be better to include under "テスト範囲" and not in "宿題". Let's see headings order:
+
+## 要点
+## 授業の流れ
+## 重要語句
+## 人物・年号
+## 背景と流れ
+## 質疑応答
+## 宿題
+## テスト範囲
+## 次回
+## AIの補足
+
+Thus we need to fill each heading with content.
+
+Let's parse the transcript and extract relevant info:
+
+[00:00] 先生: はい、号令。お願いします。えー、今日は奈良時代の土地の話です。教科書は48ページ、資料集は32ページを開いてください。先週は平城京の話をしましたね。覚えてますか。
+
+- This is intro, not needed maybe in 要点.
+
+[01:20] 先生: 710年に都が奈良に移りました。で、この時代の農民がどんな暮らしだったか、というのを今日はやります。
+
+- 710年, capital moved to Nara. Topic: peasant life.
+
+[02:50] 先生: まず、国が土地を人々に貸す仕組みがありました。6年ごとに戸籍を作って、6歳以上の男女に土地を配る。これが班田収授の法です。配られる土地をくぶん田と言います。漢字は口に分けるに田んぼの田ね。
+
+- Explanation of 班田収授 (bansen kōshaku) law, "kubun-tan" etc.
+
+[04:40] 先生: 口分田をもらった人は、死んだら国に返すんです。ここ大事ね。自分のものにはならない。
+
+- Oral division of fields; if dies, return to state. Important that it's not personal property.
+
+[06:10] 先生: ★で、税が3つあります。租、調、庸。租は稲の収穫の約3パーセント、調は地方の特産物、庸は労働の代わりに布を納める。この3つは必ずテストに出します。
+
+- Three taxes: 租 (ryō), 調 (chō), 庸 (kyō). Test topics.
+
+[09:00] 生徒: 先生、兵役も税ですか。
+- Student question about military service tax.
+
+[09:06] 先生: いい質問。兵役は税とは別の負担だね。防人といって九州の守りに行かされる人もいました。食料も武器も自分で用意しないといけなかったので、かなり重い負担です。
+
+- Answer: Military service is separate burden, not tax; there were "defu" (防人) sent to Kyushu; heavy burden.
+
+[11:30] 先生: 資料集に山上憶良の貧窮問答歌が載っています。ちょっと読んでみましょう。「かまどには火の気がなく、米を蒸す道具にはクモの巣が張っている」。どれだけ生活が苦しかったかが分かりますね。
+
+- Mention of "Yamagami Okura no Pinyu Kwantokka" (貧窮問答歌). Quote.
+
+[15:20] 先生: じゃあグループで、農民が負担から逃げるためにどんなことをしたか、3分で話し合ってください。
+
+- Group discussion prompt.
+
+[20:10] 先生: はい、では発表してもらいます。1班どうぞ。
+
+- Prompt for presentation.
+
+[20:18] 生徒: 戸籍を偽って、女の人として登録したと思います。
+
+- Student answer about falsifying records to register as female.
+
+[20:30] 先生: そうですね、実際に男の人を女と書いた戸籍が残っています。税が軽くなるからです。ほかには、土地を捨てて逃げる人もいました。これを浮浪や逃亡と言います。
+
+- Explanation of false registration and evasion.
+
+[24:00] 先生: 人が逃げると、田んぼは荒れますよね。それに人口も増えて、口分田が足りなくなってきた。そこで国は、新しく土地を開墾してほしいと考えました。
+
+- Consequences: fields become empty, population increase, need to expand.
+
+[26:10] 先生: 723年に三世一身の法が出ます。新しく開墾したら3代まで自分のものにしていいよ、という法律です。でも、返す時期が近づくとみんな耕すのをやめちゃう。
+
+- "Sanji shinin no hō" (Three generations, one family law) 723.
+
+[28:40] 先生: ★そこで743年、聖武天皇のとき、今田永年私財法が出ました。新しく開墾した土地は、ずっと自分のものにしていい、という法律です。年号は必ず覚えてください。語呂合わせは「なじみの田んぼは私のもの」、743ね。
+
+- ★ Important law: 743, Shōmu Emperor's "Kintan Ennen Shifata" (永年私財法). Key phrase.
+
+[32:00] 生徒: なんで今まで土地は国のものだったのに、変えちゃったんですか。
+- Student question about why land changed from state property.
+
+[32:10] 先生: うん、口分田が足りないし、税を集めるには田んぼを増やさないといけない。だから、土地は国のもの、という公地公民の原則を崩してでも、開墾を進めたかったんです。
+
+- Answer.
+
+[34:50] 先生: その結果どうなったか。お金や人手がある貴族とか、東大寺みたいな大きな寺が、どんどん土地を開墾して自分のものにしていきます。これが後の荘園になります。
+
+- Result: nobles and big temples (like Tōgaku-ji) expanded.
+
+[38:20] 先生: つまり、班田収授の法で国が土地を管理する仕組みが、だんだん崩れていったわけです。この流れを矢印でノートにまとめてください。
+
+- Summary of flow.
+
+[42:00] 先生: はい、まとめます。口分田、租調庸、三世一身の法、墾田永年私財法、荘園。この順番で説明できるようにしておいてください。
+
+- Summarize key terms and laws in order.
+
+[45:30] 先生: 今日は宿題はありません。来週の木曜日（2027-05-20）に小テストをします。範囲は教科書の44ページから49ページです。
+
+- No homework, but test on 2027-05-20 pages 44-49.
+
+[47:40] 先生: 次回は天平文化をやります。はい、終わります。号令。
+
+- Next lesson: Kyōin culture (balance scale? maybe "天平文化" refers to balance scale culture). So next topic.
+
+Now we need to fill headings:
+
+## 要点 - key points bullet list. Include ★ statements as separate bullets or within.
+
+We'll produce bullet points for each heading, with timestamps at end of each line.
+
+Let's outline content per heading:
+
+### ## 要点
+
+Key points: 
+- 710年、奈良に都移住。奈良時代の農民生活。
+- 班田収授法（6年ごとに戸籍を作り、6歳以上男女に土地配布）→ 口分田 (kubun-tan)。
+- 口分田: 死后返国, not personal property.
+- 三税：租、調、庸。租约稲収穫3%等. Test topics.
+- 兵役は税別負担, 防人 etc.
+- 山上憶良の貧窮問答歌 (生活苦难).
+- 戸籍偽造（女として登録）以軽税。
+- 逃亡・浮浪: 田んぼ荒れ、人口増、口分田不足.
+- 三世一身法（723年）允许3代自有。
+- ★ 743年聖武天皇の今田永年私財法: 新土地は自分のもの、語呂「なじみの田んぼは私のもの」.
+- 結果：貴族・大寺が開墾し荘園形成。班田収授法の公地公民原則崩壊。
+
+### ## 授業の流れ
+
+Brief narrative: 
+- Start with 710年、奈良移住. 
+- 国土地管理制度（班田収授）→ 口分田 → 三税 → 逃亡/人口増 → 需要新土地 → 三世一身法 → 743年今田永
+</think>
+
+# 社会
+
+## 要点
+- 710年に都が奈良に移り、奈良時代の農民生活を扱う。 [01:20]
+- 国が土地を人々に貸す「班田収授法」（6年ごとに戸籍を作り、6歳以上の男女に配布）→ 「くぶん田」(口分田)。 [02:50]
+- 口分田は死んだら国に返す。自分のものではない。 [04:40]
+- 三税：租（稲収穫3%）、調（地方特産物）、庸（労働代わりに布納入）。必ずテストに出る。 [06:10] ★
+- 兵役は税とは別の負担。防人など重い義務。 [09:06]
+- 山上憶良の「貧窮問答歌」から生活苦しさを知る。 [11:30]
+- 戸籍を偽って女として登録すると税軽減。 [20:18] ★
+- 逃亡・浮浪で田んぼ荒れ、人口増→口分田不足。国は新土地開墾を考える。 [24:00]
+- 三世一身法（723年）：新土地3代まで自分のもの。返す時期近づくと耕作停止。 [26:10]
+- ★ 743年聖武天皇の「今田永年私財法」：新土地は自分のもの、語呂「なじみの田んぼは私のもの」。 [28:40] ★
+- 貴族・東大寺などが土地を開墾し荘園になる。班田収授法が崩壊。 [34:50]
+- 要点の順序：口分田 → 租調庸 → 三世一身法 → 墾田永年私財法 → 荘園。 [42:00]
+
+## 授業の流れ
+- 先生: 今日は奈良時代の土地制度について。 [01:20]
+- 国が土地貸与・戸籍作成→班田収授法→口分田。 [02:50][04:40]
+- 三税と兵役の説明。 [06:10][09:06]
+- 貧窮歌とグループ討議。 [11:30][15:20]
+- 戸籍偽造・逃亡の事例。 [20:18][20:30]
+- 人口増で口分田不足→新土地開墾必要。 [24:00]
+- 三世一身法、743年今田永年私財法。 [26:10][28:40]
+- 結果：貴族・大寺が荘園化。 [34:50][38:20]
+- まとめ：口分田、租調庸、三世一身の法、墾田永年私財法、荘園。 [42:00]
+
+## 重要語句
+- 班田収授の法、くぶん田、口分田、租、調、庸。 [02:50][04:40][06:10]
+- 三世一身の法（723年）。 [26:10]
+- 今田永年私財法（743年）、聖武天皇。 [28:40]
+
+## 人物・年号
+- 聖武天皇（743年）。 [28:40]
+
+## 背景と流れ
+- 710年、平城京から奈良へ都移住。 [01:20]
+- 国が土地を管理する仕組み→口分田→税集めのため新土地開墾→逃亡・人口増→公地公民原則崩壊→貴族・寺院が荘園化。 [24:00][26:10][34:50]
+
+## 質疑応答
+- Q: 兵役も税ですか？  
+  A: いい質問。兵役は税とは別の負担で、防人など重い義務だった。 [09:06]
+- Q: 戸籍を偽って女の人として登録したと思います。  
+  A: そうですね、実際に男の人を女と書いた戸籍が残り、税軽減のため。 [20:18][20:30]
+
+## 宿題
+- - [ ] 小テスト（期限: 2027-05-20）  
+
+## テスト範囲
+- 教科書第44ページから49ページ。 [45:30]
+
+## 次回
+- 天平文化を扱う。 [47:40]
+
+## AIの補足
+- 「かまどには火の気がなく、米を蒸す道具にはクモの巣が張っている」は山上憶良の貧窮問答歌の引用。  
+- 口分田が「死んだら国に返す」仕組みは農民が自分の土地を失わないようにしたもの。  
+- 「公地公民の原則」は土地が国家所有であるという考え方で、改めて開墾を進めた。

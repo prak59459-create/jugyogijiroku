@@ -1,0 +1,163 @@
+import Foundation
+
+/// 議事録の本文（Markdown）を見出しごとに扱う
+enum MinutesText {
+    struct Section: Equatable {
+        /// 最初の見出しより前の部分は空
+        var heading: String
+        var lines: [String]
+
+        var isEmpty: Bool { lines.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty } }
+    }
+
+    static func sections(of body: String) -> [Section] {
+        var sections = [Section(heading: "", lines: [])]
+        for line in body.components(separatedBy: "\n") {
+            if let heading = heading(line) {
+                sections.append(Section(heading: heading, lines: []))
+            } else {
+                sections[sections.count - 1].lines.append(line)
+            }
+        }
+        if sections[0].isEmpty { sections.removeFirst() }
+        return sections.map { section in
+            var section = section
+            while section.lines.first?.trimmingCharacters(in: .whitespaces).isEmpty == true { section.lines.removeFirst() }
+            while section.lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { section.lines.removeLast() }
+            return section
+        }
+    }
+
+    static func body(from sections: [Section]) -> String {
+        sections.map { section in
+            let text = section.lines.joined(separator: "\n")
+            guard !section.heading.isEmpty else { return text }
+            return text.isEmpty ? "## \(section.heading)" : "## \(section.heading)\n\n\(text)"
+        }.joined(separator: "\n\n")
+    }
+
+    // MARK: 自分のメモ
+
+    static func memo(in body: String) -> String {
+        sections(of: body).first { $0.heading == SubjectTemplate.memo }?.lines.joined(separator: "\n") ?? ""
+    }
+
+    static func settingMemo(_ memo: String, in body: String) -> String {
+        var sections = MinutesText.sections(of: body).filter { $0.heading != SubjectTemplate.memo }
+        let memo = memo.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !memo.isEmpty {
+            sections.append(Section(heading: SubjectTemplate.memo, lines: memo.components(separatedBy: "\n")))
+        }
+        return MinutesText.body(from: sections)
+    }
+
+    // MARK: AI の出力
+
+    struct Generated: Equatable {
+        var title: String
+        var body: String
+    }
+
+    enum OutputError: LocalizedError {
+        case unfinished
+        case empty
+
+        var errorDescription: String? {
+            switch self {
+            case .unfinished: "AI の出力が途中で終わりました。"
+            case .empty: "AI が議事録を書けませんでした。"
+            }
+        }
+    }
+
+    /// AI の出力を、決めた見出しと順番に揃える。
+    static func parse(_ output: String, headings: [String], subject: String) throws -> Generated {
+        var text = output
+        if let end = text.range(of: "</think>", options: .backwards) {
+            text = String(text[end.upperBound...])
+        } else if text.contains("<think>") {
+            throw OutputError.unfinished
+        }
+        let parts = copies(in: text)
+        let written = parts.map { copy in sections(of: copy.joined(separator: "\n")).filter { !$0.heading.isEmpty && !$0.isEmpty } }
+        guard written.contains(where: { !$0.isEmpty }) else { throw OutputError.empty }
+
+        /// 中身がある最初の1回分だけを使う
+        func lines(for heading: String) -> [String] {
+            let found = written.map { copy in removingRepeats(copy.filter { same($0.heading, heading) }.flatMap(\.lines)) }
+            return found.first { !$0.isEmpty && $0 != ["なし"] } ?? ["なし"]
+        }
+        var result = headings.map { Section(heading: $0, lines: lines(for: $0)) }
+        // 頼んでいない見出しの内容も捨てず、補足の前に置く
+        for section in written.joined() where ![SubjectTemplate.memo, SubjectTemplate.title].contains(section.heading) && !result.contains(where: { same($0.heading, section.heading) }) {
+            let end = result.firstIndex { $0.heading == SubjectTemplate.supplement } ?? result.count
+            result.insert(Section(heading: section.heading, lines: lines(for: section.heading)), at: end)
+        }
+        let titles = lines(for: SubjectTemplate.title) + parts.joined().filter { $0.hasPrefix("# ") }
+        return Generated(title: title(from: titles, subject: subject) ?? "\(subject)の授業", body: body(from: result))
+    }
+
+    /// 小さいモデルは、書き終えた後にもう一度最初から書くことがある。最初の見出しがまた出てきた所で分ける。
+    private static func copies(in text: String) -> [[String]] {
+        var copies: [[String]] = [[]]
+        var first: String?
+        for line in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") where !line.hasPrefix("```") {
+            if let heading = heading(line) {
+                if let first, same(heading, first) { copies.append([]) }
+                first = first ?? heading
+            }
+            // 「- - [ ] 宿題」のように、行頭の記号が重なることがある
+            copies[copies.count - 1].append(line.replacing(#/^(\s*)[-*]\s+(?=[-*]\s)/#) { String($0.1) }.replacing(#/\s+$/#, with: ""))
+        }
+        return copies
+    }
+
+    /// 題名の代わりに、科目名や日付を書いてくることがある
+    private static func title(from lines: [String], subject: String) -> String? {
+        lines.lazy.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " 　#*-・「」『』\"。")) }.first {
+            !$0.isEmpty && $0 != "なし" && !same($0, subject) && $0.count <= 40 && !$0.contains(#/[0-9]{4}-[0-9]{2}|時間目/#)
+        }
+    }
+
+    /// 1回分を書き終えて、2回目を書き始めたかどうか
+    static func isStartingOver(_ output: String) -> Bool { copies(in: output).count > 1 }
+
+    private static func heading(_ line: String) -> String? {
+        line.hasPrefix("## ") ? line.dropFirst(3).trimmingCharacters(in: .whitespaces) : nil
+    }
+
+    private static func same(_ a: String, _ b: String) -> Bool {
+        func key(_ text: String) -> String {
+            text.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
+                .filter { $0.isLetter || $0.isNumber }
+        }
+        return key(a) == key(b)
+    }
+
+    /// 小さいモデルは同じ行を繰り返すことがある
+    private static func removingRepeats(_ lines: [String]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for line in lines {
+            let key = line.trimmingCharacters(in: .whitespaces)
+            if key.isEmpty {
+                if result.last?.isEmpty == false { result.append("") }
+            } else if seen.insert(key).inserted {
+                result.append(line)
+            }
+        }
+        while result.last?.isEmpty == true { result.removeLast() }
+        return result
+    }
+
+    // MARK: AI が書いた行
+
+    /// 自分の文と AI の文を分けるため、AI が書いた行を覚えておく時の形
+    static func lineKeys(_ body: String) -> Set<String> {
+        Set(body.components(separatedBy: "\n").map(lineKey).filter { !$0.isEmpty })
+    }
+
+    static func lineKey(_ line: String) -> String {
+        line.trimmingCharacters(in: .whitespaces)
+    }
+}

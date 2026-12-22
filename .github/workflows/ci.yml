@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MODEL_SHA: 43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452
+
+jobs:
+  server:
+    name: MCP サーバー
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  core:
+    name: 保存・同期・議事録づくり
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: 同期の相手になるサーバーを動かす
+        working-directory: server
+        run: |
+          npm ci
+          npx wrangler d1 execute DB --local --persist-to "$RUNNER_TEMP/state" --file=schema.sql
+          nohup npx wrangler dev --port 8799 --persist-to "$RUNNER_TEMP/state" --var OWNER_PASSWORD:test-password-1234 > "$RUNNER_TEMP/wrangler.log" 2>&1 &
+          for i in $(seq 90); do curl -s -o /dev/null http://127.0.0.1:8799 && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/wrangler.log"; exit 1
+      - uses: actions/cache@v4
+        id: model
+        with:
+          path: model.gguf
+          key: model-${{ env.MODEL_SHA }}
+      - name: 標準のモデルを取得
+        if: steps.model.outputs.cache-hit != 'true'
+        run: curl -fL --retry 3 -o model.gguf https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LFM3-1.7B-QAD-Q4_0.gguf
+      - run: xcodebuild -version && swift --version
+      - run: swift build --build-tests
+      - name: 試験
+        env:
+          MINUTES_SERVER: http://127.0.0.1:8799
+          MINUTES_PASSWORD: test-password-1234
+          MINUTES_GGUF: ${{ github.workspace }}/model.gguf
+        run: swift test --skip-build
+      - name: 文字起こし（Apple のデータが使える時だけ）
+        continue-on-error: true
+        run: |
+          say -v Kyoko -o "$RUNNER_TEMP/speech.aiff" "今日は光の性質に入ります。光はまっすぐ進みます。でこぼこした面では、いろんな方向に反射します。これを乱反射と言います。"
+          MINUTES_SPEECH="$RUNNER_TEMP/speech.aiff" swift test --skip-build --filter SpeechTests
+
+  app:
+    name: アプリ
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: xcodebuild -version && xcrun simctl list devices available
+      - name: iPad 用にビルド (GGUF 入り)
+        run: |
+          set -o pipefail
+          xcodebuild build -project Minutes.xcodeproj -scheme Minutes -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO | tee device.log | grep -E "error:|warning:.*Minutes.swiftpm|BUILD" || { tail -50 device.log; exit 1; }
+          APP=build/device/Build/Products/Release-iphoneos/Minutes.app
+          ls "$APP" "$APP/Frameworks/llama.framework"
+          plutil -p "$APP/Info.plist"
+          test "$(plutil -extract UIBackgroundModes.0 raw "$APP/Info.plist")" = audio
+          plutil -extract NSMicrophoneUsageDescription raw "$APP/Info.plist"
+      - name: Swift Playground の形式でビルド
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k in sorted(d) if "iOS-26" in k for x in d[k] if x["name"].startswith("iPad")][-1])')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          cd Minutes.swiftpm
+          xcodebuild build -scheme Minutes -destination "id=$UDID" -derivedDataPath ../build/playground | tee ../playground.log | grep -E "error:|BUILD" || { tail -50 ../playground.log; exit 1; }
+      - name: 画面を操作して確かめる
+        run: |
+          set -o pipefail
+          APP=$(find build/playground/Build/Products -maxdepth 2 -name '*.app' | head -1)
+          plutil -p "$APP/Info.plist"
+          ID=$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")
+          xcrun simctl bootstatus "$UDID"
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl privacy "$UDID" grant microphone "$ID"
+          python3 Tests/demo.py "$(xcrun simctl get_app_container "$UDID" "$ID" data)"
+          mkdir -p screens
+          TEST_RUNNER_SCREENS="$PWD/screens" xcodebuild test -project Minutes.xcodeproj -scheme Screens -destination "id=$UDID" -derivedDataPath build/screens \
+            | tee screens.log | grep -E "error:|Test Case|skipped|TEST" || { tail -80 screens.log; exit 1; }
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: screens
+          path: screens
+          if-no-files-found: ignore

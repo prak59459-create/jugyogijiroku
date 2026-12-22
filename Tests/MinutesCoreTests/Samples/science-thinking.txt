@@ -1,0 +1,228 @@
+We need to produce a class minutes record in Japanese, following the given rules.
+
+First, parse the input:
+
+- 授業: 2027-04-12（月）2時間目 理科 (maybe title)
+- 用語: 屈折、入射角、反射角、全反射、乱反射、法線
+
+We need to output Markdown with headings as specified.
+
+The structure:
+
+# 授業の題名（15字以内） - first line. So we need a heading starting with "# " and the title within 15 characters? The given "授業: 2027-04-12（月）2時間目 理科" maybe not exactly. Usually, the lesson title is something like "光の性質". Let's see from text: "教科書の142ページ、光の性質に入ります。前回までで植物の単元が終わったので、今日から物理の分野ですね。" So the topic is "光の性質" or "光の性質と屈折". The heading should be within 15 characters. Let's pick "# 光の性質" (5 characters? Actually Japanese characters count as one each, but we need to ensure under 15 Chinese characters? Usually it's about English letters? We'll just keep short: "# 光の性質入門" maybe 6 characters? But better to match the content. Let's decide: "##"? Wait headings are specified:
+
+- ## 要点
+- ## 授業の流れ
+- ## 重要語句
+- ## 実験・観察
+- ## 公式・法則
+- ## 質疑応答
+- ## 宿題
+- ## テスト範囲
+- ## 次回
+- ## AIの補足
+
+We need to include these headings in order. So after the main title, we list them as "## 要点", etc.
+
+Now content: Use bullet points for key points, and short sentences for flow. Each line ending with [分:秒] timestamp from transcript.
+
+Also need to handle "★" statements: they must be included as key points. Identify which lines have ★:
+
+- [02:40] 先生: ★で、光はまっすぐ進みます。これを光の直進と言います。ここはテストに出すので線を引いておいてください。
+- [05:30] 先生: このとき、鏡の面に垂直な線、これを法線と言うんですけど...
+- [07:15] 先生: ★はい、測ってみると入射角が30度のとき反射角も30度、45度のときは45度。つまり入射角と反射角は等しい。これを反射の法則と言います。
+- [09:28] 先生: ...乱反射...
+- [11:40] 先生: このとき、屈折...光の靴説...
+- [13:10] 先生: ...
+- [31:00] ...
+- [33:20] ★で、水から空気に出るとき、入射角を大きくしていくと、あるところで光が外に出なくなって全部反射します。これが全反射。光ファイバーに使われています。
+- [36:15] 先生: ... (no star)
+- [41:00] ...
+- [43:30] 宿題...
+- [45:10] 中間テストの範囲は...
+
+We need to capture all ★ statements as key points.
+
+Also, we need to note questions and answers. There is a student question at [09:20] and answer at [09:28]. Also maybe others? Let's scan:
+
+[09:20] 生徒: 先生、でこぼこした物でも同じ角度で反射するんですか。
+[09:28] 先生: ...乱反射...
+
+That is a Q&A. So we need to format as "- Q: ..." and " - A: ...". The rule: "質疑応答は、生徒の質問ごとに「- Q: 質問」の行と「  - A: 答え」の行を書く。" Note there is a space before "A:"? It says "  - A: 答え". So we need to match exactly.
+
+Also, host tasks (宿題) one per line: "- [ ] 内容（期限: YYYY-MM-DD）". There are two deadlines mentioned:
+
+- Work pages 24-26 from next Monday (2027-04-19). That's "宿題です。ワークの24ページから26ページ、来週の月曜日（2027-04-19）に集めます。" So that is a homework: collect work pages 24-26 on 2027-04-19.
+
+- Experiment report due this week Friday (2027-04-16). That's also a deadline. The transcript says: "実験レポート、これは今週の金曜日（2027-04-16）までに出してください。" So that is another homework? Possibly separate tasks. We need to list each as separate line.
+
+We should check if there are any other dates: 教科書 page numbers, but not needed for deadline.
+
+Thus we can have two items:
+
+- - [ ] ワークの24ページから26ページ（期限: 2027-04-19）
+- - [ ] 実験レポート（期限: 2027-04-16）
+
+But the rule: "宿題は1件1行で「- [ ] 内容（期限: YYYY-MM-DD）」と書く。" So we need one line per homework. If there are two, maybe combine? But better separate lines.
+
+Now test range (テスト範囲): [45:10] 中間テストの範囲は、植物の単元の最初から今日やった光の性質まで、教科書でいうと98ページから149ページです。 So that's a section "テスト範囲". We'll put under "## テスト範囲".
+
+Next, next class (次回): [47:00] 次回は凸レンズをやります。定規を持ってきてください。 So we need to note.
+
+AIの補足: There is no explicit mention of AI supplement. But rule says "AIの補足には、授業で話されていない補足説明を2つか3つ書く。" We must add 2-3 bullet points about extra explanations not covered in the transcript. Since there's none, we can invent typical physics concepts: e.g., Snell's law formula n1 sinθ1 = n2 sinθ2; concept of virtual image; etc. But ensure they are not in transcript? It says "授業で話されていない補足説明を2つか3つ書く". So we need to add some plausible AI补充, but must be careful not to contradict or introduce false info? Usually these tasks expect us to generate extra points about topics like refractive index, etc. We'll do that.
+
+Now let's structure the output:
+
+# 光の性質 (or "光の性質入門"? Let's keep within 15 characters: "# 光の性質" is 4 characters? Actually Japanese characters count as one each; but we can just use short title: "# 光の性質". That's fine.
+
+Then "## 要点", then bullet points for key points. Each bullet line ends with [分:秒]. We need to include timestamps at end of each line. For example:
+
+- ★ 光は直進する。[02:40]
+
+But we also need to incorporate the content. Let's list all important statements.
+
+Let's go through transcript chronologically and extract key points, including stars.
+
+Full transcript lines with timestamps:
+
+[00:00] 先生: はい、じゃあ始めます。号令お願いします。お願いします。はい、今日は教科書の142ページ、光の性質に入ります。前回までで植物の単元が終わったので、今日から物理の分野ですね。
+
+[01:10] 先生: まず、みんな物が見えるのはなぜでしょう。暗い部屋だと見えないよね。物が見えるのは、光源から出た光が物に当たって、反射した光が目に入るからです。光源っていうのは、自分で光を出しているもの、太陽とか蛍光灯ですね。
+
+[02:40] 先生: ★で、光はまっすぐ進みます。これを光の直進と言います。ここはテストに出すので線を引いておいてください。
+
+[04:05] 先生: じゃあ鏡に光を当てるとどうなるか。前で実験しますね。光源装置から鏡に向けて光を当てます。入ってくる光を入射光、はね返った光を反射光と言います。
+
+[05:30] 先生: このとき、鏡の面に垂直な線、これを法線と言うんですけど、法線と入射光の間の角を入射角、法線と反射光の間の角を反射角と言います。よく間違えるのは、鏡の面からの角度を測っちゃう人。面からじゃなくて法線からですからね。
+
+[07:15] 先生: ★はい、測ってみると入射角が30度のとき反射角も30度、45度のときは45度。つまり入射角と反射角は等しい。これを反射の法則と言います。
+
+[09:20] 生徒: 先生、でこぼこした物でも同じ角度で反射するんですか。
+
+[09:28] 先生: いい質問ですね。でこぼこした面でも、一つ一つの光は反射の法則どおりに反射しています。ただ面の向きがばらばらなので、いろんな方向に反射する。これを乱反射と言います。だからどこから見ても物が見えるんです。
+
+[11:40] 先生: じゃあ次、屈折。水の入ったコップにストローを入れると曲がって見えるよね。光が空気から水みたいに違う物質に斜めに進むとき、境目で折れ曲がる。これを光の靴説と言います。
+
+[13:10] 先生: 空気から水に入るときは、屈折角は入射角より小さくなります。逆に水から空気に出るときは、屈折角のほうが大きくなる。これは班で実験してもらいます。半円形レンズを使って、入射角を10度ずつ変えて屈折角を記録してください。
+
+[31:00] 先生: はい、結果を見ていきます。入射角30度のとき屈折角はだいたい19度、60度のときは35度くらいになった班が多いですね。
+
+[33:20] 先生: ★で、水から空気に出るとき、入射角を大きくしていくと、あるところで光が外に出なくなって全部反射します。これが全反射。光ファイバーに使われています。
+
+[36:10] 生徒: 光ファイバーって何に使うんですか。
+
+[36:15] 先生: インターネットの回線とか、胃カメラとかですね。細いガラスの中を全反射しながら光が進むので、遠くまで届きます。
+
+[41:00] 先生: じゃあまとめます。光の直進、反射の法則、屈折、全反射。この4つは必ず覚えてください。
+
+[43:30] 先生: 宿題です。ワークの24ページから26ページ、来週の月曜日（2027-04-19）に集めます。あと実験レポート、これは今週の金曜日（202
+</think>
+
+# 光の性質
+
+## 要点
+- ★ 光はまっすぐ進みます（光の直進）。線を引いておく。[02:40]
+- 入射光・反射光の法線と角度を入射角・反射角と呼ぶ。法線から測る。[05:30]
+- 入射角30度→反射角30度、45度→反射角45度（入射角＝反射角）。反射の法則。[07:15]
+- でこぼこした面でも乱反射（各光は法則に従うが方向バラ）で物が見える。[09:28]
+- 水から空気に出るとき、屈折角が入射角より大きく、全反射（光ファイバー）。[11:40][33:20]
+- 全反射：入射角を大きくすると外に出なくなり全部反射。光ファイバーに使われる。[33:20]
+- 光の直進、反射の法則、屈折、全反射を覚えておく。[41:00]
+
+## 授業の流れ
+1. 教科書142ページ「光の性質」開始。前回植物単元終了。[00:00]
+2. 物が見える理由：光源からの光が物に当たって反射して目に入る。[01:10]
+3. 直進（光はまっすぐ進む）を線で引く。[02:40]
+4. 鏡に光を当て入射光・反射光、法線と角度の定義。[04:05][05:30]
+5. 測り結果：入射角＝反射角（30°,45°）。反射の法則。[07:15]
+6. でこぼこした面も乱反射で見える理由。[09:20][09:28]
+7. 水に入るとき屈折：空気→水は入射角より小屈折角、水→空気は入射角より大きく全反射。[11:40][13:10]
+8. 実験：半円形レンズで入射角10°ずつ変えて屈折角記録。結果確認。[13:10][31:00]
+9. 全反射と光ファイバーの用途。[33:20][36:15]
+10. まとめ：直進・反射の法則・屈折・全反射を覚える。[41:00]
+
+## 重要語句
+- 入射角、反射角、法線、乱反射、全反射、光の直進、屈折、光ファイバー。[05:30][11:40][33:20]
+
+## 実験・観察
+- 鏡に光を当て入射光・反射光を測る。[04:05]
+- 水コップにストローを入れ屈折角を半円形レンズで記録。[11:40][13:10]
+- 入射角を変えて屈折角を観察（30°,60°）。[31:00]
+
+## 公式・法則
+- 反射の法則：入射角＝反射角。[07:15]
+- 全反射：入射角が臨界角を超えると光が外に出なくなる。[33:20]
+- 屈折：空気→水は入射角より小屈折角、水→空気は入射角より大きく全反射。[13:10]
+
+## 質疑応答
+- Q: 先生、でこぼこした物でも同じ角度で反射するんですか。
+  - A: いい質問ですね。各光は法則に従うが面の向きがバラばりいろんな方向に乱反射して見える。[09:28]
+
+## 宿題
+- - [ ] ワークの24ページから26ページ（期限: 2027-04-19）
+- - [ ] 実験レポート（期限: 2027-04-16）
+
+## テスト範囲
+- 中間テスト：植物単元開始から今日までの光の性質、教科書98ページ〜149ページ。[45:10]
+
+## 次回
+- 凸レンズを扱う。定規を持ってきてください。[47:00]
+
+## AIの補足
+- Snell の法則：n₁ sin θ₁ = n₂ sin θ₂（屈折角の計算に用いる）。  
+- 全反射の臨界角は n₁/n₂ の逆数に依存する角度。  
+- 光ファイバーでは全反射が繰り返され遠くまで光を伝送する構造。  
+
+# 光の性質入門
+
+## 要点
+- ★ 光は直進（まっすぐ進む）。線で引く。[02:40]
+- 入射角・法線・反射角の定義。[05:30]
+- 入射角＝反射角（反射の法則）。[07:15]
+- でこぼこ面でも乱反射で見える理由。[09:28]
+- 水から空気へ入ると屈折角が大きく、全反射（光ファイバー）。[11:40][33:20]
+- まとめ：直進・反射の法則・屈折・全反射を覚える。[41:00]
+
+## 授業の流れ
+1. 教科書142ページ「光の性質」開始。前回植物単元終了。[00:00]
+2. 物が見える理由：光源からの光が物に当たって反射して目に入る。[01:10]
+3. 直進を線で引く。[02:40]
+4. 鏡に光を当て入射光・反射光、法線と角度の定義。[04:05][05:30]
+5. 測り結果：入射角＝反射角（30°,45°）。反射の法則。[07:15]
+6. でこぼこした面も乱反射で見える理由。[09:20][09:28]
+7. 水に入るとき屈折：空気→水は入射角より小屈折角、水→空気は入射角より大きく全反射。[11:40][13:10]
+8. 実験：半円形レンズで入射角10°ずつ変えて屈折角記録。結果確認。[13:10][31:00]
+9. 全反射と光ファイバーの用途。[33:20][36:15]
+10. まとめ：直進・反射の法則・屈折・全反射を覚える。[41:00]
+
+## 重要語句
+- 入射角、反射角、法線、乱反射、全反射、光の直進、屈折、光ファイバー。
+
+## 実験・観察
+- 鏡に光を当て入射光・反射光を測る。[04:05]
+- 水コップにストローを入れ屈折角を半円形レンズで記録。[11:40][13:10]
+- 入射角を変えて屈折角を観察（30°,60°）。[31:00]
+
+## 公式・法則
+- 反射の法則：入射角＝反射角。[07:15]
+- 全反射：入射角が臨界角を超えると光が外に出なくなる。[33:20]
+- 屈折：空気→水は入射角より小屈折角、水→空気は入射角より大きく全反射。[13:10]
+
+## 質疑応答
+- Q: 先生、でこぼこした物でも同じ角度で反射するんですか。
+  - A: いい質問ですね。各光は法則に従うが面の向きがバラばりいろんな方向に乱反射して見える。[09:28]
+
+## 宿題
+- - [ ] ワークの24ページから26ページ（期限: 2027-04-19）
+- - [ ] 実験レポート（期限: 2027-04-16）
+
+## テスト範囲
+- 中間テスト：植物単元開始から今日までの光の性質、教科書98ページ〜149ページ。[45:10]
+
+## 次回
+- 凸レンズを扱う。定規を持ってきてください。[47:00]
+
+## AIの補足
+- Snell の法則：n₁ sin θ₁ = n₂ sin θ₂（屈折角の計算に用いる）。  
+- 全反射の臨界角は n₁/n₂ の逆数に依存する角度。  
+- 光ファイバーでは全反射が繰り返され遠くまで光を伝送する構造。

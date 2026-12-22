@@ -1,0 +1,265 @@
+import Observation
+import UIKit
+
+/// 録音が終わった授業を、圧縮、文字起こし、議事録の順に処理する。
+/// 文字起こしと議事録はアプリを開いている間だけ進み、録音中は止める。
+@MainActor @Observable
+final class Processor {
+    struct Activity: Equatable {
+        var lessonID: String
+        var label: String
+        /// 分からない時は nil
+        var ratio: Double?
+    }
+
+    enum Work: Equatable {
+        case transcribe
+        case summarize(SummaryEngine)
+    }
+
+    enum Failure: LocalizedError {
+        case noAudio
+        case noTranscript
+        case noKey
+
+        var errorDescription: String? {
+            switch self {
+            case .noAudio: "音声がありません。"
+            case .noTranscript: "声を聞き取れませんでした。"
+            case .noKey: "OpenAI の API キーを設定してください。"
+            }
+        }
+    }
+
+    private(set) var activity: Activity?
+
+    @ObservationIgnored private unowned let model: AppModel
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var control: GenerationControl?
+    private var requests: [(id: String, work: Work)] = []
+    @ObservationIgnored private var encodings: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var isForeground = false
+    @ObservationIgnored private var isHeld = false
+    /// 処理中に裏へ回った。その時の失敗は、前面に戻ったらやり直す。
+    @ObservationIgnored private var wasInBackground = false
+
+    init(model: AppModel) {
+        self.model = model
+    }
+
+    // MARK: 利用者の操作
+
+    func request(_ work: Work, for id: String) {
+        requests.removeAll { $0.id == id && $0.work == work }
+        requests.append((id, work))
+        try? model.lessons.update(id) { $0.failure = nil }
+        kick()
+    }
+
+    func cancel() {
+        requests.removeAll()
+        if let id = activity?.lessonID { try? model.lessons.update(id) { $0.failure = "中止しました。" } }
+        interrupt()
+    }
+
+    func isWaiting(_ id: String) -> Bool { requests.contains { $0.id == id } }
+
+    // MARK: アプリの状態
+
+    func becameActive() {
+        isForeground = true
+        control?.setPaused(false)
+        if activity != nil { crashMark = activity?.lessonID }
+        kick()
+    }
+
+    func leftForeground() {
+        isForeground = false
+        wasInBackground = true
+        control?.setPaused(true)
+        // 裏にいる間に終了させられるのは異常ではない
+        crashMark = nil
+    }
+
+    /// 録音の間は処理を止め、モデルのメモリも空ける
+    func hold() {
+        isHeld = true
+        interrupt()
+    }
+
+    func release() {
+        isHeld = false
+        kick()
+    }
+
+    private func interrupt() {
+        control?.cancel()
+        task?.cancel()
+    }
+
+    /// 前回、処理の途中でアプリが落ちていたら、自動では繰り返さない
+    func checkLastRun() {
+        guard let id = crashMark else { return }
+        crashMark = nil
+        try? model.lessons.update(id) { $0.failure = "前回、処理の途中でアプリが終了しました。メモリ不足の可能性があります。ほかのアプリを閉じてからやり直してください。" }
+    }
+
+    private var crashMark: String? {
+        get { UserDefaults.standard.string(forKey: "processing") }
+        set { UserDefaults.standard.set(newValue, forKey: "processing") }
+    }
+
+    // MARK: 順番に処理する
+
+    /// 次の処理があれば始める。何度呼んでもよい。
+    func kick() {
+        guard task == nil, isForeground, !isHeld else { return }
+        guard let (id, work) = next() else { return }
+        requests.removeAll { $0.id == id && $0.work == work }
+        wasInBackground = false
+        crashMark = id
+        UIApplication.shared.isIdleTimerDisabled = true
+        task = Task {
+            do {
+                try await run(work, id: id)
+                try model.lessons.update(id) { $0.failure = nil }
+            } catch {
+                let stopped = error is CancellationError || Task.isCancelled || wasInBackground
+                if !stopped { try? model.lessons.update(id) { $0.failure = error.localizedDescription } }
+                // 録音や裏へ回ったことで止まった依頼は、後でやり直す
+                if stopped, model.lessons.lessons[id]?.failure == nil, !isAutomatic(id, work) { requests.append((id, work)) }
+            }
+            activity = nil
+            control = nil
+            crashMark = nil
+            task = nil
+            UIApplication.shared.isIdleTimerDisabled = false
+            kick()
+        }
+    }
+
+    private func next() -> (String, Work)? {
+        if let request = requests.first { return (request.id, request.work) }
+        guard !PowerState.shouldSave else { return nil }
+        for lesson in model.lessons.lessons.values.sorted(by: { $0.startedAt < $1.startedAt }) where lesson.failure == nil {
+            for work in [Work.transcribe, .summarize(model.settings.engine)] where isAutomatic(lesson.id, work) {
+                return (lesson.id, work)
+            }
+        }
+        return nil
+    }
+
+    /// 頼まれなくても進める処理かどうか
+    private func isAutomatic(_ id: String, _ work: Work) -> Bool {
+        guard let lesson = model.lessons.lessons[id] else { return false }
+        switch work {
+        case .transcribe: return lesson.stage == .recorded
+        case .summarize(let engine):
+            return lesson.stage == .transcribed && model.settings.autoSummary && engine == model.settings.engine
+                && model.canSummarize(with: engine) && model.library.minutes[id] == nil
+        }
+    }
+
+    private func run(_ work: Work, id: String) async throws {
+        switch work {
+        case .transcribe: try await transcribe(id)
+        case .summarize(let engine): try await summarize(id, engine: engine)
+        }
+    }
+
+    private func show(_ id: String, _ label: String, _ ratio: Double? = nil) {
+        activity = Activity(lessonID: id, label: label, ratio: ratio)
+    }
+
+    // MARK: 圧縮
+
+    /// 録音の直後に呼ぶ。画面ロック中でも進められるだけ進める。
+    func compress(_ id: String) async {
+        if let running = encodings[id] { return await running.value }
+        guard let source = model.lessons.recordingURL(id), let destination = model.lessons.encodedURL(id),
+              FileManager.default.fileExists(atPath: source.path) else { return }
+        let background = UIApplication.shared.beginBackgroundTask()
+        // 失敗しても元の録音が残り、再生も文字起こしもできる
+        let encoding = Task.detached(priority: .userInitiated) { () -> Void in try? AudioEncoder.encode(source, to: destination) }
+        encodings[id] = encoding
+        await encoding.value
+        encodings[id] = nil
+        UIApplication.shared.endBackgroundTask(background)
+    }
+
+    // MARK: 文字起こし
+
+    private func transcribe(_ id: String) async throws {
+        guard let lesson = model.lessons.lessons[id] else { return }
+        show(id, "音声を準備しています")
+        await compress(id)
+        guard let url = model.lessons.audioURL(id) else { throw Failure.noAudio }
+        show(id, "文字起こしをしています", 0)
+        let glossary = model.settings.glossary
+        let pieces = try await FileTranscriber.transcribe(url, words: glossary.words(for: lesson.subject)) { [weak self] ratio in
+            Task { @MainActor in
+                if self?.activity?.lessonID == id { self?.show(id, "文字起こしをしています \(Int(ratio * 100))%", ratio) }
+            }
+        }
+        let latest = model.lessons.lessons[id] ?? lesson
+        let utterances = pieces.map {
+            Utterance(start: $0.start, end: $0.end, speaker: latest.speaker(at: $0.start), text: glossary.correct($0.text, subject: latest.subject))
+        }
+        guard !utterances.isEmpty else { throw Failure.noTranscript }
+        try model.lessons.save(Transcript(utterances: utterances, complete: true), for: id)
+        try model.lessons.update(id) { $0.stage = model.library.minutes[id] == nil ? .transcribed : .summarized }
+    }
+
+    // MARK: 議事録
+
+    private func summarize(_ id: String, engine: SummaryEngine) async throws {
+        guard let lesson = model.lessons.lessons[id] else { return }
+        guard let transcript = model.lessons.transcript(id), !transcript.isEmpty else { throw Failure.noTranscript }
+        let settings = model.settings
+        let library = model.library
+        try library.updateNames { names in transcript.utterances.forEach { names.detect(in: $0.text) } }
+
+        let headings = SubjectTemplate.headings(for: lesson.subject, in: settings.templates)
+        let prompt = PromptBuilder.build(
+            lesson: lesson, transcript: transcript, headings: headings, words: settings.glossary.words(for: lesson.subject),
+            nextLesson: settings.timetable.nextDay(of: lesson.subject, after: lesson.date))
+        let output: String
+        switch engine {
+        case .local:
+            let control = GenerationControl()
+            self.control = control
+            var options = LlamaRunner.Options()
+            if !settings.thinks { options.thinkingTokens = 0 }
+            options.isFinished = MinutesText.isStartingOver
+            output = try await LlamaRunner.generate(model: model.models.url, prompt: prompt, options: options, control: control) { [weak self] progress in
+                Task { @MainActor in
+                    if self?.activity?.lessonID == id { self?.show(id, progress.label, progress.ratio) }
+                }
+            }
+        case .openAI:
+            guard let key = Keychain.read(.openAIKey) else { throw Failure.noKey }
+            show(id, "OpenAI で議事録を書いています")
+            let masked = Prompt(system: prompt.system, user: library.names.mask(prompt.user))
+            output = library.names.unmask(try await OpenAIWriter.generate(prompt: masked, model: settings.openAIModel, key: key))
+        }
+        try Task.checkCancellation()
+
+        let result = try MinutesText.parse(output, headings: headings, subject: lesson.subject)
+        // 作っている間に書かれたメモも残す
+        let old = library.minutes[id]
+        var minutes = old ?? Minutes(id: id, date: lesson.date, period: lesson.period, subject: lesson.subject, title: "", body: "")
+        minutes.title = result.title
+        minutes.body = MinutesText.settingMemo(MinutesText.memo(in: old?.body ?? ""), in: result.body)
+        try library.save(minutes, byAI: true)
+        try model.lessons.update(id) { $0.stage = .summarized }
+    }
+}
+
+private extension GenerationProgress {
+    var ratio: Double? {
+        switch self {
+        case .loading, .writing: nil
+        case .reading(let ratio), .thinking(let ratio): ratio
+        }
+    }
+}
