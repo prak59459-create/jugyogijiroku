@@ -19,7 +19,7 @@ struct SpeechEngine: Sendable {
         var errorDescription: String? {
             switch self {
             case .unsupported: "この iPad では日本語の文字起こしが使えません。"
-            case .notInstalled: "文字起こしのデータを準備しています。授業の後に文字起こしします。"
+            case .notInstalled: "文字起こしのデータがまだ入っていません。インターネットにつないでください。"
             }
         }
     }

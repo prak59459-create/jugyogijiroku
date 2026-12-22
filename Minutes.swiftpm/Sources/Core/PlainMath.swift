@@ -1,7 +1,16 @@
 import Foundation
 
-/// AI が LaTeX で書いた数式を、そのまま読める文字に直す。「\(\frac{x^2}{3}\)」は「x²/3」になる。
+/// 数式を、そのまま読める文字で扱う
 enum PlainMath {
+    /// 小さいモデルは「3分の2」を 3/2 と逆に書くことがあるので、読ませる前に 2/3 に直す。「5分の休憩」はそのまま残る。
+    static func fractions(in text: String) -> String {
+        text.replacing(#/([0-9]+|[A-Za-z])分の([0-9]+|[A-Za-z])(?=([A-Za-z])?)/#) { match in
+            let fraction = "\(match.2)/\(match.1)"
+            return match.3 == nil ? fraction : "(\(fraction))"
+        }
+    }
+
+    /// AI が LaTeX で書いた数式を直す。「\(\frac{x^2}{3}\)」は「x²/3」になる。
     static func convert(_ text: String) -> String {
         guard text.contains("\\") || text.contains("$") else { return text }
         var text = text

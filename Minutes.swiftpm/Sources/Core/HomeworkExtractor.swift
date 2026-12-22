@@ -14,7 +14,7 @@ enum HomeworkExtractor {
 
     static func item(_ line: String) -> Item? {
         guard let match = line.wholeMatch(of: #/\s*[-*・]\s*(?:\[([ xX])\])?\s*(.+)/#) else { return nil }
-        var text = String(match.2)
+        var text = NoteLine(String(match.2)).text
         let due = text.firstMatch(of: #/[0-9]{4}-[0-9]{2}-[0-9]{2}/#).flatMap { Day(String($0.0)) }
         // 日付は別に持つので、内容から外す
         text = text.replacing(#/[（(]\s*期限[:：]?[^）)]*[）)]/#, with: "")

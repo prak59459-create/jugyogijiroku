@@ -26,8 +26,8 @@ enum LlamaRunner {
         var topK: Int32 = 50
         var repeatPenalty: Float = 1.1
         /// 考える長さの上限。0 なら考えずに書く。
-        /// 上限がないと、1.7B のモデルは下書きを繰り返して答えに進まない。
-        var thinkingTokens = 2500
+        /// 上限がないと、1.7B のモデルは下書きを繰り返して答えに進まないことがある。
+        var thinkingTokens = 2000
         var answerTokens = 4000
         /// 途中まで書いた答えを見て、もう十分なら true を返す
         var isFinished: @Sendable (String) -> Bool = { _ in false }
@@ -86,7 +86,7 @@ private enum LlamaSession {
             <|im_start|>user
             \(clean(prompt.user))<|im_end|>
             <|im_start|>assistant
-            \(thinks ? "<think>" : "<think></think>")
+            \(thinks ? "<think>\n" + prompt.thinking : "<think></think>")
             """
         let tokens = tokenize(vocab, text)
 

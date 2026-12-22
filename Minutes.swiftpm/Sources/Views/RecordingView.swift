@@ -128,7 +128,7 @@ private struct LiveTranscript: View {
         case .off: "文字起こしは授業の後に行います。"
         case .starting: "文字起こしを準備しています。"
         case .savingPower: "電池を節約するため、文字起こしは授業の後に行います。"
-        case .failed(let reason): "\(reason) 録音は続いています。"
+        case .failed(let reason): "\(reason) 録音は続いています。文字起こしは授業の後に行います。"
         }
     }
 }

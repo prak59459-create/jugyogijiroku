@@ -85,6 +85,12 @@ import Testing
         #expect(PlainMath.convert(#"縦 \times 横、\frac{1}{2}"#) == "縦 × 横、1/2")
     }
 
+    @Test func turnsSpokenFractionsAround() {
+        #expect(PlainMath.fractions(in: "yイコールx分の6。3分の9で、3。") == "yイコール6/x。9/3で、3。")
+        #expect(PlainMath.fractions(in: "2分の1x足す3なら、変化の割合は2分の1です") == "(1/2)x足す3なら、変化の割合は1/2です")
+        #expect(PlainMath.fractions(in: "5分の休憩と、10分のテスト") == "5分の休憩と、10分のテスト")
+    }
+
     @Test func leavesOtherTextAlone() {
         for text in ["$20 と $30", #"改行は \n と書く"#, "y = x^2、user_name", "代金は$5"] {
             #expect(PlainMath.convert(text) == text)
@@ -100,9 +106,11 @@ import Testing
     @Test func readsLines() {
         #expect(HomeworkExtractor.item("- [ ] ワーク p.3（期限: 2027-04-19）")?.due == day("2027-04-19"))
         #expect(HomeworkExtractor.item("- [ ] ワーク（期限: 不明）") == .init(text: "ワーク", due: nil, done: false))
-        // どちらも実際にモデルが書いた行
+        // 実際にモデルが書いた行
         #expect(HomeworkExtractor.item("- [ ] 実験レポート、今週の金曜日（2027-04-16）まで出す。 [2027-04-16]")
             == .init(text: "実験レポート、今週の金曜日まで出す", due: day("2027-04-16"), done: false))
+        #expect(HomeworkExtractor.item("- [ ] ワーク38ページから41ページを次の授業（2027-05-20）までにやってきて、丸つけまで自分でやる。 [44:40]")
+            == .init(text: "ワーク38ページから41ページを次の授業までにやってきて、丸つけまで自分でやる", due: day("2027-05-20"), done: false))
         #expect(HomeworkExtractor.item("- [ ] なし（期限: 不明）") == nil)
         #expect(HomeworkExtractor.item("- なし") == nil)
         #expect(HomeworkExtractor.item("なし") == nil)
