@@ -48,6 +48,13 @@ struct KanaConverter {
         return Array(found.prefix(80))
     }
 
+    /// いちばん自然な変換と、その重み
+    mutating func best(for reading: String) -> (candidate: Candidate, cost: Int)? {
+        read(Array(reading))
+        guard let path = lattice.paths(1, end: lattice.reading.count).first, let last = path.last else { return nil }
+        return (candidate(path), last.best + dictionary.connection(last.row, dictionary.edge.column))
+    }
+
     /// 前の読みと違う所だけをやり直す
     private mutating func read(_ reading: [Character]) {
         let same = zip(lattice.reading, reading).prefix { $0 == $1 }.count

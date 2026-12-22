@@ -8,7 +8,7 @@ private let file = URL(filePath: #filePath).deletingLastPathComponent().deleting
 @Suite struct RomajiTests {
     @Test func turnsRomajiIntoKana() {
         let samples: [String: String] = [
-            "konnichiha": "こんにちは", "gakkou": "がっこう", "kyoukasho": "きょうかしょ", "shukudai": "しゅくだい", "syukudai": "しゅくだい",
+            "konnnichiha": "こんにちは", "gakkou": "がっこう", "kyoukasho": "きょうかしょ", "shukudai": "しゅくだい", "syukudai": "しゅくだい",
             "jugyou": "じゅぎょう", "zyugyou": "じゅぎょう", "ennsyuu": "えんしゅう", "kan'i": "かんい", "kinyuu": "きにゅう", "kinnyuu": "きんゆう",
             "matcha": "まっちゃ", "thisshu": "てぃっしゅ", "fairu": "ふぁいる", "vaiorin": "ゔぁいおりん", "no-to": "のーと", "sou,desu.": "そう、です。",
             "xtu": "っ", "ltu": "っ", "wo": "を", "di-zeru": "ぢーぜる", "dhi-zeru": "でぃーぜる",
@@ -261,6 +261,34 @@ private let file = URL(filePath: #filePath).deletingLastPathComponent().deleting
         _ = enter("hon", into: &composer)
         done = composer.confirm()
         #expect(done == "ほん")
+    }
+
+    /// 「ん」を n と打つ人も nn と打つ人もいるので、「んい」と「んに」は意味の通る方にする
+    @Test func readsDoubleN() throws {
+        let samples: [(romaji: String, kana: String, text: String)] = [
+            ("konnichiha", "こんにちは", "こんにちは"), ("konnnichiha", "こんにちは", "こんにちは"), ("minna", "みんな", "みんな"), ("onna", "おんな", "女"),
+            ("gennin", "げんいん", "原因"), ("tanni", "たんい", "単位"), ("rennai", "れんあい", "恋愛"), ("kinnyuu", "きんゆう", "金融"),
+            ("sannensei", "さんねんせい", "3年生"), ("sannnensei", "さんねんせい", "3年生"), ("annai", "あんない", "案内"), ("hannnou", "はんのう", "反応"),
+            ("tesutohanni", "てすとはんい", "テスト範囲"),
+        ]
+        var composer = try makeComposer()
+        for (romaji, kana, text) in samples {
+            _ = enter(romaji, into: &composer)
+            #expect(composer.candidates.first?.text == text, "\(romaji)")
+            let done = composer.confirm()
+            #expect(done == kana, "\(romaji)")
+        }
+        // どちらの意味も通る時は、もう一方も 2 番目に出る
+        _ = enter("hannin", into: &composer)
+        #expect(composer.text == "はんにn")
+        #expect(composer.candidates.prefix(2).map { $0.text } == ["犯人", "班員"])
+        let done = composer.choose(1)
+        #expect(done == "班員")
+        #expect(composer.isEmpty)
+        // 消したら、見えている方の読みに決まる
+        _ = enter("genni", into: &composer)
+        composer.deleteLast()
+        #expect(composer.text == "げん")
     }
 
     @Test func changesVoicedMarks() throws {
