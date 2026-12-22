@@ -118,7 +118,7 @@ final class Processor {
         requests.removeAll { $0.id == id && $0.work == work }
         wasInBackground = false
         crashMark = id
-        UIApplication.shared.isIdleTimerDisabled = true
+        KeepAwake.set(.processing, true)
         task = Task {
             do {
                 try await run(work, id: id)
@@ -133,7 +133,7 @@ final class Processor {
             control = nil
             crashMark = nil
             task = nil
-            UIApplication.shared.isIdleTimerDisabled = false
+            KeepAwake.set(.processing, false)
             kick()
         }
     }
@@ -197,7 +197,7 @@ final class Processor {
         show(id, "文字起こしをしています", 0)
         let glossary = model.settings.glossary
         let pieces = try await FileTranscriber.transcribe(url, words: glossary.words(for: lesson.subject)) { [weak self] ratio in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 if self?.activity?.lessonID == id { self?.show(id, "文字起こしをしています \(Int(ratio * 100))%", ratio) }
             }
         }
@@ -228,11 +228,11 @@ final class Processor {
         case .local:
             let control = GenerationControl()
             self.control = control
-            var options = LlamaRunner.Options()
+            var options = LocalWriter.Options()
             if !settings.thinks { options.thinkingTokens = 0 }
             options.isFinished = { MinutesText.isStartingOver($0) }
-            output = try await LlamaRunner.generate(model: model.models.url, prompt: prompt, options: options, control: control) { [weak self] progress in
-                Task { @MainActor in
+            output = try await LocalWriter.generate(model: model.models.folder, prompt: prompt, options: options, control: control) { [weak self] progress in
+                Task { @MainActor [weak self] in
                     if self?.activity?.lessonID == id { self?.show(id, progress.label, progress.ratio) }
                 }
             }

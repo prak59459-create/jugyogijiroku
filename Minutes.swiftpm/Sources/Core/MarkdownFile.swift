@@ -17,7 +17,7 @@ enum MarkdownFile {
         guard lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") else { return nil }
         var fields: [String: String] = [:]
         for line in lines[1..<end] {
-            guard let colon = line.firstIndex(of: ":") else { continue }
+            guard let colon = line.firstIndex(of: Character(":")) else { continue }
             let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
             fields[String(line[..<colon])] = unquoted(value)
         }

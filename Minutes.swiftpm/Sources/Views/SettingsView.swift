@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
@@ -62,36 +63,34 @@ struct LocalModelStatus: View {
     var body: some View {
         let models = model.models
         let size = ByteCountFormatStyle(style: .file).format(models.model.bytes)
-        if !LlamaRunner.isAvailable {
-            Text(LlamaRunner.Failure.unavailable.localizedDescription).foregroundStyle(.secondary)
-        } else {
-            switch models.state {
-            case .missing:
-                Button("モデルを入れる（\(size)）") { models.download() }
-                Link("利用条件", destination: URL(string: "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF")!)
-            case .downloading(let ratio):
-                ProgressView(value: ratio) { Text("ダウンロード中 \(Int(ratio * 100))%") }
-                Button("やめる") { models.cancel() }
-            case .verifying:
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("壊れていないか確かめています")
-                }
-            case .ready:
-                HStack {
-                    Label("入っています（\(size)）", systemImage: "checkmark.circle.fill")
-                    Spacer()
-                    Button("消す", role: .destructive) { confirmsDelete = true }
-                }
-                .confirmationDialog("モデルを消しますか？", isPresented: $confirmsDelete, titleVisibility: .visible) {
-                    Button("消す", role: .destructive) { model.attempt { try models.delete() } }
-                } message: {
-                    Text("議事録は消えません。使う時は、もう一度ダウンロードします。")
-                }
-            case .failed(let reason):
-                Text(reason).foregroundStyle(.red)
-                Button("もう一度") { models.download() }
+        switch models.state {
+        case .missing:
+            Button("モデルを入れる（\(size)）") { models.install() }
+            Link("利用条件", destination: URL(string: "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF")!)
+        case .downloading(let ratio):
+            ProgressView(value: ratio) { Text("ダウンロード中 \(Int(ratio * 100))%（アプリを開いたままにしてください）") }
+            Button("やめる") { models.cancel() }
+        case .verifying:
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("壊れていないか確かめています")
             }
+        case .converting(let ratio):
+            ProgressView(value: ratio) { Text("使える形に変えています \(Int(ratio * 100))%（アプリを開いたままにしてください）") }
+        case .ready:
+            HStack {
+                Label("入っています", systemImage: "checkmark.circle.fill")
+                Spacer()
+                Button("消す", role: .destructive) { confirmsDelete = true }
+            }
+            .confirmationDialog("モデルを消しますか？", isPresented: $confirmsDelete, titleVisibility: .visible) {
+                Button("消す", role: .destructive) { model.attempt { try models.delete() } }
+            } message: {
+                Text("議事録は消えません。使う時は、もう一度ダウンロードします。")
+            }
+        case .failed(let reason):
+            Text(reason).foregroundStyle(.red)
+            Button("もう一度") { models.install() }
         }
     }
 }

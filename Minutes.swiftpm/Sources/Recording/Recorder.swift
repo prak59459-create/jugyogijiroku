@@ -35,6 +35,8 @@ final class Recorder {
     @ObservationIgnored private var transcriber: LiveTranscriber?
     @ObservationIgnored private var liveTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// 録音したままアプリを離れた時刻
+    @ObservationIgnored private var leftAt: Date?
     @ObservationIgnored private var words: [String] = []
     @ObservationIgnored private var correct: (String) -> String = { $0 }
 
@@ -52,7 +54,7 @@ final class Recorder {
         guard state == .idle else { throw RecorderError.busy }
         guard await AVAudioApplication.requestRecordPermission() else { throw RecorderError.denied }
         guard state == .idle else { throw RecorderError.busy }
-        guard Recorder.freeSpace > 300_000_000 else { throw RecorderError.noSpace }
+        guard Storage.free > 300_000_000 else { throw RecorderError.noSpace }
 
         let isNew = store.lessons[lesson.id] == nil
         try store.save(lesson)
@@ -83,6 +85,7 @@ final class Recorder {
         pending = ""
         problem = nil
         state = .recording
+        KeepAwake.set(.recording, true)
         observe()
         live = .off
         if transcribe { startLive() }
@@ -135,8 +138,10 @@ final class Recorder {
         stopLive(.off)
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
+        KeepAwake.set(.recording, false)
         self.capture = nil
         self.lesson = nil
+        leftAt = nil
         state = .idle
         seconds = 0
         level = 0
@@ -146,10 +151,23 @@ final class Recorder {
         onFinish(lesson)
     }
 
+    /// Swift Playground のアプリは、裏にいる間マイクを使えない。止めておき、戻った時に続きから録る。
+    func enteredBackground() {
+        guard state == .recording else { return }
+        capture?.stop()
+        state = .interrupted
+        level = 0
+        leftAt = Date()
+    }
+
     /// アプリが前面に戻った時に呼ぶ
     func becameActive() {
-        if state == .interrupted { resume() }
         stopIfOver()
+        if state == .interrupted { resume() }
+        if state == .recording, let leftAt {
+            problem = "アプリを離れていた \(Clock.text(Date().timeIntervalSince(leftAt))) の間は、録音できていません。"
+        }
+        leftAt = nil
     }
 
     // MARK: 録音中
@@ -187,11 +205,6 @@ final class Recorder {
         try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers])
         try? session.setPrefersNoInterruptionsFromSystemAlerts(true)
         try session.setActive(true)
-    }
-
-    private static var freeSpace: Int64 {
-        let values = try? URL.documentsDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        return values?.volumeAvailableCapacityForImportantUsage ?? .max
     }
 
     // MARK: 録音中の文字起こし

@@ -12,6 +12,8 @@ struct RecordingView: View {
             RecordingClock()
             if let problem = recorder.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+            } else {
+                Text("画面を消したり、ほかのアプリに移ったりすると、その間は録音できません。").font(.subheadline).foregroundStyle(.secondary)
             }
             LiveTranscript()
             controls

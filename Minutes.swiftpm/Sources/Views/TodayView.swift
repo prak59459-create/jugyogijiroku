@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 最初の画面。今日の時間割から録音を始める。
 struct TodayView: View {
@@ -71,6 +72,8 @@ private struct TodayTimetable: View {
             }
             .padding(16)
             .disabled(model.recorder.isActive)
+            Divider()
+            ImportButton()
         }
         .frame(maxWidth: .infinity)
         .background(Paper.card, in: .rect(cornerRadius: 14))
@@ -104,6 +107,32 @@ private struct SlotRow: View {
         }
         .padding(16)
         .background(isCurrent ? Color.red.opacity(0.06) : .clear)
+    }
+}
+
+/// 画面を消して録れる「ボイスメモ」の録音を取り込む
+private struct ImportButton: View {
+    @Environment(AppModel.self) private var model
+    @State private var isPicking = false
+    @State private var isImporting = false
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Button("ボイスメモの録音を取り込む", systemImage: "square.and.arrow.down") { isPicking = true }
+                .buttonStyle(.borderedProminent)
+            Text("画面を消して録る時は、ボイスメモを使います。授業の後に、共有 >「ファイル」に保存 をしてから取り込みます。")
+                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .padding(16)
+        .fileImporter(isPresented: $isPicking, allowedContentTypes: [.audio, .movie], allowsMultipleSelection: true) { result in
+            model.attempt {
+                let files = try result.get()
+                guard !files.isEmpty else { return }
+                model.readImports(files)
+                isImporting = true
+            }
+        }
+        .sheet(isPresented: $isImporting, onDismiss: model.discardImports) { ImportView() }
     }
 }
 
@@ -145,7 +174,7 @@ private struct Notices: View {
                 Button("中止") { model.processor.cancel() }.buttonStyle(.bordered)
             }
         }
-        if model.settings.engine == .local, LlamaRunner.isAvailable, model.models.state != .ready {
+        if model.settings.engine == .local, model.models.state != .ready {
             Notice(icon: "arrow.down.circle", title: "議事録を作るモデルを入れてください", message: "一度入れれば、圏外でも議事録を作れます。") { LocalModelStatus() }
         }
         if let problem = model.syncProblem {

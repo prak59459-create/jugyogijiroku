@@ -6,6 +6,25 @@ enum FileTranscriber {
     static func transcribe(
         _ url: URL, words: [String], progress: @escaping @Sendable (Double) -> Void
     ) async throws -> [SpeechEngine.Piece] {
+        do {
+            return try await analyze(url, words: words, progress: progress)
+        } catch let reason {
+            #if os(iOS)
+            if !Task.isCancelled {
+                do {
+                    return try await SplitTranscriber.transcribe(url, words: words, progress: progress)
+                } catch let denied as SplitTranscriber.Failure {
+                    throw denied
+                } catch {}
+            }
+            #endif
+            throw reason
+        }
+    }
+
+    private static func analyze(
+        _ url: URL, words: [String], progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> [SpeechEngine.Piece] {
         let engine = try await SpeechEngine.make(live: false)
         try await engine.install()
         let (analyzer, format) = try await engine.analyzer(words: words)

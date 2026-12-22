@@ -4,14 +4,19 @@ import Foundation
 final class GenerationControl: @unchecked Sendable {
     private let condition = NSCondition()
     private var paused = false
+    private var pauseCount = 0
     private var cancelled = false
 
     func setPaused(_ value: Bool) {
         condition.withLock {
+            if value, !paused { pauseCount += 1 }
             paused = value
             condition.broadcast()
         }
     }
+
+    /// これまでに待たせた回数。計算の前と後で違えば、その間に裏へ回っている。
+    var pauses: Int { condition.withLock { pauseCount } }
 
     func cancel() {
         condition.withLock {

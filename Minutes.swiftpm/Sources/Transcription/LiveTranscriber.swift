@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreMedia
 import Speech
 
 /// 録音中の文字起こし。ここで失敗しても録音は続く。

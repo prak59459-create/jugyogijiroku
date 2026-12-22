@@ -96,6 +96,60 @@ import Testing
         #expect((14_000...19_000).contains(peak))
     }
 
+    /// ボイスメモの m4a はそのまま、ほかの形式は m4a にして取り込む
+    @Test func importsRecordings() async throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
+        let sources: [(String, [String: Any])] = [
+            ("新規録音.m4a", [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2]),
+            ("録音.wav", [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16]),
+        ]
+        for (name, settings) in sources {
+            let output = try AVAudioFile(forWriting: url(name), settings: settings)
+            for second in 0..<4 { try output.write(from: tone(seconds: 1, format: format, from: Double(second))) }
+            output.close()
+
+            let recording = try await ImportedRecording.read(url(name))
+            defer { recording.discard() }
+            #expect(recording.name == String(name.split(separator: ".")[0]))
+            #expect(recording.audio.pathExtension == "m4a")
+            #expect(abs(recording.seconds - 4) < 0.2)
+            #expect(abs(recording.startedAt.timeIntervalSinceNow) < 60)
+            let file = try AVAudioFile(forReading: recording.audio)
+            #expect(abs(Double(file.length) / file.fileFormat.sampleRate - 4) < 0.2)
+            // 元のファイルは変えない
+            #expect(FileManager.default.fileExists(atPath: url(name).path))
+            recording.discard()
+            #expect(!FileManager.default.fileExists(atPath: recording.audio.path))
+        }
+    }
+
+    @Test func refusesOtherFiles() async throws {
+        try Data("音声ではない".utf8).write(to: url("a.m4a"))
+        await #expect(throws: (any Error).self) { try await ImportedRecording.read(url("a.m4a")) }
+    }
+
+    /// ファイルの日付ではなく、中に書かれた録音の日時を使う
+    @Test func readsRecordingDate() throws {
+        func box(_ name: String, _ content: Data) -> Data {
+            withUnsafeBytes(of: UInt32(content.count + 8).bigEndian) { Data($0) } + Data(name.utf8) + content
+        }
+        // 2027-04-12 09:50:00 +0900
+        let recorded = Date(timeIntervalSince1970: 1_807_491_000)
+        let seconds = UInt64(recorded.timeIntervalSince1970) + 2_082_844_800
+        let short = Data([0, 0, 0, 0]) + withUnsafeBytes(of: UInt32(truncatingIfNeeded: seconds).bigEndian) { Data($0) } + Data(count: 92)
+        let long = Data([1, 0, 0, 0]) + withUnsafeBytes(of: seconds.bigEndian) { Data($0) } + Data(count: 100)
+        for header in [short, long] {
+            let file = box("ftyp", Data("M4A ".utf8)) + box("mdat", Data(count: 5_000)) + box("moov", box("trak", Data(count: 40)) + box("mvhd", header))
+            try file.write(to: url("a.m4a"))
+            #expect(MediaDate.created(url("a.m4a"), now: recorded) == recorded)
+        }
+        // 書かれていない時
+        try (box("ftyp", Data("M4A ".utf8)) + box("moov", box("mvhd", Data(count: 100)))).write(to: url("b.m4a"))
+        #expect(MediaDate.created(url("b.m4a")) == nil)
+        try Data("RIFF".utf8).write(to: url("c.wav"))
+        #expect(MediaDate.created(url("c.wav")) == nil)
+    }
+
     @Test func readsFileInOtherFormat() throws {
         let recording = try RecordingFile(url: url("a.caf"))
         try recording.append(tone(seconds: 3, format: RecordingFile.format))

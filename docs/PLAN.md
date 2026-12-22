@@ -3,7 +3,7 @@
 ## 1. 要件
 
 ### 最初の版 (v1)
-- 録音: 画面ロック中・他アプリ使用中も継続、一時停止と再開、重要箇所の印、音声を保存
+- 録音: 一時停止と再開、重要箇所の印、音声を保存。画面ロック中と他アプリ使用中は「ボイスメモ」で録り、後で取り込む
 - 落ちた場合は直前まで復元。電池残量が少ない時は録音を優先
 - 文字起こし: 録音中と授業後の両方、専門用語辞書、先生と生徒の区別
 - 要約・議事録: 自動と手動、箇条書きと文章の混合、質疑応答・宿題・締切・テスト範囲の欄、科目別テンプレート
@@ -23,42 +23,45 @@
 
 | 項目 | 採用案 | 補足 |
 |---|---|---|
-| 画面 | SwiftUI (iPadOS 26) | 同じソースを Xcode と Swift Playground の両方の形式で開く |
-| 録音 | AVAudioEngine、1つの CAF ファイルに書き足す | 異常終了してもそこまで読める。授業の後に AAC へ圧縮 |
-| 文字起こし | SpeechTranscriber (ja-JP)、不可なら DictationTranscriber | 端末ごとに `isAvailable` を確認 |
+| 土台 | [LocalLLM](https://github.com/prak59459-create/LocalLLM) | GGUF を Swift と Metal だけで動かす部分と、Swift Playground での書き方を引き継ぐ |
+| 画面 | SwiftUI (iPadOS 26) | iPad の Swift Playground で開く |
+| 録音 | ボイスメモから取り込む。アプリでも録れる (AVAudioEngine、1つの CAF ファイルに書き足す) | 異常終了してもそこまで読める。授業の後に AAC へ圧縮 |
+| 文字起こし | SpeechTranscriber (ja-JP)、不可なら DictationTranscriber、それも動かなければ SFSpeechRecognizer | 端末ごとに `isAvailable` を確認 |
 | 話者区別 | v1 は手動で切り替え | 自動判定は後で検討 |
-| 要約 (端末内) | GGUF を llama.cpp で動かす。標準は LFM3-1.7B (4bit、約 1GB) | LFM2.5-1.2B の Thinking と JP は、試したところ欄がほとんど埋まらなかった |
+| 要約 (端末内) | GGUF を LocalLLM の計算部分で動かす。標準は LFM3-1.7B (4bit、約 1GB) | LFM2.5-1.2B の Thinking と JP は、試したところ欄がほとんど埋まらなかった |
 | 要約 (クラウド) | OpenAI API (任意、有料) | 利用者自身のキーをキーチェーンに保存 |
 | MCP サーバー | Cloudflare Workers + D1 + OAuth | Streamable HTTP、無料枠 |
 | 検索 | 端末内の全文検索 | |
 
 ## 3. 制約と判断が必要な点
 
-1. **入れ方**: 端末内の AI を使う時は、Mac の Xcode から入れる。iPad の Swift Playground は、llama.cpp のようなコンパイル済みの部品を読み込めないとされている (未確認)。無料の Apple ID で入れたアプリは 7 日で期限が切れる。
+1. **Swift Playground**: C や C++、コンパイル済みの部品は使えないので、計算もすべて Swift と Metal で書く。Info.plist に項目を足せず、裏での録音が許されない。アプリでの録音は、画面を消すか別のアプリに移ると止まり、戻ると続きから録る。
 2. **MCP (決定: Cloudflare)**: iPad のアプリは閉じている間サーバーになれないため、テキストだけを Cloudflare に複製する。「端末内だけに保存」「同じ Wi-Fi だけ」の条件は外れる。音声は送らない。
 3. **Gemini API**: 規約上、利用は 18 歳以上で、18 歳未満が使う可能性のあるアプリには使えない。無料枠の内容は Google の改善に使われ、人が確認する場合がある。
 4. **OpenAI API**: 料金ページに文字起こし・要約向けの無料枠はない。予算 0 円なら端末内モデルのみ。
 5. **音質**: 端末を机の中や横に置くと「ほぼ正確」な文字起こしは難しい可能性がある。実測して置き方を決める。
 6. **端末内の AI の質**: 1.7B のモデルは、質問の見落としや聞き間違いの残りがある。考える長さに上限がないと答えに進まないため、2,000 トークンで打ち切る。宿題の期限を取り違えることもあるため、書いた後に、先生が日付を言った所と照らし合わせて直す (`ScheduleCheck`)。
-7. **端末**: iPad (A16)。50 分の授業の議事録づくりには約 1.5GB のメモリを使う (CPU での計測)。iPad (A16) のメモリは 6GB とされていて、足りる見込み。
+7. **端末**: iPad (A16)。50 分の授業の議事録づくりには約 1.5GB のメモリを使う見込み。iPad (A16) のメモリは 6GB とされている。残りが少なくなったら、iPadOS に終了させられる前に自分で止める。
 
 ## 4. ファイル構成
 
 ```
-Minutes.xcodeproj    GGUF 入りで iPad に入れる
-Minutes.swiftpm/     Swift Playground の形式
+Minutes.swiftpm/     Swift Playground で開くアプリ
   Sources/
     App/             起動、全体の状態、録音後の処理の順番、設定、モデルのダウンロード
     Core/            日付、時間割、議事録、宿題、検索、名前を伏せる処理、保存、同期
-    Audio/           録音ファイル、形式の変換、圧縮
+    Audio/           録音ファイル、形式の変換、圧縮、ボイスメモの取り込み
     Recording/       録音と再生
     Transcription/   録音中と授業後の文字起こし
-    Summarization/   llama.cpp と OpenAI
+    Engine/          GGUF の読み込み、変換、計算 (LocalLLM から)
+    Summarization/   モデルのダウンロード、端末内の AI と OpenAI
     Views/           画面
-Llama/               llama.cpp の配布物の指定
 Tests/
+  EngineTests/       計算の結果を llama.cpp と比べる (Linux と Mac で動く)
   MinutesCoreTests/  画面と録音以外の試験 (Mac で動く)
   Screens/           画面を操作する試験 (シミュレーターで動く)
+  Fixtures/          EngineTests の正解と、その作り方
+  ci/                Swift Playground と iPad の GPU で使えない書き方を見つける
 server/
   src/               index.ts  mcp.ts  api.ts  store.ts  auth.ts  consent.ts  model.ts  env.ts
   test/e2e.mjs       wrangler.jsonc  schema.sql  README.md
@@ -83,14 +86,16 @@ server/
 
 | 内容 | 完了条件 |
 |---|---|
-| 録音 | 画面ロックと他アプリへの移動をはさんで 50 分録音できる。強制終了後も直前まで再生できる |
+| 録音 | ボイスメモで録った 50 分の授業を取り込める。アプリで 50 分録音でき、強制終了後も直前まで再生できる |
 | 文字起こし | 使う iPad で日本語の文字起こしが動く。普段の置き場所で録った授業が、読んで意味が通る |
 | 議事録 | 機内モードで、50 分の授業の議事録がメモリ不足にならずに作れる |
 | MCP | 接続した AI から一覧、本文、作成、編集ができ、削除は承認制になる |
 
 ## 参考
 - https://developer.apple.com/forums/thread/697971
+- https://developer.apple.com/forums/thread/698653
 - https://developer.apple.com/forums/thread/807739
+- https://developer.apple.com/forums/thread/826231
 - https://github.com/ggml-org/llama.cpp
 - https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF
 - https://support.claude.com/en/articles/11175166

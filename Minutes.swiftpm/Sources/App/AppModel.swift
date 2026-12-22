@@ -1,5 +1,6 @@
 import Observation
 import SwiftUI
+import UIKit
 
 /// アプリ全体の状態と、部品どうしのつなぎ
 @MainActor @Observable
@@ -27,6 +28,11 @@ final class AppModel {
     /// 議事録の画面で開いているもの
     var opened: String?
     var showsRecorder = false
+    /// 取り込む前の録音。授業を確かめてから保存する。
+    var imports: [ImportedRecording] = []
+    private(set) var importProblems: [String] = []
+    private(set) var isReadingImports = false
+    @ObservationIgnored private var importTask: Task<Void, Never>?
     /// 画面に出す失敗の理由
     var problem: String?
 
@@ -69,9 +75,13 @@ final class AppModel {
         case .active:
             finishOldRecordings()
             recorder.becameActive()
+            models.becameActive()
             processor.becameActive()
             scheduleSync(after: .zero)
-        case .inactive, .background:
+        case .inactive:
+            processor.leftForeground()
+        case .background:
+            recorder.enteredBackground()
             processor.leftForeground()
         @unknown default:
             break
@@ -147,6 +157,63 @@ final class AppModel {
         guard !recorder.isActive else { return }
         let resumable = resumable
         for lesson in lessons.lessons.values where lesson.stage == .recording && lesson.id != resumable?.id { finish(lesson) }
+    }
+
+    // MARK: 取り込み
+
+    /// ボイスメモなどで録った音声を読み、どの授業かを時間割から推測する
+    func readImports(_ files: [URL]) {
+        discardImports()
+        isReadingImports = true
+        importTask = Task {
+            for file in files {
+                do {
+                    var recording = try await ImportedRecording.read(file)
+                    // 読んでいる間にやめた
+                    if Task.isCancelled { return recording.discard() }
+                    if let guess = settings.timetable.guess(recordedAt: recording.startedAt, seconds: recording.seconds) {
+                        recording.startedAt = guess.start
+                        recording.period = guess.slot.period.number
+                        recording.subject = guess.slot.subject
+                    }
+                    imports.append(recording)
+                } catch {
+                    if Task.isCancelled { return }
+                    importProblems.append("\(file.lastPathComponent): \(error.localizedDescription)")
+                }
+            }
+            isReadingImports = false
+        }
+    }
+
+    func saveImports() {
+        for recording in imports {
+            let lesson = Lesson(
+                date: Day(recording.startedAt), period: recording.period, subject: recording.subject, startedAt: recording.startedAt,
+                endedAt: recording.startedAt.addingTimeInterval(recording.seconds), duration: recording.seconds)
+            attempt {
+                try lessons.save(lesson)
+                do {
+                    guard let audio = lessons.encodedURL(lesson.id) else { throw CocoaError(.fileNoSuchFile) }
+                    try FileManager.default.moveItem(at: recording.audio, to: audio)
+                    try lessons.update(lesson.id) { $0.stage = .recorded }
+                } catch {
+                    try lessons.delete(lesson.id)
+                    throw error
+                }
+            }
+        }
+        discardImports()
+        processor.kick()
+    }
+
+    func discardImports() {
+        importTask?.cancel()
+        importTask = nil
+        isReadingImports = false
+        for recording in imports { recording.discard() }
+        imports = []
+        importProblems = []
     }
 
     // MARK: 一覧

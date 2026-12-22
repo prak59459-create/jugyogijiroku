@@ -21,6 +21,17 @@ import Testing
         control.cancel()
         await #expect(throws: CancellationError.self) { try await waiting.value }
     }
+
+    /// 裏へ回ったかどうかは、止まった回数で分かる
+    @Test func countsPauses() {
+        let control = GenerationControl()
+        control.setPaused(true)
+        control.setPaused(true)
+        control.setPaused(false)
+        #expect(control.pauses == 1)
+        control.setPaused(true)
+        #expect(control.pauses == 2)
+    }
 }
 
 @Suite struct LocalModelTests {
@@ -33,12 +44,34 @@ import Testing
         model.sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         try model.verify(file)
     }
+
+    @Test func explainsBrokenModel() async throws {
+        let folder = try TemporaryFolder()
+        let file = folder.url.appending(path: "broken.gguf")
+        try Data("GGUF".utf8).write(to: file)
+        #expect(throws: (any Error).self) { try LocalModel.convert(file, to: folder.url.appending(path: "model")) { _ in } }
+        #expect(!LocalModel.isConverted(folder.url.appending(path: "model")))
+        await #expect(throws: LocalWriter.Failure.self) {
+            _ = try await LocalWriter.generate(model: folder.url, prompt: Prompt(system: "", user: ""), options: .init(), control: GenerationControl()) { _ in }
+        }
+    }
 }
 
 /// 標準のモデルで実際に議事録を作る。MINUTES_GGUF にモデルの場所がある時だけ行う。
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["MINUTES_GGUF"] != nil))
-struct LlamaTests {
-    private var model: URL { URL(filePath: ProcessInfo.processInfo.environment["MINUTES_GGUF"] ?? "") }
+struct LocalWriterTests {
+    /// 変換は 1 回だけ行う
+    private static let folder = Result {
+        let folder = try TemporaryFolder()
+        let source = URL(filePath: ProcessInfo.processInfo.environment["MINUTES_GGUF"] ?? "")
+        try LocalModel.standard.verify(source)
+        try LocalModel.convert(source, to: folder.url) { _ in }
+        return folder
+    }
+
+    private let model: URL
+
+    init() throws { model = try LocalWriterTests.folder.get().url }
 
     private var lesson: (lesson: Lesson, transcript: Transcript) {
         let lesson = Lesson(date: day("2027-04-12"), period: 2, subject: "理科", startedAt: Date(), marks: [165])
@@ -56,15 +89,16 @@ struct LlamaTests {
 
     /// GPU がない Mac では 10 分を超えることがある
     @Test(.timeLimit(.minutes(20))) func writesMinutes() async throws {
-        try LocalModel.standard.verify(model)
-        var options = LlamaRunner.Options()
+        var options = LocalWriter.Options()
         options.thinkingTokens = 300
         options.isFinished = { MinutesText.isStartingOver($0) }
         let (lesson, transcript) = lesson
         let headings = SubjectTemplate.headings(for: "理科", in: SubjectTemplate.standard)
         let prompt = PromptBuilder.build(lesson: lesson, transcript: transcript, headings: headings, words: ["反射", "乱反射"], nextLesson: day("2027-04-15"))
-        let output = try await LlamaRunner.generate(model: model, prompt: prompt, options: options, control: GenerationControl()) { _ in }
+        let start = Date()
+        let output = try await LocalWriter.generate(model: model, prompt: prompt, options: options, control: GenerationControl()) { _ in }
         print(output)
+        print("議事録: \(Int(Date().timeIntervalSince(start)))秒")
         let result = try MinutesText.parse(output, headings: headings, subject: "理科")
         #expect(MinutesText.sections(of: result.body).map(\.heading).starts(with: ["要点", "授業の流れ"]))
         #expect(result.body.contains("反射の法則"))
@@ -73,22 +107,13 @@ struct LlamaTests {
         #expect(HomeworkExtractor.items(in: body).contains { $0.due == day("2027-04-19") })
     }
 
-    @Test(.timeLimit(.minutes(2))) func stopsWhenCancelled() async throws {
+    @Test(.timeLimit(.minutes(5))) func stopsWhenCancelled() async throws {
         let control = GenerationControl()
         let short = Prompt(system: "", user: "光の性質を説明してください。")
         await #expect(throws: CancellationError.self) {
-            _ = try await LlamaRunner.generate(model: model, prompt: short, options: .init(), control: control) { progress in
+            _ = try await LocalWriter.generate(model: model, prompt: short, options: .init(), control: control) { progress in
                 if case .thinking = progress { control.cancel() }
             }
-        }
-    }
-
-    @Test func explainsBrokenModel() async throws {
-        let folder = try TemporaryFolder()
-        let file = folder.url.appending(path: "broken.gguf")
-        try Data("GGUF".utf8).write(to: file)
-        await #expect(throws: LlamaRunner.Failure.self) {
-            _ = try await LlamaRunner.generate(model: file, prompt: Prompt(system: "", user: ""), options: .init(), control: GenerationControl()) { _ in }
         }
     }
 }

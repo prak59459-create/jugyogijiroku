@@ -6,41 +6,19 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXBuildFile section */
-		5A0000000000000000000012 /* llama in Frameworks */ = {isa = PBXBuildFile; productRef = 5A0000000000000000000013 /* llama */; };
-/* End PBXBuildFile section */
-
 /* Begin PBXFileReference section */
-		5A0000000000000000000007 /* Minutes.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Minutes.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A0000000000000000000008 /* Screens.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Screens.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		5A0000000000000000000009 /* AppInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = AppInfo.plist; path = Minutes.swiftpm/AppInfo.plist; sourceTree = "<group>"; };
-		5A000000000000000000001E /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		5A0000000000000000000005 /* Sources */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			name = Sources;
-			path = Minutes.swiftpm/Sources;
-			sourceTree = "<group>";
-		};
 		5A0000000000000000000006 /* Screens */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			name = Screens;
-			path = Tests/Screens;
+			path = Screens;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		5A000000000000000000000D /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				5A0000000000000000000012 /* llama in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		5A0000000000000000000010 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -54,9 +32,6 @@
 		5A0000000000000000000002 = {
 			isa = PBXGroup;
 			children = (
-				5A000000000000000000001E /* README.md */,
-				5A0000000000000000000005 /* Sources */,
-				5A0000000000000000000009 /* AppInfo.plist */,
 				5A0000000000000000000006 /* Screens */,
 				5A0000000000000000000003 /* Products */,
 			);
@@ -65,7 +40,6 @@
 		5A0000000000000000000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				5A0000000000000000000007 /* Minutes.app */,
 				5A0000000000000000000008 /* Screens.xctest */,
 			);
 			name = Products;
@@ -74,29 +48,6 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		5A000000000000000000000A /* Minutes */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 5A0000000000000000000018 /* Build configuration list for PBXNativeTarget "Minutes" */;
-			buildPhases = (
-				5A000000000000000000000C /* Sources */,
-				5A000000000000000000000D /* Frameworks */,
-				5A000000000000000000000E /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
-				5A0000000000000000000005 /* Sources */,
-			);
-			name = Minutes;
-			packageProductDependencies = (
-				5A0000000000000000000013 /* llama */,
-			);
-			productName = Minutes;
-			productReference = 5A0000000000000000000007 /* Minutes.app */;
-			productType = "com.apple.product-type.application";
-		};
 		5A000000000000000000000B /* Screens */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 5A000000000000000000001B /* Build configuration list for PBXNativeTarget "Screens" */;
@@ -129,15 +80,12 @@
 				LastSwiftUpdateCheck = 2600;
 				LastUpgradeCheck = 2600;
 				TargetAttributes = {
-					5A000000000000000000000A = {
-						CreatedOnToolsVersion = 26.0;
-					};
 					5A000000000000000000000B = {
 						CreatedOnToolsVersion = 26.0;
 					};
 				};
 			};
-			buildConfigurationList = 5A0000000000000000000015 /* Build configuration list for PBXProject "Minutes" */;
+			buildConfigurationList = 5A0000000000000000000015 /* Build configuration list for PBXProject "Screens" */;
 			developmentRegion = ja;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -146,28 +94,17 @@
 			);
 			mainGroup = 5A0000000000000000000002;
 			minimizedProjectReferenceProxies = 1;
-			packageReferences = (
-				5A0000000000000000000014 /* XCLocalSwiftPackageReference "Llama" */,
-			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5A0000000000000000000003 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				5A000000000000000000000A /* Minutes */,
 				5A000000000000000000000B /* Screens */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		5A000000000000000000000E /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		5A0000000000000000000011 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -178,13 +115,6 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		5A000000000000000000000C /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		5A000000000000000000000F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -242,54 +172,6 @@
 			};
 			name = Release;
 		};
-		5A0000000000000000000019 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Minutes.swiftpm/AppInfo.plist;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "授業を録音するために使います。";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "授業の録音を文字にするために使います。";
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.jugyogijiroku.minutes;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_EMIT_LOC_STRINGS = YES;
-			};
-			name = Debug;
-		};
-		5A000000000000000000001A /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Minutes.swiftpm/AppInfo.plist;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "授業を録音するために使います。";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "授業の録音を文字にするために使います。";
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.jugyogijiroku.minutes;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_EMIT_LOC_STRINGS = YES;
-			};
-			name = Release;
-		};
 		5A000000000000000000001C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -319,20 +201,11 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		5A0000000000000000000015 /* Build configuration list for PBXProject "Minutes" */ = {
+		5A0000000000000000000015 /* Build configuration list for PBXProject "Screens" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				5A0000000000000000000016 /* Debug */,
 				5A0000000000000000000017 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		5A0000000000000000000018 /* Build configuration list for PBXNativeTarget "Minutes" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				5A0000000000000000000019 /* Debug */,
-				5A000000000000000000001A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -348,20 +221,6 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCLocalSwiftPackageReference section */
-		5A0000000000000000000014 /* XCLocalSwiftPackageReference "Llama" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = Llama;
-		};
-/* End XCLocalSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		5A0000000000000000000013 /* llama */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5A0000000000000000000014 /* XCLocalSwiftPackageReference "Llama" */;
-			productName = llama;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 5A0000000000000000000001 /* Project object */;
 }

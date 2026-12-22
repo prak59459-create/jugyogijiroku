@@ -1,8 +1,7 @@
 import XCTest
 
-/// アプリを実際に操作し、画面の写真を残す。データは Tests/demo.py で入れておく。
+/// アプリを実際に操作し、画面の写真を残す。アプリは Minutes.swiftpm からビルドし、データは Tests/demo.py で入れておく。
 /// データは試験ごとに戻さないので、ほかの試験が見る所は変えない。
-/// 端末内 AI の部品にシミュレーター版がないため、アプリは Minutes.swiftpm からビルドしたものを使う。
 final class Screens: XCTestCase {
     private var app: XCUIApplication!
 
@@ -57,6 +56,42 @@ final class Screens: XCTestCase {
 
         app.buttons["ここまでで終える"].tap()
         XCTAssert(app.staticTexts["国語の録音が途中で止まりました"].waitForNonExistence(timeout: 10))
+    }
+
+    /// 「ファイル」に置いてある音声（CI で入れておく）を取り込み、今の授業として並ぶことを確かめる
+    func testImporting() {
+        let start = app.buttons["ボイスメモの録音を取り込む"]
+        scroll(to: start)
+        photo("today-import")
+        start.tap()
+
+        // ファイルを選ぶ画面は別のアプリが出すので、シミュレーターの言葉になる
+        func find(_ format: String, _ words: [String]) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: format, argumentArray: words)).firstMatch
+        }
+        let place = find("label == %@ OR label == %@", ["On My iPad", "このiPad内"])
+        let file = find("label BEGINSWITH %@", ["memo-recording"])
+        if !file.waitForExistence(timeout: 10), place.waitForExistence(timeout: 10) { place.tap() }
+        if !file.waitForExistence(timeout: 10) { print(app.debugDescription) }
+        waitFor(file)
+        photo("import-files")
+        file.tap()
+        let open = app.buttons.matching(NSPredicate(format: "label == 'Open' OR label == '開く'")).firstMatch
+        if open.waitForExistence(timeout: 5) { open.tap() }
+
+        waitFor(app.navigationBars["録音を取り込む"])
+        waitFor(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'memo-recording'")).firstMatch)
+        photo("import")
+        let save = app.buttons["取り込む"]
+        // 時間割から科目が決まっているので、そのまま取り込める
+        XCTAssert(save.isEnabled)
+        save.tap()
+        XCTAssert(app.navigationBars["録音を取り込む"].waitForNonExistence(timeout: 10))
+
+        // シミュレーターには文字起こしのデータがないので、前からある仕組みの許可を聞かれることがある
+        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if alert.waitForExistence(timeout: 20) { alert.buttons.firstMatch.tap() }
+        photo("imported")
     }
 
     func testMinutes() {
@@ -168,11 +203,13 @@ final class Screens: XCTestCase {
         open("議事録")
         photo("recording-bar")
 
-        // 別のアプリに移っても録音が続く
+        // 別のアプリに移ると止まり、戻ると続きから録る
         XCUIDevice.shared.press(.home)
         sleep(5)
         app.activate()
         app.buttons.matching(NSPredicate(format: "label CONTAINS '録音中'")).firstMatch.tap()
+        waitFor(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'アプリを離れていた'")).firstMatch)
+        photo("recording-resumed")
         waitFor(app.buttons["終える"])
         app.buttons["終える"].tap()
         waitFor(app.buttons["録音を終える"])
