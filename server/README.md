@@ -18,22 +18,14 @@ npm run typecheck && npm test
 npx wrangler login
 ```
 
-次の2つを実行し、表示された ID を `wrangler.jsonc` の `database_id` と `id` に書く。
+最初の公開で D1 と KV が自動で作られ、次からも同じものにつながる。`wrangler.jsonc` に ID が書き足されても、コミットしなくてよい。
 
 ```bash
-npx wrangler d1 create minutes
-```
-
-```bash
-npx wrangler kv namespace create OAUTH_KV
+npm run deploy
 ```
 
 ```bash
 npm run db:init
-```
-
-```bash
-npm run deploy
 ```
 
 12文字以上のパスワードを設定する。未設定の間は接続も端末登録もできない。

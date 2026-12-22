@@ -203,6 +203,19 @@ test('端末の登録を解除できる', async () => {
   assert.equal((await app('GET', 'changes')).status, 401);
 });
 
+test('IPv6 のアドレスを変えながら試しても止まる', async () => {
+  const attempt = async (ip) => {
+    const request = json('POST', { password: 'wrong', name: 'iPad' });
+    return (await fetch(`${BASE}/api/pair`, { ...request, headers: { ...request.headers, 'CF-Connecting-IP': ip } })).status;
+  };
+  const statuses = [];
+  for (const ip of ['2001:db8::1', '2001:db8::2', '2001:db8:0:0:a::1', '2001:db8::b:c:d:e', '2001:db8:0:0:1:2:3:4', '2001:db8::3']) {
+    statuses.push(await attempt(ip));
+  }
+  assert.deepEqual(statuses, [401, 401, 401, 401, 401, 429]);
+  assert.equal(await attempt('2001:db8:0:1::1'), 401);
+});
+
 test('パスワードの失敗が続くと止まる', async () => {
   const statuses = [];
   for (let i = 0; i < 6; i++) statuses.push((await connect(['minutes:read'], 'wrong')).status);

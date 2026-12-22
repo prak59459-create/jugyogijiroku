@@ -7,10 +7,18 @@ export const MIN_PASSWORD_LENGTH = 12;
 
 export type PasswordCheck = 'ok' | 'wrong' | 'locked' | 'unconfigured';
 
+/** IPv6 は1人で大量に使えるので、上位 64 ビットが同じものを1つに数える。 */
+function network(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.split('::').map((part) => part.split(':'));
+  const zeros = tail ? Array(Math.max(0, 8 - head.length - tail.length)).fill('0') : [];
+  return [...head, ...zeros, ...(tail ?? [])].slice(0, 4).join(':');
+}
+
 /** 同じ IP からの失敗は 15 分に 5 回まで。 */
 export async function checkPassword(env: Env, request: Request, password: string): Promise<PasswordCheck> {
   if (!env.OWNER_PASSWORD || env.OWNER_PASSWORD.length < MIN_PASSWORD_LENGTH) return 'unconfigured';
-  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  const ip = network(request.headers.get('CF-Connecting-IP') ?? 'unknown');
   const now = Date.now();
   // 並列の総当たりを防ぐため、照合より先に試行を記録する
   const [, , counted] = await env.DB.batch<{ n: number }>([
