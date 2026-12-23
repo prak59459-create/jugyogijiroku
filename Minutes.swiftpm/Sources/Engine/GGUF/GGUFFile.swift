@@ -127,6 +127,8 @@ enum GGUFTensorType: UInt32, Sendable, CaseIterable {
     case iq2_XXS = 16, iq2_XS = 17, iq3_XXS = 18, iq1_S = 19, iq4_NL = 20, iq3_S = 21, iq2_S = 22, iq4_XS = 23
     case i8 = 24, i16 = 25, i32 = 26, i64 = 27, f64 = 28, iq1_M = 29, bf16 = 30
     case tq1_0 = 34, tq2_0 = 35, mxfp4 = 39
+    /// 3 つの値（−1・0・+1）だけの重み。128 個ごとに倍率が 1 つ（PrismML の Ternary Bonsai。本家の llama.cpp には無い形式）
+    case pq2_0 = 142, ptq1_0 = 143
 
     /// 1 ブロックの要素数とバイト数
     var block: (elements: Int, bytes: Int) {
@@ -161,6 +163,8 @@ enum GGUFTensorType: UInt32, Sendable, CaseIterable {
         case .iq1_M: return (256, 56)
         case .tq1_0: return (256, 54)
         case .tq2_0: return (256, 66)
+        case .pq2_0: return (128, 34)
+        case .ptq1_0: return (128, 28)
         }
     }
 
@@ -198,6 +202,8 @@ enum GGUFTensorType: UInt32, Sendable, CaseIterable {
         case .i64: return "I64"
         case .tq1_0: return "TQ1_0"
         case .tq2_0: return "TQ2_0"
+        case .pq2_0: return "PQ2_0"
+        case .ptq1_0: return "PTQ1_0"
         }
     }
 
@@ -302,14 +308,15 @@ struct GGUFFile: Sendable {
     }
 
     /// 先頭部分のバイト列から読む。足りなければ GGUFError.truncated を投げる。
-    static func parse(_ data: Data) throws -> GGUFFile {
+    /// - Parameter skipsTokenizer: 語彙の一覧など（tokenizer.*）を読み飛ばす（何十万個もの文字列を作らずに済む）
+    static func parse(_ data: Data, skipsTokenizer: Bool = false) throws -> GGUFFile {
         try data.withUnsafeBytes { raw -> GGUFFile in
             var reader = GGUFReader(bytes: raw)
-            return try parse(&reader)
+            return try parse(&reader, skipsTokenizer: skipsTokenizer)
         }
     }
 
-    private static func parse(_ reader: inout GGUFReader) throws -> GGUFFile {
+    private static func parse(_ reader: inout GGUFReader, skipsTokenizer: Bool) throws -> GGUFFile {
         guard reader.bytes.count >= 4 else { throw GGUFError.truncated(needed: 1 << 16) }
         for (index, byte) in magic.enumerated() where reader.bytes[index] != byte { throw GGUFError.notGGUF }
         reader.offset = 4
@@ -324,7 +331,11 @@ struct GGUFFile: Sendable {
         for _ in 0..<metadataCount {
             let key = try reader.string()
             let type = try reader.u32()
-            metadata[key] = try reader.value(type: type, depth: 0)
+            if skipsTokenizer && key.hasPrefix("tokenizer.") {
+                try reader.skip(type: type, depth: 0)
+            } else {
+                metadata[key] = try reader.value(type: type, depth: 0)
+            }
         }
 
         var tensors: [GGUFTensorInfo] = []
@@ -418,6 +429,34 @@ struct GGUFReader {
         case 11: return .int(Int64(bitPattern: try u64()))
         case 12: return .float(Double(bitPattern: try u64()))
         default: throw GGUFError.invalid("value type \(type)")
+        }
+    }
+
+    /// 値 1 つを読み飛ばす
+    mutating func skip(type: UInt32, depth: Int) throws {
+        let sizes: [UInt32: Int] = [0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8]
+        if let size = sizes[type] {
+            _ = try take(size)
+            return
+        }
+        if type == 8 {
+            let characters = try count()
+            _ = try take(characters)
+            return
+        }
+        guard type == 9 else { throw GGUFError.invalid("value type \(type)") }
+        guard depth < 4 else { throw GGUFError.invalid("nested arrays") }
+        let elementType = try u32()
+        let length = try count()
+        if let size = sizes[elementType] {
+            _ = try take(length * size)
+        } else if elementType == 8 {
+            for _ in 0..<length {
+                let characters = try count()
+                _ = try take(characters)
+            }
+        } else {
+            for _ in 0..<length { try skip(type: elementType, depth: depth + 1) }
         }
     }
 

@@ -33,9 +33,20 @@ enum GGUFMetalSource {
         case linearQ4Matrix = "linear_q4_mma"
         case linearQ5Matrix = "linear_q5_mma"
         case linearQ8Matrix = "linear_q8_mma"
+        /// 3 つの値だけの重みと、入力の回転（GGUFMetalTernary。数字は 1 度に回転する要素の数）
+        case linearTernaryRows = "linear_ternary_rows"
+        case linearTernaryMatrix = "linear_ternary_mma"
+        case rotateBlocks256 = "rotate_blocks_256"
+        case rotateBlocks512 = "rotate_blocks_512"
+        case rotateBlocks1024 = "rotate_blocks_1024"
+        case rotateBlocks2048 = "rotate_blocks_2048"
+        case rotateBlocks4096 = "rotate_blocks_4096"
 
-        /// simdgroup の行列の計算を使うもの（Apple7 以降の GPU だけ。matrixCode にある）
-        static let matrixKernels: Set<Kernel> = [.linearQ4Matrix, .linearQ5Matrix, .linearQ8Matrix]
+        /// simdgroup の行列の計算を使うもの（Apple7 以降の GPU だけ。matrixCode と ternaryMatrixCode にある）
+        static let matrixKernels: Set<Kernel> = [.linearQ4Matrix, .linearQ5Matrix, .linearQ8Matrix, .linearTernaryMatrix]
+        /// 3 つの値だけの重みのモデルだけが使うもの（ternaryCode と ternaryMatrixCode にある）
+        static let ternaryKernels: Set<Kernel> = [.linearTernaryRows, .linearTernaryMatrix, .rotateBlocks256, .rotateBlocks512,
+                                                  .rotateBlocks1024, .rotateBlocks2048, .rotateBlocks4096]
 
         /// 少しまとめての計算（bits は 4・5・8、tokens は 2 … fewTokens。コンパイル時にその数に決めたもの）
         static func few(bits: Int, tokens: Int) -> Kernel {

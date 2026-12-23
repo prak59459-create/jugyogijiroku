@@ -89,6 +89,7 @@ final class MappedFile {
 }
 
 /// GGUF の重みを、このアプリの推論用に変換して保存したファイル（.llw）。
+/// 3 つの値だけの重み（PTQ1_0）の GGUF は、変換せずにそのまま開く（並び方を変えずに計算でき、2 つ目のファイルもいらない）。
 ///
 /// 行列は、元の GGUF が 4 ビットなら 4 ビット、5 ビットなら 5 ビット（GGUFGroupQuant。1 パラメータ 0.625・0.75 バイト）、
 /// それ以外は「1 行ごとに倍率を持つ 8 ビット整数」（1 パラメータ 1 バイト）にして置く。
@@ -128,13 +129,66 @@ struct GGUFWeightStore {
     private let file: MappedFile
     private let dataStart: Int
     private let index: [String: Int]
+    /// 回転したまま置いてある重みの、入力の直し方（列の数ごと）と、DeltaNet の出力の射影の入力の直し方
+    private let rotations: [Int: GGUFRotation]
+    private let deltaOutputRotation: GGUFRotation?
 
     var config: GGUFModelConfig { header.config }
 
-    /// 保存ファイルを開く
+    /// 保存ファイルか、変換せずに使える GGUF を開く
     init(url: URL) throws {
         let file = try MappedFile(url: url)
         guard file.count >= 16 else { throw GGUFError.invalid("weight store") }
+        let start = UnsafeRawBufferPointer(start: file.pointer, count: 4)
+        let isGGUF = start.elementsEqual(GGUFFile.magic)
+        let (header, dataStart) = try isGGUF ? Self.direct(file) : Self.converted(file)
+        self.file = file
+        self.header = header
+        self.dataStart = dataStart
+        var index: [String: Int] = [:]
+        for (position, entry) in header.entries.enumerated() { index[entry.name] = position }
+        self.index = index
+
+        var rotations: [Int: GGUFRotation] = [:]
+        var deltaOutput: GGUFRotation?
+        if let rotation = header.config.rotation {
+            rotations = rotation.signs.mapValues { GGUFRotation(blockSize: rotation.blockSize, signs: $0) }
+            if rotation.groupsValueHeads, let sizes = header.config.deltaNet, let signs = rotation.signs[sizes.valueSize] {
+                let heads = GGUFRotation.Heads(size: sizes.valueHeadSize, keys: sizes.keyHeads, repeats: sizes.valueHeads / sizes.keyHeads)
+                deltaOutput = GGUFRotation(blockSize: rotation.blockSize, signs: signs, heads: heads)
+            }
+        }
+        self.rotations = rotations
+        deltaOutputRotation = deltaOutput
+    }
+
+    /// GGUF のまま使う。行列が全部、3 つの値だけの重み（PTQ1_0）か Float32 のファイルだけ
+    private static func direct(_ mapped: MappedFile) throws -> (Header, Int) {
+        let data = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: mapped.pointer), count: mapped.count, deallocator: .none)
+        let file = try GGUFFile.parse(data, skipsTokenizer: true)
+        let config = try GGUFModelConfig(file: file)
+        guard file.expectedFileSize <= mapped.count else { throw GGUFError.truncated(needed: file.expectedFileSize) }
+        var entries: [Entry] = []
+        for name in config.tensorNames(in: file) {
+            guard let tensor = file.tensor(name) else { continue }
+            let isMatrix = tensor.dimensions.count >= 2 && !GGUFModelConfig.isVectorTensor(name)
+            let storage: GGUFMatrix.Storage
+            if tensor.type == .f32 {
+                storage = .float32
+            } else if tensor.type == .ptq1_0 && isMatrix && tensor.columns % GGUFTernary.elements == 0 {
+                storage = .ternary
+            } else {
+                throw GGUFError.unsupportedTensorType(tensor.type?.name ?? "type \(tensor.typeCode)")
+            }
+            entries.append(Entry(name: name, storage: storage, rows: isMatrix ? tensor.rows : 1,
+                                 columns: isMatrix ? tensor.columns : tensor.elementCount, offset: Int(tensor.offset), scalesOffset: nil))
+        }
+        let header = Header(config: config, entries: entries, sourceBytes: mapped.count, dataBytes: mapped.count - file.dataOffset)
+        return (header, file.dataOffset)
+    }
+
+    /// 変換した保存ファイル（.llw）の先頭部分と、重みの始まる位置
+    private static func converted(_ file: MappedFile) throws -> (Header, Int) {
         let bytes = file.pointer.assumingMemoryBound(to: UInt8.self)
         for (offset, byte) in Self.magic.enumerated() where bytes[offset] != byte { throw GGUFError.invalid("weight store magic") }
         let version = file.pointer.loadUnaligned(fromByteOffset: 4, as: UInt32.self)
@@ -145,12 +199,7 @@ struct GGUFWeightStore {
         let header = try JSONDecoder().decode(Header.self, from: headerData)
         let dataStart = Self.aligned(16 + headerLength, to: 4096)
         guard dataStart + header.dataBytes <= file.count else { throw GGUFError.truncated(needed: dataStart + header.dataBytes) }
-        self.file = file
-        self.header = header
-        self.dataStart = dataStart
-        var index: [String: Int] = [:]
-        for (position, entry) in header.entries.enumerated() { index[entry.name] = position }
-        self.index = index
+        return (header, dataStart)
     }
 
     func has(_ name: String) -> Bool { index[name] != nil }
@@ -175,7 +224,16 @@ struct GGUFWeightStore {
         if entry.storage.isGrouped && entry.paramsOffset == nil { throw GGUFError.invalid("group params of \(name)") }
         return GGUFMatrix(rows: entry.rows, columns: entry.columns, storage: entry.storage, data: base + entry.offset, scales: scales,
                           rawType: rawType, highBits: entry.highOffset.map { UnsafeRawPointer(base + $0) },
-                          groupParams: entry.paramsOffset.map { UnsafeRawPointer(base + $0) })
+                          groupParams: entry.paramsOffset.map { UnsafeRawPointer(base + $0) },
+                          rotation: try rotation(name, columns: entry.columns))
+    }
+
+    /// 回転したまま置いてある重みなら、入力の直し方
+    private func rotation(_ name: String, columns: Int) throws -> GGUFRotation? {
+        guard let rotation = config.rotation, rotation.names.contains(name) else { return nil }
+        let isDeltaOutput = rotation.groupsValueHeads && name.hasSuffix("ssm_out.weight")
+        guard let found = isDeltaOutput ? deltaOutputRotation : rotations[columns] else { throw GGUFError.invalid("rotation of \(name)") }
+        return found
     }
 
     /// Float32 のベクトル（正規化の重み・バイアスなど）。無ければ nil

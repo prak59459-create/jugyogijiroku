@@ -74,6 +74,19 @@ final class GGUFMetalModel: GGUFEvaluator {
         var groupBits = 0
         var high: (buffer: MTLBuffer, offset: Int)? = nil
         var params: (buffer: MTLBuffer, offset: Int)? = nil
+        /// 3 つの値だけの重み（PTQ1_0 のまま）
+        var isTernary = false
+        /// 重みを回転したまま置いてあるときの、入力の回転のしかた
+        var turn: Turn? = nil
+    }
+
+    /// 入力の回転のしかた（GGUFRotation と同じ計算）
+    private struct Turn: Equatable {
+        var kernel: Kernel
+        var blockSize: Int
+        /// 符号（vectors の中の位置）
+        var signs: Int
+        var heads: GGUFRotation.Heads?
     }
 
     /// 正規化の重み（vectors の中の位置）
@@ -224,6 +237,9 @@ final class GGUFMetalModel: GGUFEvaluator {
 
     private var windows: [Window] = []
     private var copiedBytes = 0
+    /// 入力の回転のしかた（同じ回転の符号を何度も写さないように、写したものを覚えておく）と、回転した入力を置く場所
+    private var turns: [ObjectIdentifier: Turn] = [:]
+    private var turnedBuffer: MTLBuffer?
     /// 層ごとの重みの範囲と、出力層の範囲（RAM に入りきらないとき、計算の前に先に読んでおいてもらう）。
     /// 別のスレッドに渡すので、アドレスを数で持つ
     private typealias Span = (address: UInt, count: Int)
@@ -253,6 +269,8 @@ final class GGUFMetalModel: GGUFEvaluator {
     private let fullRope: GGUFRope.Table
     private let slidingRope: GGUFRope.Table
 
+    /// 3 つの値だけの重みのモデル（シェーダーにその計算も入れる。ほかのモデルには入れない）
+    private let isTernary: Bool
     /// 1 回の命令列で計算するトークン数の上限
     let batchCapacity: Int
     private let hidden: MTLBuffer, normed: MTLBuffer, normed2: MTLBuffer, queries: MTLBuffer, attended: MTLBuffer
@@ -285,7 +303,8 @@ final class GGUFMetalModel: GGUFEvaluator {
 
     static var isAvailable: Bool { MTLCreateSystemDefaultDevice() != nil }
 
-    init(store: GGUFWeightStore, maxContext: Int? = nil, device: MTLDevice? = nil) throws {
+    /// - Parameter cacheInHalf: KV キャッシュを半精度にするか（決めなければ halfPrecisionCache）
+    init(store: GGUFWeightStore, maxContext: Int? = nil, device: MTLDevice? = nil, cacheInHalf: Bool? = nil) throws {
         guard let device = device ?? MTLCreateSystemDefaultDevice() else { throw GGUFMetalError.unavailable("no Metal device") }
         guard let queue = device.makeCommandQueue() else { throw GGUFMetalError.unavailable("command queue") }
         let config = store.config
@@ -304,6 +323,10 @@ final class GGUFMetalModel: GGUFEvaluator {
                 throw GGUFMetalError.unavailable("Gated DeltaNet size \(delta.keyHeadSize)")
             }
         }
+        // 重みを回転したまま置いてあるモデル: 入力を回転するのは、注意・DeltaNet・ふつうの FFN・出力層だけ
+        if config.rotation != nil, config.moe != nil || config.perLayerInputSize > 0 || shapes.contains(where: \.convolution) {
+            throw GGUFMetalError.unavailable("rotated weights of \(config.architecture)")
+        }
         // 注意の足し合わせは、ヘッドの大きさ ÷ 4 個のスレッドを 1 つの threadgroup に入れる（256 まで）
         for shape in shapes where !shape.deltaNet
             && (shape.headSize % 4 != 0 || shape.headSize > 1024 || shape.kvHeadCount == 0 || shape.headCount % shape.kvHeadCount != 0) {
@@ -314,7 +337,7 @@ final class GGUFMetalModel: GGUFEvaluator {
         self.queue = queue
         self.config = config
         self.shapes = shapes
-        cacheInHalf = Self.halfPrecisionCache
+        self.cacheInHalf = cacheInHalf ?? Self.halfPrecisionCache
         deviceName = device.name
         self.maxContext = max(8, min(config.contextLength, maxContext ?? config.contextLength))
         let globals = try GGUFGlobalWeights(store: store, config: config)
@@ -323,7 +346,9 @@ final class GGUFMetalModel: GGUFEvaluator {
         fullRope = GGUFRope.table(config: config, sliding: false, factors: ropeFactors)
         slidingRope = GGUFRope.table(config: config, sliding: true, factors: ropeFactors)
 
-        let capacity = Self.batchCapacity(config: config)
+        let isTernary = globals.output.storage == .ternary
+        self.isTernary = isTernary
+        let capacity = Self.batchCapacity(config: config, ternary: isTernary)
         batchCapacity = capacity
         // 共通の専門家の FFN は、層の FFN（専門家 1 つ）より大きいことがある
         let d = config.embeddingSize, ff = max(config.maxFeedForwardSize, config.moe?.sharedFeedForward ?? 0), q = config.maxQuerySize
@@ -355,6 +380,7 @@ final class GGUFMetalModel: GGUFEvaluator {
 
         try makePipelines()
         try bindWeights()
+        if let widest = config.rotation?.signs.keys.max() { turnedBuffer = try Self.floats(device, capacity * widest) }
         try makeDeltaNet(capacity: capacity)
         try makeExpertWork()
         try allocateCache(min(self.maxContext, Self.initialCache))
@@ -459,12 +485,17 @@ final class GGUFMetalModel: GGUFEvaluator {
     /// まとめて読むと重みを読むのは 1 回なので、多いほど速い（プロンプトの読み込みは、ほぼ重みを読む速さで決まる）。
     /// 命令列は何層かずつに分けて GPU に渡すので、1 つの命令列はこの数のトークンの 1/4 ほど（Gemma 4 E2B の 32 トークンで 16 GFLOP 弱）。
     /// 行列の掛け算は 8 トークンずつなので、8 の倍数にする（前は 4 の倍数で、E2B は 12 トークン = 8 + 半端の 4 だった）
-    private static func batchCapacity(config: GGUFModelConfig) -> Int {
+    /// 3 つの値だけの重みは、行列の掛け算が 1 度に計算するトークン数にする（命令列は flush で細かく分ける）
+    private static func batchCapacity(config: GGUFModelConfig, ternary: Bool) -> Int {
+        if ternary { return GGUFMetalSource.ternaryMatrixTokens }
         let perToken = config.layers.reduce(0.0) { total, shape in total + layerMultiplies(shape, config: config) }
         let fitting = Int(64e9 / max(perToken, 1))
         let rounded = fitting >= 8 ? fitting / 8 * 8 : fitting / 4 * 4
         return max(4, min(GGUFModel.maxBatch, rounded))
     }
+
+    /// 1 つの命令列にまとめる掛け算の数の目安（iPad の A16 で 0.1 秒足らず）
+    private static let commandMultiplies = 24e9
 
     /// 1 トークン・1 層の掛け算の数（MoE の層は、使う専門家と共通の専門家の分）
     private static func layerMultiplies(_ shape: GGUFModelConfig.Layer, config: GGUFModelConfig) -> Double {
@@ -513,8 +544,7 @@ final class GGUFMetalModel: GGUFEvaluator {
         let options = Self.compileOptions()
         if Self.supportsMatrices(device) {
             do {
-                // code は改行で終わらないので、間に改行を入れる（matrixCode の先頭の #define が行の頭に来るように）
-                library = try device.makeLibrary(source: GGUFMetalSource.code + "\n" + GGUFMetalSource.matrixCode, options: options)
+                library = try device.makeLibrary(source: GGUFMetalSource.library(matrices: true, ternary: isTernary), options: options)
                 matrixNote = "compiled"
             } catch {
                 matrixNote = "compile failed: \(error.localizedDescription)"
@@ -525,7 +555,7 @@ final class GGUFMetalModel: GGUFEvaluator {
         let withMatrices = library != nil
         if library == nil {
             do {
-                library = try device.makeLibrary(source: GGUFMetalSource.code, options: options)
+                library = try device.makeLibrary(source: GGUFMetalSource.library(matrices: false, ternary: isTernary), options: options)
             } catch {
                 throw GGUFMetalError.unavailable("shader: \(error.localizedDescription)")
             }
@@ -533,6 +563,7 @@ final class GGUFMetalModel: GGUFEvaluator {
         guard let library else { throw GGUFMetalError.unavailable("shader") }
         for kernel in Kernel.allCases {
             if !withMatrices && Kernel.matrixKernels.contains(kernel) { continue }
+            if !isTernary && Kernel.ternaryKernels.contains(kernel) { continue }
             guard let function = library.makeFunction(name: kernel.rawValue) else {
                 throw GGUFMetalError.unavailable("kernel \(kernel.rawValue)")
             }
@@ -583,6 +614,8 @@ final class GGUFMetalModel: GGUFEvaluator {
         if source.queryNormPerHead { queryNorm?.heads = shape.headCount }
         var keyNorm = source.keyNorm.map { norm($0, bias: nil, count: kNormCount) }
         if source.keyNormPerHead { keyNorm?.heads = shape.kvHeadCount }
+        try requireSameRotation([source.query, source.key, source.value, source.delta?.outputGate])
+        try requireSameRotation([source.up, source.gate])
         let query = try weights(source.query, bias: source.queryBias)
         let experts = try source.moe.map { try expertWeights($0, feedForward: shape.feedForwardSize) }
         // MoE の層の up・down（専門家の行列）は使わないので、GPU 用にしない（q の重みを入れておく）
@@ -612,6 +645,12 @@ final class GGUFMetalModel: GGUFEvaluator {
             attentionGate: try source.attentionGate.map { try weights($0, bias: nil) },
             attentionGateBias: source.attentionGateBias.map { pooled($0, shape.headCount) },
             attentionSinks: source.attentionSinks.map { pooled($0, shape.headCount) })
+    }
+
+    /// 同じ入力に掛ける行列は、回転のしかたも同じか（同じなら、入力を 1 回だけ回転すればよい）
+    private func requireSameRotation(_ matrices: [GGUFMatrix?]) throws {
+        let rotations = matrices.compactMap { $0 }.map { $0.rotation.map { ObjectIdentifier($0) } }
+        guard Set(rotations).count <= 1 else { throw GGUFMetalError.unavailable("mixed rotations") }
     }
 
     /// 専門家の混合の層の重みを GPU から読めるようにする
@@ -661,8 +700,8 @@ final class GGUFMetalModel: GGUFEvaluator {
         case .float32:
             let data = try mapped(matrix.data, bytes: matrix.rows * matrix.columns * MemoryLayout<Float>.size)
             return ExpertMatrix(format: 0, data: (buffer: data.0, offset: data.1), params: nil, high: nil, scales: nil)
-        case .raw:
-            throw GGUFMetalError.unavailable("raw expert matrix")
+        case .raw, .ternary:
+            throw GGUFMetalError.unavailable("expert matrix storage")
         }
     }
 
@@ -697,6 +736,25 @@ final class GGUFMetalModel: GGUFEvaluator {
     }
 
     private func weights(_ matrix: GGUFMatrix, bias: UnsafePointer<Float>?) throws -> Weights {
+        var weights = try mappedWeights(matrix, bias: bias)
+        weights.turn = try matrix.rotation.map { try turn($0) }
+        return weights
+    }
+
+    /// 入力の回転に使う計算を選び、符号を写す
+    private func turn(_ rotation: GGUFRotation) throws -> Turn {
+        if let known = turns[ObjectIdentifier(rotation)] { return known }
+        guard let kernel = GGUFMetalSource.rotation(blockSize: rotation.blockSize), let pipeline = pipelines[kernel],
+              pipeline.maxTotalThreadsPerThreadgroup >= GGUFMetalSource.rotationThreads else {
+            throw GGUFMetalError.unavailable("rotation of \(rotation.blockSize)")
+        }
+        let turn = Turn(kernel: kernel, blockSize: rotation.blockSize, signs: pooled(rotation.signs, rotation.columns), heads: rotation.heads)
+        turns[ObjectIdentifier(rotation)] = turn
+        return turn
+    }
+
+    private func mappedWeights(_ matrix: GGUFMatrix, bias: UnsafePointer<Float>?) throws -> Weights {
+        if matrix.storage == .ternary { return try ternaryWeights(matrix, bias: bias) }
         guard matrix.columns % 4 == 0 else { throw GGUFMetalError.unavailable("matrix width \(matrix.columns)") }
         guard matrix.storage != .raw else { throw GGUFMetalError.unavailable("raw matrix") }
         if matrix.storage.isGrouped { return try groupedWeights(matrix, bias: bias) }
@@ -708,6 +766,18 @@ final class GGUFMetalModel: GGUFEvaluator {
                        isInt8: isInt8,
                        scales: matrix.scales.map { pooled($0, matrix.rows) },
                        bias: bias.map { pooled($0, matrix.rows) })
+    }
+
+    /// 3 つの値だけの重み（PTQ1_0 のまま）。計算は 32 スレッドの SIMD グループの GPU だけ
+    private func ternaryWeights(_ matrix: GGUFMatrix, bias: UnsafePointer<Float>?) throws -> Weights {
+        guard pipelines[.linearTernaryRows]?.threadExecutionWidth == 32 else { throw GGUFMetalError.unavailable("ternary weights") }
+        let (buffer, offset) = try mapped(matrix.data, bytes: matrix.rows * GGUFTernary.rowBytes(columns: matrix.columns))
+        // ブロックの中を 4 バイトずつ読む
+        guard offset % 4 == 0 else { throw GGUFMetalError.unavailable("ternary matrix alignment") }
+        var weights = Weights(buffer: buffer, offset: offset, skip: 0, rows: matrix.rows, columns: matrix.columns, isInt8: false,
+                              scales: nil, bias: bias.map { pooled($0, matrix.rows) })
+        weights.isTernary = true
+        return weights
     }
 
     /// 4・5 ビットの行列: 3 つの面をそれぞれ GPU から読めるようにする（どの面も保存ファイルで 64 バイトの境目にそろえてある）
@@ -925,12 +995,19 @@ final class GGUFMetalModel: GGUFEvaluator {
         let commands = try Commands(queue: queue, profile: profile)
         try commands.begin("per-layer inputs")
         encodePerLayerInputs(commands.encoder, count: n)
+        var work = 0.0
         for index in layers.indices {
             try encodeLayer(commands, layer: index, start: start, count: n)
             // 先頭の 2 層を並べたところと、そのあと 12 層ごとに、そこまでを GPU に渡しておく
-            // （1 トークンで 600 個ほどの計算を CPU が並べ終わるのを待たずに、GPU が先に計算を始められる）
+            // （1 トークンで 600 個ほどの計算を CPU が並べ終わるのを待たずに、GPU が先に計算を始められる）。
+            // 大きなモデルをまとめて読むときは、1 つの命令列が長くなりすぎて画面が引っかかったり止められたりしないように、もっと細かく分ける
             let encoded = index + 1
-            if Self.overlapsEncoding && encoded < layers.count && (encoded == 2 || encoded % 12 == 0) { try commands.flush() }
+            work += Double(n) * Self.layerMultiplies(shapes[index], config: config)
+            let isDue = encoded == 2 || encoded % 12 == 0 || work >= Self.commandMultiplies
+            if Self.overlapsEncoding && encoded < layers.count && isDue {
+                try commands.flush()
+                work = 0
+            }
         }
         if wantsLogits {
             try commands.begin("output")
@@ -1208,7 +1285,8 @@ final class GGUFMetalModel: GGUFEvaluator {
     /// まとめての線形層を、simdgroup の行列の掛け算で計算できるか（Apple7 以降の GPU）
     var usesMatrixKernels: Bool {
         // 計算の中は 32 スレッドの SIMD グループ 4 つ（128 スレッド）を前提にしている
-        Kernel.matrixKernels.allSatisfy { kernel in
+        let needed = isTernary ? Kernel.matrixKernels : Kernel.matrixKernels.subtracting(Kernel.ternaryKernels)
+        return needed.allSatisfy { kernel in
             guard let pipeline = pipelines[kernel] else { return false }
             return pipeline.threadExecutionWidth == 32 && pipeline.maxTotalThreadsPerThreadgroup >= GGUFMetalSource.matrixThreads
         }
@@ -1268,6 +1346,10 @@ final class GGUFMetalModel: GGUFEvaluator {
             aux = (buffer, 0)
         }
         let batched = count > 1
+        if weights.isTernary {
+            linearTernary(encoder, weights, input: input, output: output, aux: aux, arguments: arguments)
+            return
+        }
         if weights.groupBits > 0, let params = weights.params {
             linearGrouped(encoder, weights, params: params, input: input, output: output, aux: aux, arguments: arguments)
             return
@@ -1307,6 +1389,42 @@ final class GGUFMetalModel: GGUFEvaluator {
             kernel = batched ? .linearF32Batch : .linearF32
         }
         run(kernel, encoder, bindings, arguments, width: weights.rows, height: batched ? (count + 3) / 4 : 1)
+    }
+
+    /// 3 つの値だけの重みの線形層。少しのトークンは 1 トークンずつ、たくさんのトークンは行列の掛け算
+    private func linearTernary(_ encoder: MTLComputeCommandEncoder, _ weights: Weights, input: MTLBuffer, output: MTLBuffer,
+                               aux: Binding, arguments: GGUFMetalArgs) {
+        let count = Int(arguments.count)
+        let bindings: [Binding] = [(weights.buffer, weights.offset), vector(nil), vector(weights.bias), (input, 0), (output, 0),
+                                   vector(nil), aux]
+        if count > GGUFMetalSource.ternaryFewTokens && usesMatrixKernels {
+            let rows = GGUFMetalSource.ternaryMatrixRows, tokens = GGUFMetalSource.ternaryMatrixTokens
+            run(.linearTernaryMatrix, encoder, bindings, arguments, groups: (weights.rows + rows - 1) / rows,
+                height: (count + tokens - 1) / tokens, threads: GGUFMetalSource.matrixThreads)
+            return
+        }
+        let rows = GGUFMetalSource.ternaryRows
+        run(.linearTernaryRows, encoder, bindings, arguments, groups: (weights.rows + rows - 1) / rows, height: count,
+            threads: 32 * GGUFMetalSource.ternarySimds(rows: weights.rows))
+    }
+
+    /// weights が回転したまま置いてある重みなら、input（すき間なく count 行）を回転して turnedBuffer に書き、それを返す。
+    /// 回転していない重みなら input をそのまま返す。turnedBuffer は 1 つなので、次に回転するまでに使い終わること
+    private func turned(_ encoder: MTLComputeCommandEncoder, for weights: Weights, _ input: MTLBuffer, count: Int) -> MTLBuffer {
+        guard let turn = weights.turn, let turnedBuffer else { return input }
+        var arguments = GGUFMetalArgs()
+        arguments.columns = UInt32(weights.columns)
+        arguments.count = UInt32(count)
+        arguments.inStride = UInt32(weights.columns)
+        arguments.outStride = UInt32(weights.columns)
+        if let heads = turn.heads {
+            arguments.size = UInt32(heads.size)
+            arguments.kvHeads = UInt32(heads.keys)
+            arguments.heads = UInt32(heads.repeats)
+        }
+        run(turn.kernel, encoder, [(input, 0), vector(turn.signs), (turnedBuffer, 0)], arguments,
+            groups: weights.columns / turn.blockSize, height: count, threads: GGUFMetalSource.rotationThreads)
+        return turnedBuffer
     }
 
     /// 列を split 個の SIMD グループで分けて計算するときの、threadgroup の SIMD グループの数と、受け持つ行
@@ -1620,16 +1738,18 @@ final class GGUFMetalModel: GGUFEvaluator {
         let heads = shape.headCount, kvHeads = shape.kvHeadCount
         guard let keyBuffer = keys[shape.kvLayer], let valueBuffer = values[shape.kvLayer] else { return }
         let cacheOffset = start * kv
+        // q・k・v は同じ入力なので、1 回だけ回転する
+        let source = turned(encoder, for: layer.query, input, count: n)
 
         if config.attentionOutputGate {
             // Qwen3.5: q の射影はヘッドごとに [q | ゲート]。分けて、ゲートは注意の出力に掛ける
-            linear(encoder, layer.query, input: input, inStride: d, count: n, output: queryGate, outStride: 2 * q)
+            linear(encoder, layer.query, input: source, inStride: d, count: n, output: queryGate, outStride: 2 * q)
             var split = GGUFMetalArgs()
             split.count = UInt32(n * heads)
             split.size = UInt32(size)
             run(.splitQueryGate, encoder, [(queryGate, 0), (queries, 0), (outputGate, 0)], split, width: size, height: n * heads)
         } else {
-            linear(encoder, layer.query, input: input, inStride: d, count: n, output: queries, outStride: q)
+            linear(encoder, layer.query, input: source, inStride: d, count: n, output: queries, outStride: q)
             clampProjection(encoder, queries, offset: 0, count: n * q)
         }
         normalizeAndRotate(encoder, queries, layer.queryNorm, heads: heads, count: n, layer: index)
@@ -1640,10 +1760,10 @@ final class GGUFMetalModel: GGUFEvaluator {
             let half = cacheInHalf
             let keyTarget = half ? stagedKeys : keyBuffer, valueTarget = half ? stagedValues : valueBuffer
             let offset = half ? 0 : cacheOffset
-            linear(encoder, key, input: input, inStride: d, count: n, output: keyTarget, outOffset: offset, outStride: kv)
+            linear(encoder, key, input: source, inStride: d, count: n, output: keyTarget, outOffset: offset, outStride: kv)
             clampProjection(encoder, keyTarget, offset: offset, count: n * kv)
             if let value = layer.value {
-                linear(encoder, value, input: input, inStride: d, count: n, output: valueTarget, outOffset: offset, outStride: kv)
+                linear(encoder, value, input: source, inStride: d, count: n, output: valueTarget, outOffset: offset, outStride: kv)
                 clampProjection(encoder, valueTarget, offset: offset, count: n * kv)
             } else {
                 // Gemma 4: v が無ければ、正規化する前の k を使う
@@ -1692,7 +1812,8 @@ final class GGUFMetalModel: GGUFEvaluator {
             run(.attentionGate, encoder, [(attended, 0), (outputGate, 0), vector(layer.attentionGateBias)], arguments, width: n * q)
         }
 
-        linear(encoder, layer.output, input: attended, inStride: q, count: n, output: projected, outStride: d)
+        linear(encoder, layer.output, input: turned(encoder, for: layer.output, attended, count: n), inStride: q, count: n,
+               output: projected, outStride: d)
     }
 
     /// Gated DeltaNet の層（Qwen3.5）の、注意の代わりの部分: q・k・v の射影 → 短い畳み込みと SiLU → 記憶の更新と出力
@@ -1702,8 +1823,9 @@ final class GGUFMetalModel: GGUFEvaluator {
         guard let delta = layer.delta, let sizes = config.deltaNet, let state = deltaStates[index], let history = deltaHistories[index],
               let work = deltaWork, let recurrence = GGUFMetalSource.deltaRecurrence(keyHeadSize: sizes.keyHeadSize) else { return }
         let d = config.embeddingSize, channels = sizes.channels
-        linear(encoder, layer.query, input: input, inStride: d, count: n, output: work.projected, outStride: channels)
-        linear(encoder, delta.outputGate, input: input, inStride: d, count: n, output: work.z, outStride: sizes.valueSize)
+        let source = turned(encoder, for: layer.query, input, count: n)
+        linear(encoder, layer.query, input: source, inStride: d, count: n, output: work.projected, outStride: channels)
+        linear(encoder, delta.outputGate, input: source, inStride: d, count: n, output: work.z, outStride: sizes.valueSize)
         linear(encoder, delta.beta, input: input, inStride: d, count: n, output: work.beta, outStride: sizes.valueHeads)
         linear(encoder, delta.alpha, input: input, inStride: d, count: n, output: work.alpha, outStride: sizes.valueHeads)
 
@@ -1736,7 +1858,8 @@ final class GGUFMetalModel: GGUFEvaluator {
         // ヘッドごとの RMSNorm × silu(z)（z = silu(z) × 正規化した出力。どのヘッドも同じ重み）
         normalize(encoder, work.core, delta.norm, into: work.core, rows: n * sizes.valueHeads, columns: sizes.valueHeadSize, rms: true)
         activate(encoder, work.z, up: work.core, activation: .silu, count: n * sizes.valueSize)
-        linear(encoder, layer.output, input: work.z, inStride: sizes.valueSize, count: n, output: projected, outStride: d)
+        linear(encoder, layer.output, input: turned(encoder, for: layer.output, work.z, count: n), inStride: sizes.valueSize, count: n,
+               output: projected, outStride: d)
     }
 
     private func encodeFeedForward(_ encoder: MTLComputeCommandEncoder, layer index: Int, input: MTLBuffer, count n: Int) {
@@ -1746,20 +1869,24 @@ final class GGUFMetalModel: GGUFEvaluator {
             return
         }
         let d = config.embeddingSize, ff = shapes[index].feedForwardSize
+        let source = turned(encoder, for: layer.up, input, count: n)
+        let hidden: MTLBuffer
         if let gate = layer.gate, n == 1, canFuseGateUp(gate, layer.up) {
-            gateUp(encoder, gate: gate, up: layer.up, input: input, output: gateBuffer)
-            linear(encoder, layer.down, input: gateBuffer, inStride: ff, count: n, output: feedForwardOut, outStride: d)
-            return
-        }
-        linear(encoder, layer.up, input: input, inStride: d, count: n, output: upBuffer, outStride: ff)
-        if let gate = layer.gate {
-            linear(encoder, gate, input: input, inStride: d, count: n, output: gateBuffer, outStride: ff)
-            activate(encoder, gateBuffer, up: upBuffer, activation: config.activation, count: n * ff)
-            linear(encoder, layer.down, input: gateBuffer, inStride: ff, count: n, output: feedForwardOut, outStride: d)
+            gateUp(encoder, gate: gate, up: layer.up, input: source, output: gateBuffer)
+            hidden = gateBuffer
         } else {
-            activate(encoder, upBuffer, up: nil, activation: config.activation, count: n * ff)
-            linear(encoder, layer.down, input: upBuffer, inStride: ff, count: n, output: feedForwardOut, outStride: d)
+            linear(encoder, layer.up, input: source, inStride: d, count: n, output: upBuffer, outStride: ff)
+            if let gate = layer.gate {
+                linear(encoder, gate, input: source, inStride: d, count: n, output: gateBuffer, outStride: ff)
+                activate(encoder, gateBuffer, up: upBuffer, activation: config.activation, count: n * ff)
+                hidden = gateBuffer
+            } else {
+                activate(encoder, upBuffer, up: nil, activation: config.activation, count: n * ff)
+                hidden = upBuffer
+            }
         }
+        linear(encoder, layer.down, input: turned(encoder, for: layer.down, hidden, count: n), inStride: ff, count: n,
+               output: feedForwardOut, outStride: d)
     }
 
     // MARK: - 専門家の混合（MoE）
@@ -1917,11 +2044,13 @@ final class GGUFMetalModel: GGUFEvaluator {
         let d = config.embeddingSize
         if all, let buffer = verifiedLogitsBuffer {
             normalize(encoder, hidden, outputNorm, into: normed, rows: n, columns: d)
-            linear(encoder, outputWeights, input: normed, inStride: d, count: n, output: buffer, outStride: outputWeights.rows)
+            linear(encoder, outputWeights, input: turned(encoder, for: outputWeights, normed, count: n), inStride: d, count: n,
+                   output: buffer, outStride: outputWeights.rows)
             return
         }
         normalize(encoder, hidden, inOffset: (n - 1) * d, outputNorm, into: normed, rows: 1, columns: d)
-        linear(encoder, outputWeights, input: normed, inStride: d, count: 1, output: logits, outStride: outputWeights.rows)
+        linear(encoder, outputWeights, input: turned(encoder, for: outputWeights, normed, count: 1), inStride: d, count: 1,
+               output: logits, outStride: outputWeights.rows)
     }
 }
 

@@ -1,6 +1,6 @@
 // llama.cpp で、与えた単語の番号の列を計算し、どの位置の logits（float32）も標準出力に書く。
 //   logits model.gguf 番号 番号 …
-// make_tiny_lfm3.py が使う。llama.cpp をビルドして、libllama と ggml につないでビルドする。
+// make_tiny_lfm3.py と make_tiny_bonsai.py が使う。llama.cpp をビルドして、libllama と ggml につないでビルドする。
 #include "llama.h"
 #include <cstdio>
 #include <cstdlib>
@@ -22,6 +22,9 @@ int main(int argc, char ** argv) {
     // 途中で半精度に丸めない設定にする（flash attention は、値を半精度で足し合わせる）
     auto params = llama_context_default_params();
     params.n_ctx = 512;
+    // とても小さなモデルなので、分けないほうが速い
+    params.n_threads = 1;
+    params.n_threads_batch = 1;
     params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
     params.type_k = GGML_TYPE_F32;
     params.type_v = GGML_TYPE_F32;
