@@ -71,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [none, apsd, quiet]
+        kind: [none, logs, quiet]
     steps:
       - uses: actions/checkout@v5
       - run: python3 Tests/ci/probe.py ${{ matrix.kind }}
@@ -80,3 +80,49 @@ jobs:
         with:
           name: probe-${{ matrix.kind }}
           path: probe
+
+  app:
+    name: アプリ（${{ matrix.name }}）
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: backup, name: 外への保存と復元 }
+    steps:
+      - uses: actions/checkout@v5
+      - run: xcodebuild -version && swift --version && xcrun simctl list devices available
+      # 今日の授業を使う試験の途中で日付が変わらないよう、今が 10 時台の地域にする
+      - name: 時刻を昼にする
+        run: |
+          offset=$(( (46 - 10#$(date -u +%H)) % 24 - 12 ))
+          sudo ln -sf "/var/db/timezone/zoneinfo/$(printf 'Etc/GMT%+d' $((-offset)))" /etc/localtime
+          date
+      # Swift Playground と同じく、最適化なしでビルドする
+      - name: Swift Playground の形式でビルド
+        run: |
+          set -o pipefail
+          UDID=$(Tests/ci/simulator.sh)
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          cd Minutes.swiftpm
+          xcodebuild build -scheme Minutes -destination "id=$UDID" -derivedDataPath ../build/playground | tee ../playground.log | grep -E "error:|BUILD" || { tail -50 ../playground.log; exit 1; }
+      # Swift Playground は警告もすべて表示する
+      - name: 警告がないか確かめる
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          if grep -E "Sources/.*\.swift:[0-9]+:[0-9]+: warning:" playground.log | sort -u; then exit 1; fi
+      - name: 画面を操作して確かめる
+        if: ${{ !cancelled() }}
+        run: Tests/ci/screens.sh "$(find build/playground/Build/Products -maxdepth 2 -name '*.app' | head -1)" ${{ matrix.part }}
+      # 画像を預けるだけなので、GitHub の置き場所が混んでいて失敗しても、試験の結果は変えない
+      - uses: actions/upload-artifact@v5
+        if: always()
+        continue-on-error: true
+        with:
+          name: screens-${{ matrix.part }}
+          path: |
+            screens
+            screens.log
+          if-no-files-found: ignore

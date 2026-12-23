@@ -1,4 +1,4 @@
-"""シミュレーターを開いた Mac で、何が重いのかを測る。使い方: python3 probe.py <止めるもの: none | apsd | quiet>"""
+"""シミュレーターを開いた Mac で、何が重いのかを測る。使い方: python3 probe.py <none | logs | quiet>"""
 
 import collections
 import json
@@ -13,11 +13,6 @@ from pathlib import Path
 kind = sys.argv[1]
 out = Path("probe")
 out.mkdir(exist_ok=True)
-QUIET = (
-    r"apsd|mediaanalysis|photoanalysis|assistantd|siri|suggestd|duetexpert|proactive|parsec|health|amsengagement|amsaccounts|appstored|itunes"
-    r"|storekitd|newsd|weatherd|remindd|identityservices|imagent|findmy|searchparty|homed|rapportd|sharingd|triald|nanotimekit|\.wcd|chronod"
-    r"|watchlistd|passd|familycircle|screentime|usagetracking|translationd|intelligence|knowledge|geod|routined|tipsd|managedapp|dataaccess"
-)
 
 
 def run(*command, seconds=120, sudo=False):
@@ -87,29 +82,41 @@ say(run("sysctl", "hw.ncpu", "hw.physicalcpu", "hw.memsize", "machdep.cpu.brand_
 say(run("xcrun", "simctl", "help", "boot")[1])
 measure("開く前", 15)
 
-devices = json.loads(subprocess.run(["xcrun", "simctl", "list", "devices", "available", "-j"], capture_output=True, text=True).stdout)["devices"]
-udid = [d["udid"] for key in sorted(devices) if "iOS-26" in key for d in devices[key] if d["name"].startswith("iPad")][-1]
+say("SIP", run("csrutil", "status")[1])
+
+
+def host_logs_off():
+    say("Mac の diagnosticd を止める", run("launchctl", "unload", "-w", "/System/Library/LaunchDaemons/com.apple.diagnosticd.plist", sudo=True), run("pgrep", "-lx", "diagnosticd"))
+
+
+start = time.time()
+if kind == "quiet":
+    done = subprocess.run(["Tests/ci/simulator.sh"], capture_output=True, text=True)
+    say("simulator.sh", done.returncode, f"{time.time() - start:.0f}s", done.stderr)
+    udid = done.stdout.strip()
+else:
+    devices = json.loads(subprocess.run(["xcrun", "simctl", "list", "devices", "available", "-j"], capture_output=True, text=True).stdout)["devices"]
+    udid = [d["udid"] for key in sorted(devices) if "iOS-26" in key for d in devices[key] if d["name"].startswith("iPad")][-1]
+    if kind == "logs":
+        host_logs_off()
+    say("boot", run("xcrun", "simctl", "boot", udid, *(["--disabledJob=com.apple.diagnosticd"] if kind == "logs" else []), seconds=300), f"{time.time() - start:.0f}s")
+code, text = run("xcrun", "simctl", "bootstatus", udid, "-b", seconds=600)
+say(f"bootstatus {code} {time.time() - start:.0f}s", text.strip().splitlines()[-3:])
+
 runtime = [r for r in json.loads(subprocess.run(["xcrun", "simctl", "list", "runtimes", "-j"], capture_output=True, text=True).stdout)["runtimes"] if "iOS" in r["name"]][-1]
 root = Path(runtime["runtimeRoot"])
 say(runtime["name"], root)
 labels = set()
-for folder in ["System/Library/LaunchDaemons", "System/Library/LaunchAgents", "System/Library/NanoLaunchDaemons"]:
+for folder in ["System/Library/LaunchDaemons", "System/Library/LaunchAgents"]:
     for file in (root / folder).glob("*.plist") if (root / folder).exists() else []:
         try:
             labels.add(plistlib.loads(file.read_bytes())["Label"])
         except Exception as error:
             say(file, error)
 (out / "labels.txt").write_text("\n".join(sorted(labels)))
-off = {"none": [], "apsd": ["com.apple.apsd"], "quiet": sorted(label for label in labels if re.search(QUIET, label, re.IGNORECASE))}[kind]
-say(f"ジョブ {len(labels)} のうち、止めるもの {len(off)}: {' '.join(off)}")
-
-start = time.time()
-code, text = run("xcrun", "simctl", "boot", udid, *[f"--disabledJob={label}" for label in off], seconds=300)
-say(f"boot {code} {time.time() - start:.0f}s {text}")
-if code != 0:
-    say("boot", *run("xcrun", "simctl", "boot", udid, seconds=300))
-code, text = run("xcrun", "simctl", "bootstatus", udid, seconds=600)
-say(f"bootstatus {code} {time.time() - start:.0f}s", text.strip().splitlines()[-1:])
+off = re.search(r"\noff=\((.*?)\n\)", Path("Tests/ci/simulator.sh").read_text(), re.DOTALL)[1]
+off = {f"com.apple.{word}" for line in off.splitlines() if not line.strip().startswith("#") for word in line.split()}
+say(f"ジョブ {len(labels)}、止めるもの {len(off)}、このうち見つからないもの: {sorted(off - labels)}")
 
 
 def sim(*command, seconds=90):
@@ -142,14 +149,18 @@ for pid, (name, _) in snapshot().items():
         code, text = run("sample", pid, "2", "-mayDie", sudo=True, seconds=60)
         (out / f"sample-{name.replace(':', '-')}-{pid}.txt").write_text(text[:60000])
 
+reports = Path.home() / "Library/Logs/DiagnosticReports"
+say("落ちたもの", collections.Counter(re.split(r"[-_]\d{4}-", file.name)[0] for file in reports.rglob("*") if file.is_file()).most_common(20))
+
 if kind == "none":
-    for command in (["launchctl", "bootout", "system/com.apple.apsd"], ["launchctl", "disable", "system/com.apple.apsd"], ["launchctl", "print-disabled", "system"]):
-        code, text = sim(*command)
-        say(" ".join(command), code, text[:400])
-    measure("動いている間に通知を止めた後")
-    code, text = sim("log", "config", "--mode", "level:off")
-    say("log config", code, text[:400])
-    measure("記録を止めた後")
+    host_logs_off()
+    measure("Mac の diagnosticd を止めた後")
+    for label in ["com.apple.diagnosticd", "com.apple.apsd"]:
+        for command in (["launchctl", "disable", f"system/{label}"], ["launchctl", "bootout", f"system/{label}"], ["launchctl", "print", f"system/{label}"]):
+            code, text = sim(*command)
+            say(" ".join(command), code, text[:200])
+        say(run("pgrep", "-l", label.rsplit(".", 1)[-1]))
+        measure(f"動いている間に {label} を止めた後")
 
 begin = time.time()
 say("Files", run("xcrun", "simctl", "launch", udid, "com.apple.DocumentsApp", seconds=120), f"{time.time() - begin:.0f}s")
