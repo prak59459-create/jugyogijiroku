@@ -59,9 +59,8 @@ final class KeyboardScreens: ScreenTest {
     func testFlick() throws {
         open("宿題")
         app.buttons["足す"].tap()
-        let text = field("内容")
-        waitFor(text)
-        text.tap()
+        waitFor(field("内容"))
+        field("内容").tap()
         try press("flick")
         // お、ん、と、゛、く
         try flick("あ", CGVector(dx: 0, dy: 50))
@@ -74,7 +73,7 @@ final class KeyboardScreens: ScreenTest {
         let near = find("identifier == %@", "candidate-1"), place = near.frame.minX
         slideCandidates(-300)
         XCTAssertLessThan(near.frame.minX, place)
-        XCTAssertEqual(text.value as? String, "おんどく")
+        waitFor(field(holding: "おんどく"))
         for _ in 0..<3 where near.frame.minX < place { slideCandidates(300) }
         XCTAssertEqual(near.frame.minX, place, accuracy: 1)
         choose("音読")
@@ -89,18 +88,19 @@ final class KeyboardScreens: ScreenTest {
         let title = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '墾田永年私財法と荘園'")).firstMatch
         waitFor(title)
         title.tap()
-        let memo = field("ここに書いた文は青い字で残ります")
-        scroll(to: memo)
-        memo.tap()
+        let empty = field("ここに書いた文は青い字で残ります")
+        scroll(to: empty)
+        empty.tap()
         try press("romaji")
         try enter("syouennha")
         choose("荘園は")
         photo("keyboard-memo")
+        let memo = field(holding: "荘園は")
+        waitFor(memo)
         let top = try XCTUnwrap(try keyPlaces()["1"]).minY
         XCTAssertLessThan(memo.frame.minY + 30, top)
-        XCTAssertEqual(memo.value as? String, "荘園は")
-        try press("enter")
-        XCTAssertEqual(memo.value as? String, "荘園は\n")
+        try press("enter", "1")
+        waitFor(field(holding: "荘園は\n1"))
         try press("hide")
     }
 }

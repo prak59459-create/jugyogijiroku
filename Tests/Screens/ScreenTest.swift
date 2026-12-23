@@ -93,9 +93,16 @@ class ScreenTest: XCTestCase {
     }
 
     /// 縦に伸びる入力欄は、OS によって種類が変わる
+    private let fieldTypes = [XCUIElement.ElementType.textField, .textView].map { NSNumber(value: $0.rawValue) }
+
     func field(_ name: String) -> XCUIElement {
-        let types = [XCUIElement.ElementType.textField, .textView].map { NSNumber(value: $0.rawValue) }
-        let predicate = NSPredicate(format: "elementType IN %@ AND (label == %@ OR placeholderValue == %@)", types, name, name)
+        let predicate = NSPredicate(format: "elementType IN %@ AND (label == %@ OR placeholderValue == %@)", fieldTypes, name, name)
+        return app.descendants(matching: .any).matching(predicate).firstMatch
+    }
+
+    /// 縦に伸びる入力欄は、文字が入ると名前では見つからなくなるので、入っている文字で探す
+    func field(holding text: String) -> XCUIElement {
+        let predicate = NSPredicate(format: "elementType IN %@ AND value == %@", fieldTypes, text)
         return app.descendants(matching: .any).matching(predicate).firstMatch
     }
 
