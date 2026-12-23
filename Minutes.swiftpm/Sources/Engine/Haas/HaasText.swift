@@ -1,0 +1,161 @@
+import Foundation
+
+/// 文字と、それが聞こえた時刻（コマの番号）の並び
+struct HaasText: Equatable, Sendable {
+    var scalars: [Unicode.Scalar] = []
+    var frames: [Int] = []
+
+    var string: String { String(String.UnicodeScalarView(scalars)) }
+
+    mutating func append(_ scalar: Unicode.Scalar, at frame: Int) {
+        scalars.append(scalar)
+        frames.append(frame)
+    }
+
+    mutating func append(_ other: HaasText, _ range: Range<Int>) {
+        scalars += other.scalars[range]
+        frames += other.frames[range]
+    }
+
+    /// 区切って聞き取った続きをつなぐ。英語の途中で区切れた時は、単語がくっつかないように空白を入れる。
+    mutating func join(_ next: HaasText) {
+        if let last = scalars.last, let first = next.scalars.first, let frame = next.frames.first, last.isASCII, first.isASCII,
+           last.properties.isAlphabetic || last == ",".scalar || last == ".".scalar, first.properties.isAlphabetic {
+            append(" ".scalar, at: frame)
+        }
+        append(next, next.scalars.indices)
+    }
+}
+
+/// モデルの番号（ラベル）と文字を行き来する。
+/// 番号の付け方は SentencePiece の BPE と同じ。言葉を番号に直す所は、Haas-ASR（Third Intelligence、Apache License 2.0）の TextEncoder を短く書き直したもの。
+struct HaasTokenizer: Sendable {
+    private enum Piece {
+        case text([Unicode.Scalar])
+        /// 1 文字を UTF-8 で分けた 1 バイト
+        case byte(UInt8)
+        case control
+    }
+
+    /// 言葉の始まりと空白を表す文字
+    private static let mark = "\u{2581}".scalar
+
+    private let pieces: [Piece]
+    // Swift の文字列は「か」＋濁点を「が」と同じとみなすので、バイトの並びで比べる
+    private let ids: [[UInt8]: Int]
+    private let bytes: [UInt8: Int]
+    private let scores: [Float]
+    private let unknown: Int
+    /// 前に空白を置かない文字
+    private let tight: Set<Unicode.Scalar>
+
+    init(file: GGUFFile) throws {
+        guard let names = file.metadata["tokenizer.ggml.tokens"]?.stringArray, let types = file.metadata["tokenizer.ggml.token_type"]?.intArray,
+              types.count == names.count
+        else { throw GGUFError.missingMetadata("tokenizer.ggml.tokens") }
+        scores = file.metadata["tokenizer.ggml.scores"]?.floatArray ?? Array(repeating: 0, count: names.count)
+        unknown = file.int("tokenizer.ggml.unknown_token_id") ?? 0
+        tight = Set((file.string("haas.tokenizer.no_space_before") ?? "").unicodeScalars)
+        var pieces: [Piece] = [], ids: [[UInt8]: Int] = [:], bytes: [UInt8: Int] = [:]
+        for (id, name) in names.enumerated() {
+            switch types[id] {
+            case 1:
+                ids[Array(name.utf8)] = id
+                pieces.append(.text(name.unicodeScalars.map { $0 == Self.mark ? " ".scalar : $0 }))
+            case 6:
+                // <0xE3> の形
+                guard let byte = UInt8(name.dropFirst(3).prefix(2), radix: 16) else { throw GGUFError.invalid("tokenizer.ggml.tokens") }
+                bytes[byte] = id
+                pieces.append(.byte(byte))
+            default:
+                pieces.append(.control)
+            }
+        }
+        self.pieces = pieces
+        self.ids = ids
+        self.bytes = bytes
+        guard scores.count == names.count, pieces.indices.contains(unknown) else { throw GGUFError.invalid("tokenizer.ggml.scores") }
+    }
+
+    // MARK: 番号から文字へ
+
+    func text(_ labels: [HaasDecoder.Label]) -> HaasText {
+        var text = HaasText()
+        var run: [UInt8] = [], start = 0
+        func finishRun() {
+            for scalar in String(decoding: run, as: UTF8.self).unicodeScalars where scalar != "\u{FFFD}".scalar { text.append(scalar, at: start) }
+            run = []
+        }
+        for label in labels where pieces.indices.contains(label.token) {
+            switch pieces[label.token] {
+            case .byte(let byte):
+                if run.isEmpty { start = label.frame }
+                run.append(byte)
+            case .text(let scalars):
+                finishRun()
+                for scalar in scalars { text.append(scalar, at: label.frame) }
+            case .control:
+                finishRun()
+            }
+        }
+        finishRun()
+
+        var result = HaasText()
+        for (index, scalar) in text.scalars.enumerated() {
+            if scalar.properties.isWhitespace {
+                guard !result.scalars.isEmpty, index + 1 < text.scalars.count, !tight.contains(text.scalars[index + 1]) else { continue }
+            }
+            result.append(scalar, at: text.frames[index])
+        }
+        while let last = result.scalars.last, last.properties.isWhitespace {
+            result.scalars.removeLast()
+            result.frames.removeLast()
+        }
+        return result
+    }
+
+    // MARK: 言葉から番号へ
+
+    /// 言葉を、モデルが書く時の番号の並びにする。
+    /// 文の始まりでは言葉の始まりの印が付き、途中では付かないので、両方を返す。
+    func forms(of word: String) -> [[Int]] {
+        // モデルの正規化の表は、使う範囲では NFKC と同じ
+        let text = word.precomposedStringWithCompatibilityMapping.unicodeScalars.map { $0 == " ".scalar ? Self.mark : $0 }
+        guard !text.isEmpty else { return [] }
+        var parts = ([Self.mark] + text).map { Array(String($0).utf8) }
+        while true {
+            // いちばん点の高い隣どうし（同じ点なら左）をつなぐ
+            var best: (index: Int, score: Float)?
+            for index in parts.indices.dropLast() {
+                guard let id = ids[parts[index] + parts[index + 1]] else { continue }
+                if scores[id] > best?.score ?? -.infinity { best = (index, scores[id]) }
+            }
+            guard let best else { break }
+            let right = parts.remove(at: best.index + 1)
+            parts[best.index] += right
+        }
+        let whole = parts.flatMap(numbers)
+
+        let mark = Array(String(Self.mark).utf8)
+        let inside = Array(parts[0].dropFirst(mark.count))
+        guard ids[parts[0]] != nil, parts[0].starts(with: mark) else { return [whole] }
+        let rest = parts.dropFirst().flatMap(numbers)
+        if inside.isEmpty { return rest.isEmpty ? [whole] : [rest, whole] }
+        // 印とくっついていた文字は、印なしの同じ文字で書く
+        var first: [Int] = []
+        if let id = ids[inside] {
+            first = [id]
+        } else {
+            for scalar in String(decoding: inside, as: UTF8.self).unicodeScalars {
+                guard let id = ids[Array(String(scalar).utf8)] else { return [whole] }
+                first.append(id)
+            }
+        }
+        return [first + rest, whole]
+    }
+
+    private func numbers(_ part: [UInt8]) -> [Int] {
+        if let id = ids[part] { return [id] }
+        return part.map { bytes[$0] ?? unknown }
+    }
+}

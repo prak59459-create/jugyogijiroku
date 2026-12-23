@@ -107,7 +107,7 @@ enum GGUFQuant {
     }
 
     /// 65536 通りの半精度の値（1 個ずつ計算するより速い）
-    private static let halfTable: [Float] = (0..<65536).map { half(UInt16($0)) }
+    static let halfTable: [Float] = (0..<65536).map { half(UInt16($0)) }
 
     // MARK: - 32 個のブロック
 

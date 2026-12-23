@@ -15,6 +15,7 @@ concurrency:
 env:
   MODEL_SHA: 43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452
   MODEL_URL: https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LFM3-1.7B-QAD-Q4_0.gguf
+  SPEECH_URL: https://huggingface.co/third-intelligence/Haas-ja-v1.5-GGUF/resolve/eee41edbda83f73f995d07d05a6e4444dbb32255/haas-ja-v1.5-q8_0.gguf
 
 jobs:
   server:
@@ -44,15 +45,21 @@ jobs:
       - name: Swift とモデルを取得
         run: |
           mkdir swift
-          curl -fsSL --retry 3 "$MODEL_URL" -o model.gguf &
+          curl -fsSL --retry 3 "$MODEL_URL" -o model.gguf & model=$!
+          curl -fsSL --retry 3 "$SPEECH_URL" -o speech.gguf & speech=$!
           curl -fsSL --retry 3 https://download.swift.org/swift-6.1.2-release/ubuntu2404/swift-6.1.2-RELEASE/swift-6.1.2-RELEASE-ubuntu24.04.tar.gz | tar xz -C swift --strip-components=1
-          wait $!
+          wait $model && wait $speech
           echo "$PWD/swift/usr/bin" >> "$GITHUB_PATH"
       - run: swift build --build-tests -c release -Xswiftc -enable-testing
       - name: llama.cpp の結果と比べる
         env:
           MINUTES_GGUF: ${{ github.workspace }}/model.gguf
         run: swift test --skip-build -c release -Xswiftc -enable-testing
+      - name: Haas-ASR の結果と比べる
+        if: ${{ !cancelled() }}
+        env:
+          HAAS_GGUF: ${{ github.workspace }}/speech.gguf
+        run: swift test --skip-build -c release -Xswiftc -enable-testing --filter RealHaasTests
 
   core:
     name: 保存・同期・議事録づくり
@@ -115,6 +122,13 @@ jobs:
           python3 Tests/ci/check_preview_literals.py "$RUNNER_TEMP/preview" -- \
             -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target "$(uname -m)-apple-ios26.0-simulator" -swift-version 5 -parse-as-library \
             -module-name AppModule -enable-upcoming-feature MemberImportVisibility $(find Minutes.swiftpm/Sources -name '*.swift' | sort)
+      # iPad と同じ計算の部品（Accelerate）を使い、Swift Playground と同じく最適化なしで動かす
+      - name: 文字起こしのモデルを動かす
+        if: ${{ !cancelled() }}
+        run: |
+          curl -fsSL --retry 3 "$SPEECH_URL" -o speech.gguf
+          swift build --build-tests
+          HAAS_GGUF="$PWD/speech.gguf" swift test --skip-build --filter Haas
 
   app:
     name: アプリ（${{ matrix.name }}）
@@ -154,8 +168,10 @@ jobs:
       - name: 画面を操作して確かめる
         if: ${{ !cancelled() }}
         run: Tests/ci/screens.sh "$(find build/playground/Build/Products -maxdepth 2 -name '*.app' | head -1)" ${{ matrix.part }}
+      # 画像を預けるだけなので、GitHub の置き場所が混んでいて失敗しても、試験の結果は変えない
       - uses: actions/upload-artifact@v5
         if: always()
+        continue-on-error: true
         with:
           name: screens-${{ matrix.part }}
           path: |
