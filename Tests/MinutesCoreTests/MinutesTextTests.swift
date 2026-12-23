@@ -268,7 +268,7 @@ import Testing
         let parts = source.split(within: 4500)
         #expect(parts.map(\.title) == ["文字起こし（3つに分けたうちの1つ目）", "文字起こし（3つに分けたうちの2つ目）", "文字起こし（3つに分けたうちの3つ目）"])
         let prompt = PromptBuilder.extract(parts[1], length: 900)
-        #expect(prompt.user.contains("用語: 屈折") && prompt.user.contains("全部で900字くらい") && !prompt.user.contains("見出し"))
+        #expect(prompt.user.contains("用語: 屈折") && prompt.user.contains("習った内容は、10行までにまとめる") && !prompt.user.contains("見出し"))
         #expect(source.map { $0.replacingOccurrences(of: "光", with: "影") }.lines.allSatisfy { !$0.contains("光") })
     }
 }
