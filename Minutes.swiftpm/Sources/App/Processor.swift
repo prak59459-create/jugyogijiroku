@@ -27,6 +27,10 @@ final class Processor {
     enum Work: Equatable {
         case transcribe
         case summarize(SummaryEngine)
+        /// AI に、文字起こしの聞き間違いを直させる
+        case fix(SummaryEngine)
+        /// もう 1 つのやり方でも聞いて、違う所を見せる
+        case compare
     }
 
     enum Failure: Guided {
@@ -40,6 +44,8 @@ final class Processor {
         case recording
         /// 試しに頼んだ答えが、おかしかった
         case wrong
+        /// 比べるための、もう 1 つのやり方がない
+        case noSecondWay
 
         var errorDescription: String? {
             switch self {
@@ -50,6 +56,7 @@ final class Processor {
             case .tooHeavy: "メモリが足りず、端末内の AI が最後まで動きませんでした。ほかのアプリを閉じてから、もう一度試してください。"
             case .recording: "録音中は、端末内の AI を使えません。録音が終わってから試してください。"
             case .wrong: "モデルの答えが正しくありませんでした。"
+            case .noSecondWay: "比べるには、文字起こしのモデルを入れてください。iPadOS の文字起こしと比べます。"
             }
         }
 
@@ -62,6 +69,7 @@ final class Processor {
             case .tooHeavy: .forgive
             case .recording: nil
             case .wrong: .models
+            case .noSecondWay: .models
             }
         }
     }
@@ -101,7 +109,13 @@ final class Processor {
 
     func request(_ work: Work, for id: String) {
         // 頼まれた時は、最初からやり直す
-        if activity?.lessonID != id { model.lessons.discard(work == .transcribe ? model.lessons.hearingURL(id) : model.lessons.writingURL(id)) }
+        if activity?.lessonID != id {
+            switch work {
+            case .transcribe: model.lessons.discard(model.lessons.hearingURL(id))
+            case .summarize: model.lessons.discard(model.lessons.writingURL(id))
+            case .fix, .compare: break
+            }
+        }
         requests.removeAll { $0.id == id && $0.work == work }
         requests.append((id, work))
         try? model.lessons.update(id) { $0.fail(nil) }
@@ -274,6 +288,8 @@ final class Processor {
         case .summarize(let engine):
             return lesson.stage == .transcribed && model.settings.autoSummary && engine == model.settings.engine
                 && model.canSummarize(with: engine) && model.library.minutes[id] == nil
+        case .fix, .compare:
+            return false
         }
     }
 
@@ -281,6 +297,8 @@ final class Processor {
         switch work {
         case .transcribe: try await transcribe(id)
         case .summarize(let engine): try await summarize(id, engine: engine)
+        case .fix(let engine): try await fix(id, engine: engine)
+        case .compare: try await compare(id)
         }
     }
 
@@ -327,26 +345,9 @@ final class Processor {
         _ prompt: Prompt, of store: ModelStore, limit: Int, as purpose: String, progress: @escaping @MainActor (GenerationProgress) -> Void
     ) async throws -> String {
         try await inTurn {
-            let control = GenerationControl()
-            self.control = control
-            var options = LocalWriter.Options(for: store.model.chat ?? .bonsai)
-            options.thinkingTokens = 0
-            options.answerTokens = limit
-            options.cutsLong = true
             device.begin(.init(lessonID: purpose, kind: .writing, engine: store.model.name, length: Double(prompt.count)))
-            let report: @Sendable (GenerationProgress) -> Void = { [weak self] new in
-                Task { @MainActor [weak self] in
-                    if let stage = new.stage { self?.device.move(to: stage) }
-                    progress(new)
-                }
-            }
             do {
-                let output = try await withTaskCancellationHandler {
-                    try await LocalWriter.generate(
-                        model: store.model, in: store.folder, prompt: prompt, options: options, control: control, progress: report)
-                } onCancel: {
-                    control.cancel()
-                }
+                let output = try await write(prompt, with: store, limit: limit, progress: progress)
                 device.finish(.done, written: output.count)
                 return output
             } catch {
@@ -354,6 +355,39 @@ final class Processor {
                 throw error
             }
         }
+    }
+
+    /// 端末内の AI に書かせる。順番待ちはしないので、授業の処理の中か、inTurn の中で呼ぶ。
+    private func write(
+        _ prompt: Prompt, with store: ModelStore, limit: Int, progress: @escaping @MainActor (GenerationProgress) -> Void = { _ in }
+    ) async throws -> String {
+        let control = GenerationControl()
+        self.control = control
+        var options = LocalWriter.Options(for: store.model.chat ?? .bonsai)
+        options.thinkingTokens = 0
+        options.answerTokens = limit
+        options.cutsLong = true
+        let report: @Sendable (GenerationProgress) -> Void = { [weak self] new in
+            Task { @MainActor [weak self] in
+                if let stage = new.stage { self?.device.move(to: stage) }
+                progress(new)
+            }
+        }
+        return try await withTaskCancellationHandler {
+            try await LocalWriter.generate(model: store.model, in: store.folder, prompt: prompt, options: options, control: control, progress: report)
+        } onCancel: {
+            control.cancel()
+        }
+    }
+
+    /// 授業の処理の中で、選んだ AI に短い文を書かせる
+    private func write(_ prompt: Prompt, engine: SummaryEngine, limit: Int) async throws -> String {
+        guard engine == .local else {
+            guard let key = engine.key.flatMap(Keychain.read) else { throw Failure.noKey(engine) }
+            return try await askOutside(prompt, engine: engine, key: key) { _ in }
+        }
+        guard let store = model.readyWriter else { throw model.hasTiredWriter ? Failure.tooHeavy : .noModel }
+        return try await write(prompt, with: store, limit: limit)
     }
 
     private func endAsking(_ error: any Error) {
@@ -474,9 +508,13 @@ final class Processor {
             pieces = try await FileTranscriber.transcribe(url, words: glossary.words(for: lesson.subject), progress: report)
         }
         // 待っている間に、科目が変わっていることがある
-        let latest = model.lessons.lessons[id] ?? lesson, utterances = pieces.map(Processor.corrector(glossary, for: latest))
+        let latest = model.lessons.lessons[id] ?? lesson
+        var utterances = markingBreaks(pieces.map(Processor.corrector(glossary, for: latest)), of: latest)
         guard !utterances.isEmpty else { throw Failure.noTranscript }
-        try model.lessons.save(Transcript(utterances: markingBreaks(utterances, of: latest), complete: true), for: id)
+        utterances = await polish(utterances, of: latest, audio: url)
+        var transcript = Transcript(utterances: utterances, complete: true)
+        transcript.topics = TopicSplitter.topics(in: utterances)
+        try model.lessons.save(transcript, for: id)
         model.lessons.discard(model.lessons.hearingURL(id))
         try model.lessons.update(id) { $0.stage = model.library.minutes[id] == nil ? .transcribed : .summarized }
     }
@@ -493,6 +531,56 @@ final class Processor {
                 start: piece.start, end: piece.end, speaker: lesson.speaker(at: piece.start), text: text,
                 full: full == text ? nil : full, doubts: doubts.isEmpty ? nil : doubts)
         }
+    }
+
+    /// 古文の本文や英語の文に直す
+    private func polish(_ utterances: [Utterance], of lesson: Lesson, audio: URL) async -> [Utterance] {
+        var result = utterances
+        if lesson.subject.contains("国語") {
+            show(lesson.id, "古文と漢文の本文を探しています")
+            let heard = result
+            result = await Task.detached(priority: .userInitiated) { ClassicalTexts.apply(to: heard) }.value
+        }
+        if lesson.subject.contains("英語") {
+            show(lesson.id, "英語の文を聞き直しています")
+            result = await EnglishTranscriber.rewrite(result, audio: audio)
+        }
+        return result
+    }
+
+    // MARK: 文字起こしを直す
+
+    private func fix(_ id: String, engine: SummaryEngine) async throws {
+        guard let lesson = model.lessons.lessons[id], var transcript = model.lessons.transcript(id), !transcript.isEmpty else { throw Failure.noTranscript }
+        let words = model.settings.glossary.words(for: lesson.subject)
+        var utterances = transcript.utterances, changed = 0
+        let parts = stride(from: 0, to: utterances.count, by: TranscriptFixer.size).map { $0..<min($0 + TranscriptFixer.size, utterances.count) }
+        for (number, part) in parts.enumerated() {
+            show(id, "AI が聞き間違いを直しています", Double(number) / Double(parts.count))
+            let prompt = TranscriptFixer.prompt(for: utterances[part], subject: lesson.subject, words: words)
+            let output = try await write(prompt, engine: engine, limit: 1500)
+            changed += TranscriptFixer.apply(output, to: &utterances, from: part.lowerBound, count: part.count).count
+            // 途中で止まっても、直した所までは残す
+            transcript.utterances = utterances
+            try model.lessons.save(transcript, for: id)
+        }
+        Journal.write("AI で聞き間違いを直した: \(changed)行")
+    }
+
+    private func compare(_ id: String) async throws {
+        guard let lesson = model.lessons.lessons[id], let transcript = model.lessons.transcript(id), !transcript.isEmpty else { throw Failure.noTranscript }
+        guard let url = model.lessons.audioURL(id) else { throw Failure.noAudio }
+        // 文字起こしのモデルで書いた文を、iPadOS の文字起こしと比べる
+        guard model.readyTranscriber != nil else { throw Failure.noSecondWay }
+        show(id, "もう 1 つのやり方で聞いています", 0)
+        let report: SpeechEngine.Progress = { [weak self] ratio, _ in
+            Task { @MainActor [weak self] in self?.show(id, "もう 1 つのやり方で聞いています", ratio) }
+        }
+        let pieces = try await FileTranscriber.transcribe(url, words: model.settings.glossary.words(for: lesson.subject), progress: report)
+        var new = transcript
+        new.utterances = TranscriptComparer.attach(pieces.map { .init(start: $0.start, end: $0.end, text: $0.text) }, to: transcript.utterances)
+        try model.lessons.save(new, for: id)
+        Journal.write("2 つのやり方で聞き比べた: 違う所 \(new.utterances.filter { $0.other != nil }.count)行")
     }
 
     /// 録音の初めと終わりに入った、休み時間の会話に印を付ける

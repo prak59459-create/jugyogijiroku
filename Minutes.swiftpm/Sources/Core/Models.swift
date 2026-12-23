@@ -51,12 +51,20 @@ struct Utterance: Codable, Hashable, Identifiable {
     var doubts: [String]?
     /// 休み時間の会話など、授業ではない所
     var aside: Bool?
+    /// AI や本文で直す前の文。直していなければ nil。
+    var original: String?
+    /// 別のやり方で聞いた文。同じなら nil。
+    var other: String?
+    /// 声の主。0 が先生、1 から後が生徒。見分けていなければ nil。
+    var voice: Int?
 }
 
 struct Transcript: Codable, Equatable {
     var utterances: [Utterance] = []
     /// 録音全体を授業後に処理したもの。false は録音中の途中結果。
     var complete = false
+    /// 話題の見出し
+    var topics: [Topic]?
 
     var isEmpty: Bool { utterances.allSatisfy { $0.text.isEmpty } }
     /// 休み時間の会話などを除いた、授業の中の発言

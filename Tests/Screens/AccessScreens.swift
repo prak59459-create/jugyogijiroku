@@ -5,18 +5,32 @@ final class AccessScreens: ScreenTest {
     /// 見つかった困る所。1 つずつ直さなくて済むように、最後にまとめて出す。
     private var issues: [String] = []
 
-    func testAudit() throws {
+    /// 遅い Mac では、1 つの試験の時間が足りなくなるので、画面ごとに分ける
+    func testAuditToday() throws {
         waitFor(app.buttons["光の性質"])
         try audit("今日")
+        check()
+    }
+
+    func testAuditMinutes() throws {
+        waitFor(app.buttons["光の性質"])
         scroll(to: app.buttons["光の性質"])
         app.buttons["光の性質"].tap()
         waitFor(app.staticTexts["質疑応答"])
         try audit("議事録")
         select(app.buttons["文字起こし"].firstMatch, toShow: app.staticTexts["いい質問ですね。一つ一つの光は反射の法則どおりに反射しています。"])
         try audit("文字起こし")
+        check()
+    }
+
+    func testAuditHomework() throws {
         open("宿題")
         waitFor(app.staticTexts["実験レポート"])
         try audit("宿題")
+        check()
+    }
+
+    func testAuditSettings() throws {
         open("設定")
         waitFor(app.staticTexts["時間割"])
         try audit("設定")
@@ -26,6 +40,10 @@ final class AccessScreens: ScreenTest {
             app.navigationBars[title].buttons.firstMatch.tap()
             waitFor(app.navigationBars["設定"])
         }
+        check()
+    }
+
+    private func check() {
         XCTAssert(issues.isEmpty, "困る所が \(issues.count) 個ある:\n\(issues.joined(separator: "\n"))")
     }
 
@@ -33,13 +51,16 @@ final class AccessScreens: ScreenTest {
     private func audit(_ page: String) throws {
         let kinds: [XCUIAccessibilityAuditType] = [.dynamicType, .elementDetection, .hitRegion, .sufficientElementDescription, .textClipped, .trait]
         for kind in kinds {
-            for turn in 1... {
-                do {
-                    try audit(page, for: kind)
-                    break
-                } catch {
-                    if turn == 5 { throw error }
-                    sleep(10)
+            try XCTContext.runActivity(named: "\(page) の検査 \(kind.rawValue)") { _ in
+                for turn in 1... {
+                    do {
+                        try audit(page, for: kind)
+                        break
+                    } catch {
+                        photo("audit-\(page)-\(kind.rawValue)-\(turn)")
+                        if turn == 3 { throw error }
+                        sleep(10)
+                    }
                 }
             }
         }

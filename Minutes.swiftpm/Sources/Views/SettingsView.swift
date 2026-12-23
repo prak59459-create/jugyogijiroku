@@ -453,6 +453,8 @@ private struct TemplateEditor: View {
 
 private struct GlossaryEditor: View {
     @Environment(AppModel.self) private var model
+    @State private var isImporting = false
+    @State private var isChoosingLists = false
 
     var body: some View {
         @Bindable var model = model
@@ -478,6 +480,134 @@ private struct GlossaryEditor: View {
             }
         }
         .navigationTitle("専門用語の辞書")
+        .toolbar {
+            Menu("まとめて足す", systemImage: "text.badge.plus") {
+                Button("目次や単元の名前から足す", systemImage: "doc.on.clipboard") { isImporting = true }
+                Button("教科書によく出る用語を入れる", systemImage: "books.vertical") { isChoosingLists = true }
+            }
+        }
+        .sheet(isPresented: $isImporting) { TermImport() }
+        .sheet(isPresented: $isChoosingLists) { TermLists() }
+    }
+}
+
+/// 目次や単元の名前を貼って、出てきそうな用語をまとめて足す
+private struct TermImport: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var subject = ""
+    @State private var candidates: [String] = []
+    @State private var chosen: Set<String> = []
+    @State private var isAsking = false
+    @State private var problem: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("目次や単元の名前を貼る", text: $text, axis: .vertical).lineLimit(4...12)
+                    SubjectPicker(subject: $subject)
+                    Button("用語を取り出す", systemImage: "text.magnifyingglass") { add(TermExtractor.terms(in: text, known: known)) }
+                        .disabled(text.isEmpty)
+                    Button("AI に、出てきそうな用語を考えさせる", systemImage: "sparkles") { ask() }
+                        .disabled(text.isEmpty || isAsking)
+                    if isAsking { ProgressView() }
+                    if let problem { Text(problem).foregroundStyle(.red) }
+                } footer: {
+                    Text("教科書の目次の写真から文字をコピーして貼ることもできます。AI は端末の中で考え、外には送りません（外の AI を選んでいる時は、その AI に送ります）。")
+                }
+                if !candidates.isEmpty {
+                    Section("足す用語（\(chosen.count)）") {
+                        ForEach(candidates, id: \.self) { word in
+                            Toggle(word, isOn: Binding(get: { chosen.contains(word) }, set: { if $0 { chosen.insert(word) } else { chosen.remove(word) } }))
+                        }
+                    }
+                }
+            }
+            .navigationTitle("目次から用語を足す")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("やめる") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("足す") {
+                        model.settings.glossary.add(candidates.filter { chosen.contains($0) }, subject: subject)
+                        dismiss()
+                    }
+                    .disabled(chosen.isEmpty)
+                }
+            }
+            .onAppear { if subject.isEmpty { subject = model.settings.subjects.first ?? "" } }
+        }
+    }
+
+    private var known: Set<String> { Set(model.settings.glossary.words(for: subject)) }
+
+    private func add(_ words: [String]) {
+        for word in words where !candidates.contains(word) && !known.contains(word) {
+            candidates.append(word)
+            chosen.insert(word)
+        }
+    }
+
+    private func ask() {
+        isAsking = true
+        problem = nil
+        let prompt = Prompt(
+            system: "あなたは、学校の授業に詳しい先生です。",
+            user: "次は\(subject)の教科書の目次か、単元の名前です。この授業で先生が話しそうな専門用語を、1 行に 1 つずつ、30 個まで書いてください。説明や番号は書かないでください。\n\n\(text.prefix(1500))")
+        Task {
+            do {
+                let output = try await model.processor.ask(prompt, limit: 400)
+                add(output.components(separatedBy: .newlines).flatMap { Letters.runs(of: $0) }.filter { $0.count >= 2 && $0.count <= 20 })
+            } catch {
+                problem = error.localizedDescription
+            }
+            isAsking = false
+        }
+    }
+}
+
+/// 中学・高校の教科書によく出る用語を、科目ごとにまとめて入れる
+private struct TermLists: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var chosen: Set<String> = []
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(SchoolTerms.groups) { group in
+                        Toggle(isOn: Binding(get: { chosen.contains(group.id) }, set: { if $0 { chosen.insert(group.id) } else { chosen.remove(group.id) } })) {
+                            Text(group.name)
+                            Text("\(group.words.count) 語。\(subject(of: group).isEmpty ? "全科目" : "「\(subject(of: group))」の授業")で使います。")
+                        }
+                    }
+                } footer: {
+                    Text("文字起こしと議事録の手がかりになります。入れた用語は、辞書の画面で消せます。")
+                }
+            }
+            .navigationTitle("よく出る用語を入れる")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("やめる") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("入れる") {
+                        for group in SchoolTerms.groups where chosen.contains(group.id) {
+                            model.settings.glossary.add(group.words, subject: subject(of: group))
+                        }
+                        dismiss()
+                    }
+                    .disabled(chosen.isEmpty)
+                }
+            }
+        }
+    }
+
+    /// 時間割にない科目の名前なら、全科目で使う
+    private func subject(of group: SchoolTerms.Group) -> String {
+        model.settings.subjects.contains(group.subject) ? group.subject : ""
     }
 }
 

@@ -112,8 +112,11 @@ import Testing
         #expect(kept.map(\.text) == ["またぐ", "中", "後ろにまたぐ"])
         #expect(kept.map(\.start) == [0, 40, 89] && kept.map(\.end) == [2, 50, 90])
 
-        #expect(shift.applied(to: "- 光は直進する。[02:40][00:05]") == "- 光は直進する。[02:30]")
-        #expect(shift.applied(to: "- 範囲 [01:00-01:30]") == "- 範囲 [00:50-01:20]")
+        // 切り取った所の時刻は消す
+        let longer = TimeShift(start: 10, end: 300)
+        #expect(longer.applied(to: "- 光は直進する。[02:40][00:05]") == "- 光は直進する。[02:30]")
+        #expect(longer.applied(to: "- 範囲 [01:00-01:30]") == "- 範囲 [00:50-01:20]")
+        #expect(shift.applied(to: "- 後ろ [02:40]") == "- 後ろ ")
         // 前に足した時は、後ろへずれる
         #expect(TimeShift(start: -30).applied(to: "- 宿題 [00:10]") == "- 宿題 [00:40]")
     }
