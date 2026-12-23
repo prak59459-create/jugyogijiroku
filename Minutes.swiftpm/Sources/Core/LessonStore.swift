@@ -125,10 +125,11 @@ final class LessonStore {
     /// 議事録を、途中まで書いた所
     func writingURL(_ id: String) -> URL? { folders[id]?.appending(path: Name.writing) }
 
+    func exists(_ file: URL?) -> Bool { file.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+
     /// 最後までできたか、最初からやり直す時に消す
     func discard(_ file: URL?) {
-        guard let file, FileManager.default.fileExists(atPath: file.path) else { return }
-        try? FileManager.default.removeItem(at: file)
+        if let file, exists(file) { try? FileManager.default.removeItem(at: file) }
     }
 
     // MARK: AI が考えたこと

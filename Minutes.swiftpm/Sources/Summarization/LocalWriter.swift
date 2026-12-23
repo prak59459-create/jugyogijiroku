@@ -2,7 +2,7 @@ import Foundation
 
 /// 端末内の GGUF モデルで議事録を書く。計算は Engine で行い、GPU が使えない時は CPU を使う。
 enum LocalWriter {
-    enum Failure: LocalizedError {
+    enum Failure: Guided {
         case load(String)
         case memory
         case compute(String)
@@ -16,6 +16,17 @@ enum LocalWriter {
             case .unfinished: "AI の出力が長すぎて終わりませんでした。もう一度作ってください。"
             }
         }
+
+        var step: NextStep? {
+            switch self {
+            case .load: .models
+            case .memory, .compute, .unfinished: .again
+            }
+        }
+
+        var isMemory: Bool {
+            if case .memory = self { true } else { false }
+        }
     }
 
     struct Options: Sendable {
@@ -27,6 +38,8 @@ enum LocalWriter {
         /// 上限がないと、1.7B のモデルは下書きを繰り返して答えに進まないことがある。
         var thinkingTokens = 2000
         var answerTokens = 4000
+        /// 長さの上限まで書いた時に、失敗にせず、そこまでを返す
+        var cutsLong = false
         /// 途中まで書いた答えを見て、もう十分なら true を返す
         var isFinished: @Sendable (String) -> Bool = { _ in false }
 
@@ -164,6 +177,7 @@ enum LocalWriter {
             if count % interval == 0 { progress(.writing(answer.text)) }
             try add([token])
         }
+        if options.cutsLong { return answer.text }
         // 続きから書いても終わらないので、次は最初から書く
         if let saved { try? FileManager.default.removeItem(at: saved) }
         throw Failure.unfinished

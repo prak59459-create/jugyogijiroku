@@ -15,10 +15,11 @@ struct RootView: View {
             if model.recorder.isActive { RecordingBar() }
         }
         .fullScreenCover(isPresented: $model.showsRecorder) { RecordingView() }
-        .alert("できませんでした", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
-            Button("OK") {}
+        .alert("できませんでした", isPresented: Binding(get: { model.trouble != nil }, set: { if !$0 { model.trouble = nil } }), presenting: model.trouble) { trouble in
+            if let step = trouble.step, step != .again { Button(step.label) { model.take(step) } }
+            Button("閉じる", role: .cancel) {}
         } message: {
-            Text(model.problem ?? "")
+            Text($0.message)
         }
     }
 }

@@ -58,7 +58,7 @@ enum MinutesText {
         var body: String
     }
 
-    enum OutputError: LocalizedError {
+    enum OutputError: Guided {
         case unfinished
         case empty
 
@@ -68,6 +68,8 @@ enum MinutesText {
             case .empty: "AI が議事録を書けませんでした。"
             }
         }
+
+        var step: NextStep? { .again }
     }
 
     /// AI の出力を、決めた見出しと順番に揃える。

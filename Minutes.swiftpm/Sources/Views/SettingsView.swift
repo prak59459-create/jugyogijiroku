@@ -6,12 +6,12 @@ struct SettingsView: View {
 
     var body: some View {
         @Bindable var model = model
-        NavigationStack {
+        NavigationStack(path: $model.settingsPath) {
             Form {
                 Section("授業") {
-                    NavigationLink("時間割") { TimetableEditor() }
-                    NavigationLink("科目と議事録の項目") { TemplateList() }
-                    NavigationLink("専門用語の辞書") { GlossaryEditor() }
+                    NavigationLink("時間割", value: SettingsPage.timetable)
+                    NavigationLink("科目と議事録の項目", value: SettingsPage.templates)
+                    NavigationLink("専門用語の辞書", value: SettingsPage.glossary)
                 }
                 Section {
                     Toggle("録音中に文字起こしを表示", isOn: $model.settings.liveTranscription)
@@ -30,42 +30,23 @@ struct SettingsView: View {
                     Text("録音や処理の間は、自動ロックの時間が過ぎても画面を消さず、代わりに真っ暗にします。暗い間は録音だけを続け、文字起こしは授業の後にします。触ると戻ります。")
                 }
                 Section {
-                    LocalModelStatus(store: model.transcriber)
-                    if model.transcriber.state == .ready { Toggle("「えー」「あのー」などを省く", isOn: $model.settings.omitsFillers) }
-                } header: {
-                    Text("文字起こし（\(model.transcriber.model.name)）")
-                } footer: {
-                    Text("モデルを入れると、授業の後の文字起こしが、iPadOS のものからこのモデルに変わります。音声は iPad の外に出ません。前の授業は、「その他」の「文字起こしをやり直す」で作り直せます。")
-                }
-                Section {
                     Picker("使う AI", selection: $model.settings.engine) {
                         ForEach(SummaryEngine.allCases) { Text($0.label).tag($0) }
                     }
                     Toggle("録音の後に自動で作る", isOn: $model.settings.autoSummary)
+                    NavigationLink(value: SettingsPage.models) {
+                        LabeledContent("端末内の AI のモデル", value: installed)
+                    }
                 } header: {
-                    Text("議事録")
+                    Text("文字起こしと議事録")
                 } footer: {
                     Text("アプリを開いている間に作ります。OpenAI と Groq は、下の「外の AI」で API キーを入れると使えます。")
                 }
-                Section {
-                    Picker("モデル", selection: $model.settings.writer) {
-                        ForEach(WriterModel.allCases) { Text($0.model.name).tag($0) }
-                    }
-                    LocalModelStatus(store: model.writer)
-                    if model.settings.writer == .lfm3 { Toggle("考えてから書く", isOn: $model.settings.thinks) }
-                } header: {
-                    Text("端末内の AI")
-                } footer: {
-                    switch model.settings.writer {
-                    case .bonsai: Text("いちばん正確に書けるモデルです。その分、時間がかかります。")
-                    case .lfm3: Text("軽いモデルです。「考えてから書く」と、時間はかかりますが、聞き間違いや締切の日付に強くなります。")
-                    }
-                }
                 Section("外の AI") {
-                    NavigationLink("OpenAI") { CloudSettings(engine: .openAI) }
-                    NavigationLink("Groq") { CloudSettings(engine: .groq) }
-                    NavigationLink("ChatGPT、Claude、Manus から読む (MCP)") { SyncSettings() }
-                    NavigationLink("伏せる名前") { NamesEditor() }
+                    NavigationLink("OpenAI", value: SettingsPage.openAI)
+                    NavigationLink("Groq", value: SettingsPage.groq)
+                    NavigationLink("ChatGPT、Claude、Manus から読む (MCP)", value: SettingsPage.mcp)
+                    NavigationLink("伏せる名前", value: SettingsPage.names)
                 }
                 Section {
                     Toggle("アプリのキーボードを使う", isOn: $model.settings.appKeyboard)
@@ -75,6 +56,10 @@ struct SettingsView: View {
                     Text("Swift Playground では iPad のキーボードが出ないことがあるので、アプリの中のキーボードで打ちます。")
                 }
                 BackupSection()
+                Section("この iPad") {
+                    NavigationLink("容量", value: SettingsPage.storage)
+                    NavigationLink("うまく動かない時", value: SettingsPage.device)
+                }
                 if !model.library.unreadable.isEmpty {
                     Section("読めなかったファイル") {
                         ForEach(model.library.unreadable, id: \.self) { Text($0) }
@@ -82,7 +67,26 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("設定")
+            .navigationDestination(for: SettingsPage.self) { page in
+                switch page {
+                case .timetable: TimetableEditor()
+                case .templates: TemplateList()
+                case .glossary: GlossaryEditor()
+                case .models: ModelsPage()
+                case .openAI: CloudSettings(engine: .openAI)
+                case .groq: CloudSettings(engine: .groq)
+                case .mcp: SyncSettings()
+                case .names: NamesEditor()
+                case .storage: StoragePage()
+                case .device: DevicePage()
+                }
+            }
         }
+    }
+
+    private var installed: String {
+        let count = model.models.filter { $0.state == .ready }.count
+        return count == 0 ? "入っていません" : "\(count)個"
     }
 }
 
@@ -108,52 +112,30 @@ private struct BackupSection: View {
                     }
                 }
                 Button("今すぐ保存") { backup.saveNow() }
+                if backup.isRehearsing {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("別の場所に戻して、確かめています")
+                    }
+                } else {
+                    Button("元に戻せるか確かめる") { rehearse() }
+                    if let rehearsal = backup.rehearsal {
+                        Label("\(rehearsal.date.formatted(.dateTime.month().day())): \(rehearsal.label)", systemImage: rehearsal.isGood ? "checkmark.circle" : "exclamationmark.triangle")
+                            .foregroundStyle(rehearsal.isGood ? Color.secondary : .red)
+                    }
+                }
             }
             FolderButton(title: backup.place == nil ? "保存先を選ぶ" : "保存先を変える")
         } header: {
             Text("データの保存")
         } footer: {
-            Text("変わるたびに、「ファイル」の中の「授業議事録」にも自動で保存します。アプリを入れ直した時や新しい iPad では、そのフォルダを選ぶと元に戻ります。消したものは、30日の間「ゴミ箱」に残ります。")
+            Text("変わるたびに、「ファイル」の中の「授業議事録」にも自動で保存します。アプリを入れ直した時や新しい iPad では、そのフォルダを選ぶと元に戻ります。消したものは、30日の間「ゴミ箱」に残ります。元に戻せるかは、\(BackupRehearsal.interval)日ごとに自動でも確かめます。")
         }
     }
-}
 
-/// 端末内のモデルの状態と、入れる・消す操作
-struct LocalModelStatus: View {
-    var store: ModelStore
-    @Environment(AppModel.self) private var model
-    @State private var confirmsDelete = false
-
-    var body: some View {
-        let size = ByteCountFormatStyle(style: .file).format(store.model.bytes)
-        switch store.state {
-        case .missing:
-            Button("モデルを入れる（\(size)）") { store.install() }
-            Link("利用条件", destination: store.model.page)
-        case .downloading(let ratio):
-            ProgressView(value: ratio) { Text("ダウンロード中 \(Int(ratio * 100))%（アプリを開いたままにしてください）") }
-            Button("やめる") { store.cancel() }
-        case .verifying:
-            HStack(spacing: 10) {
-                ProgressView()
-                Text("壊れていないか確かめています")
-            }
-        case .converting(let ratio):
-            ProgressView(value: ratio) { Text("使える形に変えています \(Int(ratio * 100))%（アプリを開いたままにしてください）") }
-        case .ready:
-            HStack {
-                Label("入っています", systemImage: "checkmark.circle.fill")
-                Spacer()
-                Button("消す", role: .destructive) { confirmsDelete = true }
-            }
-            .confirmationDialog("モデルを消しますか？", isPresented: $confirmsDelete, titleVisibility: .visible) {
-                Button("消す", role: .destructive) { model.delete(store) }
-            } message: {
-                Text("文字起こしと議事録は消えません。使う時は、もう一度ダウンロードします。")
-            }
-        case .failed(let reason):
-            Text(reason).foregroundStyle(.red)
-            Button("もう一度") { store.install() }
+    private func rehearse() {
+        Task {
+            do { try await model.backup.rehearse() } catch { model.report(error) }
         }
     }
 }
@@ -174,10 +156,11 @@ private struct TimetableEditor: View {
                     GridRow {
                         Text("")
                         ForEach(weekdays, id: \.self) { Text(Day.weekdayNames[$0 - 1]).font(.headline).frame(maxWidth: .infinity) }
+                            .accessibilityHidden(true)
                     }
                     ForEach(periods) { period in
                         GridRow {
-                            Text("\(period.number)").font(.headline)
+                            Text("\(period.number)").font(.headline).accessibilityHidden(true)
                             ForEach(weekdays, id: \.self) { cell(weekday: $0, period: period.number) }
                         }
                     }
@@ -189,9 +172,9 @@ private struct TimetableEditor: View {
                     HStack {
                         Text("\(period.number)時間目")
                         Spacer()
-                        TimePicker(minutes: $period.start)
-                        Text("–")
-                        TimePicker(minutes: $period.end)
+                        TimePicker(name: "始まり", minutes: $period.start)
+                        Text("–").accessibilityHidden(true)
+                        TimePicker(name: "終わり", minutes: $period.end)
                     }
                 }
                 Stepper("1日\(periods.count)時間", value: Binding(get: { periods.count }, set: setCount), in: 1...10)
@@ -213,6 +196,7 @@ private struct TimetableEditor: View {
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, minHeight: 40)
                 .background(Paper.rule.opacity(subject.isEmpty ? 0.3 : 0.8), in: .rect(cornerRadius: 8))
+                .accessibilityLabel("\(Day.weekdayNames[weekday - 1])曜 \(period)時間目、\(subject.isEmpty ? "なし" : subject)")
         }
         .tint(Paper.ink)
     }
@@ -230,10 +214,11 @@ private struct TimetableEditor: View {
 
 /// 0時からの分を時刻として選ぶ
 private struct TimePicker: View {
+    var name: String
     @Binding var minutes: Int
 
     var body: some View {
-        DatePicker("", selection: Binding(
+        DatePicker(name, selection: Binding(
             get: { Day.calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date()) ?? Date() },
             set: { minutes = Timetable.minutes(of: $0) }), displayedComponents: .hourAndMinute)
             .labelsHidden()

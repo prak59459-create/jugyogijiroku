@@ -1,7 +1,7 @@
 import Foundation
 
 /// 外の AI に断られたか、書いている途中で失敗した
-struct CloudFailure: LocalizedError, Equatable {
+struct CloudFailure: Guided, Equatable {
     enum Reason: Equatable {
         case key
         /// 使える量の上限に達した。秒数は、また使えるようになるまでの時間（分からない時は nil）。
@@ -26,6 +26,14 @@ struct CloudFailure: LocalizedError, Equatable {
         case .server(let status, let message): return "\(service) のエラー（\(status)）: \(message)"
         case .stopped(let message): return "\(service) のエラー: \(message)"
         case .unfinished(let reason): return "\(service) の出力が途中で終わりました（\(reason)）。"
+        }
+    }
+
+    var step: NextStep? {
+        switch reason {
+        case .key: service == GroqWriter.service ? .groqKey : .openAIKey
+        case .quota: .engine
+        case .server, .stopped, .unfinished: .again
         }
     }
 }

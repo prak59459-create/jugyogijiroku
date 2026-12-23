@@ -19,7 +19,7 @@ struct SpeechEngine: Sendable {
     /// 録音全体を文字にする間の様子。終わった割合と、新しくできた文を渡す。最初からやり直す時は、割合を 0 にする。
     typealias Progress = @Sendable (Double, [Piece]) -> Void
 
-    enum Failure: LocalizedError {
+    enum Failure: Guided {
         case unsupported
         case notInstalled
 
@@ -27,6 +27,13 @@ struct SpeechEngine: Sendable {
             switch self {
             case .unsupported: "この iPad では日本語の文字起こしが使えません。"
             case .notInstalled: "文字起こしのデータがまだ入っていません。インターネットにつないでください。"
+            }
+        }
+
+        var step: NextStep? {
+            switch self {
+            case .unsupported: .models
+            case .notInstalled: .again
             }
         }
     }

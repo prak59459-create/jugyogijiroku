@@ -10,6 +10,8 @@ final class Processor {
         var label: String
         /// 分からない時は nil
         var ratio: Double?
+        /// 残り時間（「あと約6分」など）
+        var left: String?
     }
 
     /// 処理している授業の、これまでにできた分
@@ -27,11 +29,17 @@ final class Processor {
         case summarize(SummaryEngine)
     }
 
-    enum Failure: LocalizedError {
+    enum Failure: Guided {
         case noAudio
         case noTranscript
         case noKey(SummaryEngine)
         case noModel
+        /// 軽くできる所まで軽くしても、最後まで動かなかった
+        case tooHeavy
+        /// 録音中に、端末内の AI に頼んだ
+        case recording
+        /// 試しに頼んだ答えが、おかしかった
+        case wrong
 
         var errorDescription: String? {
             switch self {
@@ -39,6 +47,21 @@ final class Processor {
             case .noTranscript: "声を聞き取れませんでした。"
             case .noKey(let engine): "\(engine.label) の API キーを設定してください。"
             case .noModel: "議事録を作るモデルを入れてください。"
+            case .tooHeavy: "メモリが足りず、端末内の AI が最後まで動きませんでした。ほかのアプリを閉じてから、もう一度試してください。"
+            case .recording: "録音中は、端末内の AI を使えません。録音が終わってから試してください。"
+            case .wrong: "モデルの答えが正しくありませんでした。"
+            }
+        }
+
+        var step: NextStep? {
+            switch self {
+            case .noAudio: nil
+            case .noTranscript: .again
+            case .noKey(let engine): engine.step
+            case .noModel: .models
+            case .tooHeavy: .forgive
+            case .recording: nil
+            case .wrong: .models
             }
         }
     }
@@ -48,6 +71,8 @@ final class Processor {
     private(set) var draft: Draft?
     /// 録音を文字にしている授業
     private(set) var hearing: String?
+    /// 速さとメモリの記録
+    let device: DeviceStore
 
     @ObservationIgnored private unowned let model: AppModel
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -58,9 +83,12 @@ final class Processor {
     @ObservationIgnored private var isHeld = false
     /// 処理中に裏へ回った。その時の失敗は、前面に戻ったらやり直す。
     @ObservationIgnored private var wasInBackground = false
+    /// 利用者が待っている頼みごとの順番
+    @ObservationIgnored private var asking: [UUID] = []
 
-    init(model: AppModel) {
+    init(model: AppModel, device: DeviceStore) {
         self.model = model
+        self.device = device
         // 充電を始めた時に、待っていた分を始める
         for name in PowerState.changes {
             _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -76,13 +104,22 @@ final class Processor {
         if activity?.lessonID != id { model.lessons.discard(work == .transcribe ? model.lessons.hearingURL(id) : model.lessons.writingURL(id)) }
         requests.removeAll { $0.id == id && $0.work == work }
         requests.append((id, work))
-        try? model.lessons.update(id) { $0.failure = nil }
+        try? model.lessons.update(id) { $0.fail(nil) }
+        kick()
+    }
+
+    /// 失敗した授業を、止まった所の続きから、もう一度進める
+    func retry(_ id: String) {
+        guard let lesson = model.lessons.lessons[id] else { return }
+        let work = lesson.stage == .recorded ? Work.transcribe : .summarize(model.settings.engine)
+        if !requests.contains(where: { $0.id == id }) { requests.append((id, work)) }
+        try? model.lessons.update(id) { $0.fail(nil) }
         kick()
     }
 
     func cancel() {
         requests.removeAll()
-        if let id = activity?.lessonID { try? model.lessons.update(id) { $0.failure = "中止しました。" } }
+        if let id = activity?.lessonID { try? model.lessons.update(id) { $0.fail(Trouble("中止しました。", step: .again)) } }
         interrupt()
     }
 
@@ -96,7 +133,7 @@ final class Processor {
     func becameActive() {
         isForeground = true
         control?.setPaused(false)
-        if activity != nil { crashMark = activity?.lessonID }
+        device.setAway(false)
         kick()
     }
 
@@ -104,8 +141,7 @@ final class Processor {
         isForeground = false
         wasInBackground = true
         control?.setPaused(true)
-        // 裏にいる間に終了させられるのは異常ではない
-        crashMark = nil
+        device.setAway(true)
     }
 
     /// 録音の間は処理を止め、モデルのメモリも空ける
@@ -126,13 +162,18 @@ final class Processor {
 
     /// 起動した時に、前回が処理の途中で終わっていないかを確かめる。
     /// Swift Playground の停止ボタンで止めただけのことが多いので、1 回目は続きからやり直す。
-    /// 続けて終わった時は、メモリ不足で落ちている恐れがあるので、自動では繰り返さない。
+    /// 続けて落ちた時は、メモリ不足の恐れがあるので、軽いやり方に変える。
     func checkLastRun() {
-        guard let id = crashMark else { return lastCrash = nil }
-        crashMark = nil
-        if lastCrash != id, isUnfinished(id) { return lastCrash = id }
-        lastCrash = nil
-        try? model.lessons.update(id) { $0.failure = "前回、処理の途中でアプリが終了しました。メモリ不足の可能性があります。ほかのアプリを閉じてからやり直してください。" }
+        guard let run = device.change({ $0.recover() }) else { return }
+        Journal.write("前回は、\(run.kind.label)（\(run.engine)）の途中でアプリが終了した")
+        guard device.record.crashes(of: run) >= 2, run.isAsked || isUnfinished(run.lessonID) else { return }
+        if !lighten(run, by: 4), !run.isAsked { try? model.lessons.update(run.lessonID) { $0.fail(Trouble(Failure.tooHeavy)) } }
+    }
+
+    private func lighten(_ run: DeviceRecord.Run, by factor: Int) -> Bool {
+        let isLighter = device.change { $0.lighten(run, by: factor) }
+        Journal.write(isLighter ? "軽いやり方に変える: 一度に聞く数 \(device.record.clips)、使わないモデル \(device.record.tired.sorted())" : "もう軽くできない")
+        return isLighter
     }
 
     /// 頼まれなくても続きから進む授業かどうか
@@ -144,48 +185,50 @@ final class Processor {
         }
     }
 
-    /// いま処理している授業。処理中にアプリが終わると残る。
-    private var crashMark: String? {
-        get { UserDefaults.standard.string(forKey: "processing") }
-        set { UserDefaults.standard.set(newValue, forKey: "processing") }
-    }
-
-    /// 前回の処理の途中で終わったため、いまやり直している授業
-    private var lastCrash: String? {
-        get { UserDefaults.standard.string(forKey: "retrying") }
-        set { UserDefaults.standard.set(newValue, forKey: "retrying") }
-    }
-
     // MARK: 順番に処理する
 
     /// 次の処理があれば始める。何度呼んでもよい。
     func kick() {
-        guard task == nil, isForeground, !isHeld else { return }
+        guard task == nil, isForeground, !isHeld, asking.isEmpty else { return }
         guard let (id, work) = next() else { return }
         requests.removeAll { $0.id == id && $0.work == work }
         wasInBackground = false
-        crashMark = id
         draft = Draft(lessonID: id)
         KeepAwake.set(.processing, true)
         task = Task {
+            var end = DeviceRecord.Run.End.done
             do {
                 try await run(work, id: id)
-                try model.lessons.update(id) { $0.failure = nil }
+                try model.lessons.update(id) { $0.fail(nil) }
             } catch {
-                let stopped = error is CancellationError || Task.isCancelled || wasInBackground
-                if !stopped { try? model.lessons.update(id) { $0.failure = error.localizedDescription } }
-                // 録音や裏へ回ったことで止まった依頼は、後でやり直す
-                if stopped, model.lessons.lessons[id]?.failure == nil, !isAutomatic(id, work) { requests.append((id, work)) }
+                end = failed(error, id: id, work: work)
             }
+            device.finish(end, written: draft?.minutes.count ?? 0)
             activity = nil
             draft = nil
             control = nil
-            crashMark = nil
-            if lastCrash == id { lastCrash = nil }
             task = nil
             KeepAwake.set(.processing, false)
             kick()
         }
+    }
+
+    /// 失敗した時に、後でやり直すか、軽いやり方に変えるか、理由を残すかを決める
+    private func failed(_ error: any Error, id: String, work: Work) -> DeviceRecord.Run.End {
+        // 録音や裏へ回ったことで止まった依頼は、後でやり直す
+        let stopped = error is CancellationError || Task.isCancelled || wasInBackground
+        let isMemory = (error as? any Guided)?.isMemory == true
+        if !stopped {
+            Journal.write("失敗: \(error.localizedDescription)")
+            // 途中までの分は残っているので、軽いやり方で、続きからすぐに進める
+            if !isMemory {
+                try? model.lessons.update(id) { $0.fail(Trouble(error)) }
+            } else if let run = device.record.current, !lighten(run, by: 2) {
+                try? model.lessons.update(id) { $0.fail(Trouble(Failure.tooHeavy)) }
+            }
+        }
+        if stopped || isMemory, model.lessons.lessons[id]?.failure == nil, !isAutomatic(id, work) { requests.append((id, work)) }
+        return stopped ? .stopped : isMemory ? .memory : .failed
     }
 
     /// 電池や温度のために、頼まれていない処理を後にしている理由
@@ -232,10 +275,136 @@ final class Processor {
         }
     }
 
-    private func show(_ id: String, _ label: String, _ ratio: Double? = nil) {
+    /// ratio は画面に出す割合。hint は、画面には出さないが、残り時間を見積もるための割合。
+    private func show(_ id: String, _ label: String, _ ratio: Double? = nil, hint: Double? = nil) {
         // 1% より細かい動きでは描き直さない
-        let new = Activity(lessonID: id, label: label, ratio: ratio.map { ($0 * 100).rounded(.down) / 100 })
+        let new = Activity(lessonID: id, label: label, ratio: ratio.map { ($0 * 100).rounded(.down) / 100 }, left: device.left(ratio: ratio ?? hint))
         if new != activity { activity = new }
+    }
+
+    // MARK: 利用者が待っている頼みごと
+
+    /// 授業の処理を止めて、先に AI に頼む。止めた処理は、後で続きから進む。
+    /// limit は、書く長さの上限（トークン）。端末内の AI は、そこまで書いたら途中でも終える。
+    func ask(
+        _ prompt: Prompt, limit: Int = 1500, engine: SummaryEngine? = nil, progress: @escaping @MainActor (GenerationProgress) -> Void = { _ in }
+    ) async throws -> String {
+        let engine = engine ?? model.settings.engine
+        guard engine == .local else {
+            guard let key = engine.key.flatMap(Keychain.read) else { throw Failure.noKey(engine) }
+            return try await askOutside(prompt, engine: engine, key: key, progress: progress)
+        }
+        guard let store = model.readyWriter else { throw model.hasTiredWriter ? Failure.tooHeavy : .noModel }
+        return try await ask(prompt, of: store, limit: limit, as: DeviceRecord.Run.asked, progress: progress)
+    }
+
+    private func askOutside(
+        _ prompt: Prompt, engine: SummaryEngine, key: String, progress: @escaping @MainActor (GenerationProgress) -> Void
+    ) async throws -> String {
+        try model.library.updateNames { $0.detect(in: prompt.user) }
+        let names = model.library.names, settings = model.settings
+        let masked = Prompt(system: names.mask(prompt.system), user: names.mask(prompt.user))
+        let report: @Sendable (GenerationProgress) -> Void = { new in Task { @MainActor in progress(new.map(names.unmask)) } }
+        let output: String
+        if engine == .groq {
+            output = try await GroqWriter(model: settings.groqModel, key: key, progress: report).answer(masked)
+        } else {
+            output = try await OpenAIWriter.generate(prompt: masked, model: settings.openAIModel, key: key, progress: report)
+        }
+        return names.unmask(output)
+    }
+
+    private func ask(
+        _ prompt: Prompt, of store: ModelStore, limit: Int, as purpose: String, progress: @escaping @MainActor (GenerationProgress) -> Void
+    ) async throws -> String {
+        try await inTurn {
+            let control = GenerationControl()
+            self.control = control
+            var options = LocalWriter.Options(for: store.model.chat ?? .bonsai)
+            options.thinkingTokens = 0
+            options.answerTokens = limit
+            options.cutsLong = true
+            device.begin(.init(lessonID: purpose, kind: .writing, engine: store.model.name, length: Double(prompt.count)))
+            let report: @Sendable (GenerationProgress) -> Void = { [weak self] new in
+                Task { @MainActor [weak self] in
+                    if let stage = new.stage { self?.device.move(to: stage) }
+                    progress(new)
+                }
+            }
+            do {
+                let output = try await withTaskCancellationHandler {
+                    try await LocalWriter.generate(
+                        model: store.model, in: store.folder, prompt: prompt, options: options, control: control, progress: report)
+                } onCancel: {
+                    control.cancel()
+                }
+                device.finish(.done, written: output.count)
+                return output
+            } catch {
+                endAsking(error)
+                throw error
+            }
+        }
+    }
+
+    private func endAsking(_ error: any Error) {
+        guard let run = device.record.current else { return }
+        let isMemory = (error as? any Guided)?.isMemory == true
+        if isMemory { _ = lighten(run, by: 2) }
+        device.finish(error is CancellationError ? .stopped : isMemory ? .memory : .failed)
+    }
+
+    /// 端末内の AI は 1 つずつしか動かせないので、授業の処理を止め、前の頼みごとが終わるのを待ってから始める
+    private func inTurn<T>(_ work: () async throws -> T) async throws -> T {
+        guard !isHeld else { throw Failure.recording }
+        let turn = UUID()
+        asking.append(turn)
+        KeepAwake.set(.asking, true)
+        defer {
+            asking.removeAll { $0 == turn }
+            control = nil
+            if asking.isEmpty { KeepAwake.set(.asking, false) }
+            kick()
+        }
+        if task != nil { interrupt() }
+        while task != nil || asking.first != turn { try await Task.sleep(for: .milliseconds(50)) }
+        guard !isHeld else { throw Failure.recording }
+        return try await work()
+    }
+
+    // MARK: 動くかを試す
+
+    /// 入れたモデルに短い仕事をさせて、この iPad で最後まで動くかと、速さを確かめる
+    func tryOut(_ store: ModelStore) async throws {
+        guard store.model.chat != nil else { return try await tryHearing(store) }
+        let words = "光が鏡に当たると、入射角と反射角は等しい。これを反射の法則と言います。"
+        let prompt = Prompt(system: "あなたは日本語の文章を写す係です。", user: "次の文を、1文字も変えずに、そのまま1回だけ書いてください。\n\n\(words)")
+        let output = try await ask(prompt, of: store, limit: 80, as: DeviceRecord.Run.trial) { _ in }
+        guard output.contains("反射の法則") else { throw Failure.wrong }
+    }
+
+    private func tryHearing(_ store: ModelStore) async throws {
+        let sample = try await SpeechSample.make("今日は、光の反射について勉強します。鏡に当たった光は、同じ角度で跳ね返ります。")
+        defer { try? FileManager.default.removeItem(at: sample.file) }
+        try await inTurn {
+            let control = GenerationControl()
+            self.control = control
+            device.begin(.init(lessonID: DeviceRecord.Run.trial, kind: .hearing, engine: store.model.name, length: sample.seconds))
+            let report: SpeechEngine.Progress = { [weak self] ratio, _ in
+                Task { @MainActor [weak self] in if ratio > 0 { self?.device.move(to: .hearing) } }
+            }
+            do {
+                let pieces = try await LocalTranscriber.transcribe(
+                    sample.file, weights: store.weights, options: .init(group: device.record.clips), control: control, progress: report)
+                let text = pieces.map(\.text).joined()
+                device.finish(.done, written: text.count)
+                // 声を作れない iPad では、音だけの録音で動くことを確かめる
+                if sample.isSpeech, !text.contains("光") { throw Failure.wrong }
+            } catch {
+                endAsking(error)
+                throw error
+            }
+        }
     }
 
     // MARK: 圧縮
@@ -273,13 +442,15 @@ final class Processor {
             Task { @MainActor [weak self] in self?.heard(utterances, ratio, of: id) }
         }
         let pieces: [SpeechEngine.Piece]
-        if model.transcriber.state == .ready {
-            let control = GenerationControl()
+        if let store = model.readyTranscriber {
+            let control = GenerationControl(), saved = model.lessons.hearingURL(id)
             self.control = control
-            let options = HaasTranscriber.Options(words: glossary.hints(for: lesson.subject))
+            device.begin(.init(lessonID: id, kind: .hearing, engine: store.model.name, length: lesson.duration, isContinued: model.lessons.exists(saved)))
+            let options = HaasTranscriber.Options(words: glossary.hints(for: lesson.subject), group: device.record.clips)
             pieces = try await LocalTranscriber.transcribe(
-                url, weights: model.transcriber.weights, options: options, saved: model.lessons.hearingURL(id), control: control, progress: report)
+                url, weights: store.weights, options: options, saved: saved, control: control, progress: report)
         } else {
+            device.begin(.init(lessonID: id, kind: .hearing, engine: "iPadOS", length: lesson.duration))
             pieces = try await FileTranscriber.transcribe(url, words: glossary.words(for: lesson.subject), progress: report)
         }
         // 待っている間に、科目が変わっていることがある
@@ -306,6 +477,7 @@ final class Processor {
 
     private func heard(_ utterances: [Utterance], _ ratio: Double, of id: String) {
         guard activity?.lessonID == id else { return }
+        if ratio > 0 { device.move(to: .hearing) }
         show(id, "文字起こしをしています \(Int(ratio * 100))%", ratio)
         // 別の仕組みで、最初からやり直すことがある
         if ratio == 0 { draft?.utterances = [] }
@@ -330,9 +502,14 @@ final class Processor {
             Task { @MainActor [weak self] in self?.wrote(progress, of: id, names) }
         }
         let output: String, saved = model.lessons.writingURL(id)
+        func begin(_ name: String) {
+            let length = source.lines.reduce(0) { $0 + $1.count }
+            device.begin(.init(lessonID: id, kind: .writing, engine: name, length: Double(length), isContinued: model.lessons.exists(saved)))
+        }
         switch engine {
         case .local:
-            guard let writer = model.readyWriter, let chat = writer.model.chat else { throw Failure.noModel }
+            guard let writer = model.readyWriter, let chat = writer.model.chat else { throw model.hasTiredWriter ? Failure.tooHeavy : .noModel }
+            begin(writer.model.name)
             let control = GenerationControl()
             self.control = control
             var options = LocalWriter.Options(for: chat)
@@ -343,6 +520,7 @@ final class Processor {
                 control: control, progress: report)
         case .openAI, .groq:
             guard let key = engine.key.flatMap(Keychain.read) else { throw Failure.noKey(engine) }
+            begin(engine.label)
             show(id, "\(engine.label) で議事録を書いています")
             let masked = source.map(names.mask)
             if engine == .groq {
@@ -372,11 +550,19 @@ final class Processor {
 
     private func wrote(_ progress: GenerationProgress, of id: String, _ names: NameBook) {
         guard activity?.lessonID == id else { return }
-        show(id, progress.label, progress.ratio)
+        if let stage = progress.stage { device.move(to: stage) }
+        show(id, progress.label, progress.ratio, hint: writtenRatio(progress))
         switch progress {
         case .loading, .reading, .waiting: break
         case .thinking(let text, _): draft?.thinking = names.unmask(text)
         case .writing(let text): draft?.minutes = MinutesText.tidy(names.unmask(text))
         }
+    }
+
+    /// 前に書いた議事録の長さと比べて、どこまで書いたか
+    private func writtenRatio(_ progress: GenerationProgress) -> Double? {
+        guard case .writing(let text) = progress, let run = device.record.current else { return nil }
+        let length = device.record.last(like: run)?.written ?? 1700
+        return min(Double(text.count) / Double(max(length, 1)), 0.95)
     }
 }

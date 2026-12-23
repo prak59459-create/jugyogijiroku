@@ -2,7 +2,7 @@ import Foundation
 
 /// 利用者が選んだ保存先。アプリを閉じても開けるように、ブックマークで覚えておく。
 struct BackupPlace: Codable, Equatable, Sendable {
-    enum Failure: LocalizedError {
+    enum Failure: Guided {
         case lost
         case inApp
 
@@ -12,6 +12,8 @@ struct BackupPlace: Codable, Equatable, Sendable {
             case .inApp: "そのフォルダは、ほかのアプリを消すと一緒に消えます。「このiPad内」か「iCloud Drive」を選んでください。"
             }
         }
+
+        var step: NextStep? { .folder }
     }
 
     /// 選んだフォルダ

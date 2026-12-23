@@ -86,7 +86,9 @@ private struct RecordingClock: View {
                 .overlay(alignment: .leading) {
                     Capsule().fill(recorder.state == .recording ? Color.red : .gray).frame(width: 280 * CGFloat(recorder.level))
                 }
+                .accessibilityElement()
                 .accessibilityLabel("音の大きさ")
+                .accessibilityValue("\(Int(recorder.level * 100))%")
             Text(recorder.state.label).foregroundStyle(recorder.state == .recording ? Color.red : .secondary)
         }
     }

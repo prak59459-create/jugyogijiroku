@@ -19,6 +19,10 @@ struct LocalModel: Sendable, Equatable {
     var isConverted: Bool
     /// 文字起こしのモデルにはない
     var chat: Chat? = nil
+    /// 計算する時に、重みのほかに使うメモリのおよその量（バイト）
+    var working: Int64 = 700_000_000
+
+    static let all = [bonsai, lfm3, transcriber]
 
     /// 議事録を書くモデル。90 億個の重みを、どれも −1・0・+1 だけにして 2GB に収めたもの。
     static let bonsai = LocalModel(
@@ -28,7 +32,7 @@ struct LocalModel: Sendable, Equatable {
         url: URL(string: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/82265ccc78ddaac4700286a35e9badcc32376dd9/Ternary-Bonsai-2-9B-PTQ1_0.gguf")!,
         bytes: 1_997_486_976,
         sha256: "3561df7ac7d26a71ffa991ac2db740b10841c3a350aa2676ccd3ff5d428b4e8b",
-        isConverted: false, chat: .bonsai)
+        isConverted: false, chat: .bonsai, working: 900_000_000)
 
     /// 議事録を書く、軽いモデル。考えてから答える LFM3-1.7B の 4bit 版。
     static let lfm3 = LocalModel(
@@ -50,10 +54,11 @@ struct LocalModel: Sendable, Equatable {
         sha256: "c404b511ed429131c60292aaea0d5f66d7fcf6dbfa29b56fffe2ed69becfa690",
         isConverted: false)
 
-    enum Failure: LocalizedError {
+    enum Failure: Guided {
         case broken
 
         var errorDescription: String? { "ダウンロードしたモデルが壊れています。もう一度ダウンロードしてください。" }
+        var step: NextStep? { .models }
     }
 
     /// 途中で切れたり書き換えられたりしていないか確かめる
@@ -67,6 +72,14 @@ struct LocalModel: Sendable, Equatable {
         }
         guard Fingerprint.text(hash.finalize()) == sha256 else { throw Failure.broken }
     }
+
+    // MARK: 入れる前に確かめる
+
+    /// メモリが memory バイトの iPad で動く見込みがあるか。アプリが使えるのは、端末のメモリの一部だけ。
+    func fits(in memory: UInt64) -> Bool { Double(bytes + working) < Double(memory) * 0.7 }
+
+    /// 入れるのに要る空き容量。変える時は、もう 1 つ分が要る。GGUF より 1 割ほど大きくなる。
+    func space(having downloaded: Int64) -> Int64 { (bytes - downloaded) + (isConverted ? bytes / 10 * 12 : 0) + 300_000_000 }
 
     // MARK: 使える形にする
 

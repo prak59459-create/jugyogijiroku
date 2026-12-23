@@ -55,6 +55,26 @@ enum GenerationProgress: Sendable, Equatable {
         }
     }
 
+    /// 名前を戻す時などに、文章を置き換える
+    func map(_ change: (String) -> String) -> GenerationProgress {
+        switch self {
+        case .thinking(let text, let ratio): .thinking(change(text), ratio)
+        case .writing(let text): .writing(change(text))
+        case .loading, .reading, .waiting: self
+        }
+    }
+
+    /// 時間を測る時の段階。待っている時間は、前の段階に入れる。
+    var stage: DeviceRecord.Stage? {
+        switch self {
+        case .loading: .loading
+        case .reading: .reading
+        case .thinking: .thinking
+        case .writing: .writing
+        case .waiting: nil
+        }
+    }
+
     var ratio: Double? {
         switch self {
         case .loading, .writing, .waiting: nil

@@ -6,7 +6,9 @@ struct NotebookView: View {
     @Environment(AppModel.self) private var model
     @State private var aiLines: Set<String>?
     @State private var thinking: String?
+    @ScaledMetric(relativeTo: .footnote) private var margin = NotebookView.marginWidth
 
+    /// 左の余白の幅。文字を大きくすると、時刻が入るように広がる。
     static let marginWidth: CGFloat = 76
 
     var body: some View {
@@ -21,7 +23,7 @@ struct NotebookView: View {
                 if let thinking {
                     DisclosureGroup("AI が考えたこと") { ThinkingText(text: thinking).padding(.top, 10) }
                         .tint(Color.secondary)
-                        .padding(.leading, NotebookView.marginWidth + 16).padding(.trailing, 24).padding(.bottom, 40)
+                        .padding(.leading, margin + 16).padding(.trailing, 24).padding(.bottom, 40)
                 }
             }
         }
@@ -40,9 +42,9 @@ struct NotebookView: View {
                 SubjectLabel(subject: minutes.subject)
             }
             .foregroundStyle(.secondary)
-            Text(minutes.title).font(.title.bold())
+            Text(minutes.title).font(.title.bold()).accessibilityAddTraits(.isHeader)
         }
-        .padding(.leading, NotebookView.marginWidth + 16).padding(.trailing, 24)
+        .padding(.leading, margin + 16).padding(.trailing, 24)
         .padding(.top, 28).padding(.bottom, 12)
     }
 }
@@ -50,11 +52,12 @@ struct NotebookView: View {
 /// 左に余白の線を引いたページ
 private struct NotebookPage<Content: View>: View {
     @ViewBuilder var content: Content
+    @ScaledMetric(relativeTo: .footnote) private var margin = NotebookView.marginWidth
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }
             .background(alignment: .leading) {
-                Rectangle().fill(Paper.margin).frame(width: 1.5).padding(.leading, NotebookView.marginWidth)
+                Rectangle().fill(Paper.margin).frame(width: 1.5).padding(.leading, margin)
             }
             .frame(maxWidth: 820).frame(maxWidth: .infinity)
     }
@@ -66,6 +69,7 @@ struct DraftView: View {
     @State private var position = ScrollPosition(edge: .bottom)
     /// 書き足された所を見せ続ける。上へ動かすとやめて、終わりまで戻すとまた続ける。
     @State private var isFollowing = true
+    @ScaledMetric(relativeTo: .footnote) private var margin = NotebookView.marginWidth
 
     var body: some View {
         let sections = MinutesText.sections(of: draft.minutes)
@@ -76,7 +80,7 @@ struct DraftView: View {
                         Text(draft.minutes.isEmpty ? "AI が考えていること" : "AI が考えたこと").font(.headline)
                         ThinkingText(text: draft.thinking)
                     }
-                    .padding(.leading, NotebookView.marginWidth + 16).padding(.trailing, 24).padding(.top, 28)
+                    .padding(.leading, margin + 16).padding(.trailing, 24).padding(.top, 28)
                 }
                 ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
                     SectionView(id: draft.lessonID, section: section, aiLines: nil)
@@ -121,16 +125,17 @@ private struct SectionView: View {
     let id: String
     var section: MinutesText.Section
     var aiLines: Set<String>?
+    @ScaledMetric(relativeTo: .footnote) private var margin = NotebookView.marginWidth
 
     var body: some View {
         let isSupplement = section.heading == SubjectTemplate.supplement
         VStack(alignment: .leading, spacing: 0) {
             if !section.heading.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(section.heading).font(.title3.bold())
+                    Text(section.heading).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                     if isSupplement { Text("授業では話されていない内容").font(.caption).foregroundStyle(.secondary) }
                 }
-                .padding(.leading, NotebookView.marginWidth + 16)
+                .padding(.leading, margin + 16)
                 .padding(.top, 22).padding(.bottom, 6)
             }
             ForEach(Array(section.lines.enumerated()), id: \.offset) { _, line in
@@ -140,7 +145,7 @@ private struct SectionView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { if isSupplement { Paper.supplement.padding(.leading, NotebookView.marginWidth + 2) } }
+        .background { if isSupplement { Paper.supplement.padding(.leading, margin + 2) } }
     }
 
     private func isOwn(_ line: String) -> Bool {
@@ -156,6 +161,7 @@ private struct LineView: View {
     /// 自分で書いた行は、ペンで書いたような青にする
     var isOwn: Bool
     @Environment(AppModel.self) private var model
+    @ScaledMetric(relativeTo: .footnote) private var margin = NotebookView.marginWidth
 
     var body: some View {
         let note = NoteLine(line)
@@ -167,7 +173,7 @@ private struct LineView: View {
                         .accessibilityLabel("\(Clock.text(time)) から再生")
                 }
             }
-            .frame(width: NotebookView.marginWidth - 8, alignment: .trailing)
+            .frame(width: margin - 8, alignment: .trailing)
             .padding(.trailing, 24)
 
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -188,9 +194,9 @@ private struct LineView: View {
         } else {
             switch note.kind {
             case .text, .heading: EmptyView()
-            case .bullet: Text("•")
+            case .bullet: Text("•").accessibilityHidden(true)
             case .number(let number): Text("\(number).")
-            case .check(let done): Image(systemName: done ? "checkmark.square" : "square")
+            case .check(let done): Image(systemName: done ? "checkmark.square" : "square").accessibilityLabel(done ? "終わった" : "まだ")
             }
         }
     }
@@ -213,16 +219,17 @@ private struct MemoEditor: View {
     @Environment(AppModel.self) private var model
     @State private var text = ""
     @FocusState private var isFocused: Bool
+    @ScaledMetric(relativeTo: .footnote) private var margin = NotebookView.marginWidth
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(SubjectTemplate.memo).font(.title3.bold()).padding(.top, 22)
+            Text(SubjectTemplate.memo).font(.title3.bold()).accessibilityAddTraits(.isHeader).padding(.top, 22)
             TextField("ここに書いた文は青い字で残ります", text: $text, axis: .vertical)
                 .lineLimit(4...).lineSpacing(4)
                 .foregroundStyle(Paper.pen)
                 .focused($isFocused)
         }
-        .padding(.leading, NotebookView.marginWidth + 16).padding(.trailing, 24).padding(.bottom, 40)
+        .padding(.leading, margin + 16).padding(.trailing, 24).padding(.bottom, 40)
         .onAppear { text = MinutesText.memo(in: minutes.body) }
         .onChange(of: minutes.body) { _, body in
             if !isFocused { text = MinutesText.memo(in: body) }

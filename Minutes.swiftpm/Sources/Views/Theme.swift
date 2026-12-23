@@ -53,7 +53,11 @@ struct Notice<Actions: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             Label(title, systemImage: icon).font(.headline)
             if !message.isEmpty { Text(message).font(.subheadline).foregroundStyle(.secondary) }
-            HStack(spacing: 12) { actions }
+            // 文字が大きくて横に並ばない時は、縦に並べる
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { actions }
+                VStack(alignment: .leading, spacing: 12) { actions }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
@@ -67,12 +71,51 @@ struct ActivityLabel: View {
 
     var body: some View {
         if let ratio = activity.ratio {
-            ProgressView(value: ratio) { Text(activity.label).font(.subheadline) }
+            ProgressView(value: ratio) { label }
         } else {
             HStack(spacing: 10) {
                 ProgressView()
-                Text(activity.label).font(.subheadline)
+                label
             }
+        }
+    }
+
+    private var label: some View {
+        HStack(spacing: 12) {
+            Text(activity.label)
+            if let left = activity.left { Text(left).foregroundStyle(.secondary) }
+        }
+        .font(.subheadline)
+    }
+}
+
+/// 失敗した後に、次にすることのボタン
+struct StepButton: View {
+    var step: NextStep
+    /// 失敗した授業
+    var id: String?
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if step == .engine, let id {
+            WriteMenu(id: id, title: step.label).menuStyle(.button)
+        } else if step == .folder {
+            FolderButton(title: step.label)
+        } else {
+            Button(step.label) { model.take(step, for: id) }
+        }
+    }
+}
+
+/// 失敗した授業の、次にすることと、もう一度
+struct FailureButtons: View {
+    let id: String
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let lesson = model.lessons.lessons[id], lesson.failure != nil {
+            if let step = lesson.step, step != .again { StepButton(step: step, id: id).buttonStyle(.borderedProminent) }
+            if lesson.step != .forgive { StepButton(step: .again, id: id).buttonStyle(.bordered) }
         }
     }
 }

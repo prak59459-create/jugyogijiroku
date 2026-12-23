@@ -65,7 +65,11 @@ struct MinutesDetailView: View {
         if let activity = model.processor.activity, activity.lessonID == id {
             ActivityLabel(activity: activity).padding(12).frame(maxWidth: .infinity).background(.bar)
         } else if model.library.minutes[id] != nil, let failure = model.lessons.lessons[id]?.failure {
-            Label(failure, systemImage: "exclamationmark.triangle").font(.subheadline).padding(12).frame(maxWidth: .infinity).background(.bar)
+            HStack(spacing: 12) {
+                Label(failure, systemImage: "exclamationmark.triangle")
+                FailureButtons(id: id)
+            }
+            .font(.subheadline).padding(12).frame(maxWidth: .infinity).background(.bar)
         }
     }
 
@@ -128,7 +132,9 @@ private struct Unwritten: View {
         } description: {
             Text(model.status(of: id) ?? "")
         } actions: {
-            if lesson?.stage == .recorded {
+            if lesson?.failure != nil {
+                HStack(spacing: 12) { FailureButtons(id: id) }
+            } else if lesson?.stage == .recorded {
                 Button("文字起こしをする") { model.processor.request(.transcribe, for: id) }.buttonStyle(.borderedProminent)
             } else {
                 WriteMenu(id: id, title: "議事録を作る").menuStyle(.button).buttonStyle(.borderedProminent)
@@ -178,6 +184,7 @@ private struct TranscriptView: View {
     @State private var transcript: Transcript?
     /// 再生している発言
     @State private var current: UUID?
+    @ScaledMetric private var timeWidth: CGFloat = 64
 
     var body: some View {
         let isHearing = model.processor.hearing == id
@@ -207,7 +214,8 @@ private struct TranscriptView: View {
 
     private func row(_ utterance: Utterance) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Button(Clock.text(utterance.start)) { model.play(id, from: utterance.start) }.monospacedDigit().frame(width: 64, alignment: .trailing)
+            Button(Clock.text(utterance.start)) { model.play(id, from: utterance.start) }.monospacedDigit().frame(width: timeWidth, alignment: .trailing)
+                .accessibilityLabel("\(Clock.text(utterance.start)) から再生")
             Button(utterance.speaker.label) { toggleSpeaker(utterance) }
                 .tint(utterance.speaker == .teacher ? Color.secondary : .green)
                 .accessibilityHint("話した人を切り替えます")

@@ -189,6 +189,8 @@ final class Recorder {
         // 触らないまま、自動ロックで選べる時間（2、5、10、15分）がちょうど過ぎていれば、自動ロックで消えている
         let limits: [TimeInterval] = [120, 300, 600, 900]
         wasLocked = limits.contains { abs(idle - $0) < 15 }
+        // 次からは、画面を消さないためのやり方を増やす
+        if wasLocked { KeepAwake.strengthen() }
     }
 
     /// アプリが前面に戻った時に呼ぶ

@@ -33,6 +33,7 @@ struct TodayView: View {
 private struct TodayTimetable: View {
     var now: Date
     @Environment(AppModel.self) private var model
+    @ScaledMetric(relativeTo: .title2) private var numberWidth: CGFloat = 44
 
     var body: some View {
         let today = Day(now)
@@ -55,7 +56,7 @@ private struct TodayTimetable: View {
             // 時間割と違う科目や、時間外に録音したもの
             ForEach(entries.filter { entry in !slots.contains { $0.id == entry.period && $0.subject == entry.subject } }) { entry in
                 HStack(spacing: 16) {
-                    Text(entry.period.map { "\($0)" } ?? "–").font(.title2.bold()).frame(width: 44)
+                    Text(entry.period.map { "\($0)" } ?? "–").font(.title2.bold()).frame(width: numberWidth)
                     VStack(alignment: .leading, spacing: 6) {
                         SubjectLabel(subject: entry.subject).font(.title3.bold())
                         EntryLink(entry: entry)
@@ -85,10 +86,11 @@ private struct SlotRow: View {
     var isCurrent: Bool
     var entries: [AppModel.Entry]
     @Environment(AppModel.self) private var model
+    @ScaledMetric(relativeTo: .title2) private var numberWidth: CGFloat = 44
 
     var body: some View {
         HStack(spacing: 16) {
-            Text("\(slot.period.number)").font(.title2.bold()).frame(width: 44)
+            Text("\(slot.period.number)").font(.title2.bold()).frame(width: numberWidth).accessibilityLabel("\(slot.period.number)時間目")
             VStack(alignment: .leading, spacing: 6) {
                 SubjectLabel(subject: slot.subject).font(.title3.bold())
                 Text(slot.period.label).font(.subheadline).foregroundStyle(.secondary)
@@ -176,6 +178,13 @@ private struct Notices: View {
                 Button("中止") { model.processor.cancel() }.buttonStyle(.bordered)
             }
         }
+        TiredNotice()
+        if let update = model.update {
+            Notice(icon: "arrow.up.circle", title: "新しい版が出ています", message: news(update)) {
+                Link("新しい版を取る", destination: AppVersion.zip).buttonStyle(.borderedProminent)
+                Button("後で") { model.skipUpdate() }.buttonStyle(.bordered)
+            }
+        }
         if model.transcriber.state != .ready {
             Notice(icon: "waveform", title: "文字起こしのモデルを入れてください", message: "授業の後の文字起こしが正確になります。") {
                 LocalModelStatus(store: model.transcriber)
@@ -194,6 +203,36 @@ private struct Notices: View {
                 Button("もう一度") { model.scheduleSync(after: .zero) }.buttonStyle(.bordered)
             }
         }
+    }
+}
+
+private extension Notices {
+    func news(_ update: AppVersion) -> String {
+        let changes = update.changes.map { "・\($0)" }.joined(separator: "\n")
+        return "\(changes)\n取った zip を「ファイル」で開き、中の Minutes.swiftpm を Swift Playground で開きます。同じ保存先を選ぶと、前のデータが戻ります。"
+    }
+}
+
+/// この iPad では最後まで動かなかったので、軽いやり方に変えたことを知らせる
+private struct TiredNotice: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let tired = model.models.filter(model.isTired)
+        if !tired.isEmpty {
+            Notice(icon: "tortoise", title: "軽いやり方に変えました", message: message(tired)) {
+                StepButton(step: .forgive).buttonStyle(.bordered)
+                Button("記録を見る") { model.show(.device) }.buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private func message(_ tired: [ModelStore]) -> String {
+        let names = tired.map(\.model.name).joined(separator: "と")
+        var parts = ["\(names) が、メモリ不足のため最後まで動きませんでした。"]
+        if model.isTired(model.transcriber) { parts.append("文字起こしは、iPadOS のもので行います。") }
+        if let writer = model.readyWriter, model.hasTiredWriter { parts.append("議事録は、\(writer.model.name) で作ります。") }
+        return parts.joined()
     }
 }
 

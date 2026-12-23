@@ -3,6 +3,7 @@ import Foundation
 /// Groq で議事録を作る。無料の枠は 1 分に送れる長さが短いので、長い授業は分けて読ませる。
 struct GroqWriter {
     static let defaultModel = "openai/gpt-oss-120b"
+    static let service = "Groq"
 
     /// 考えて書くためのトークン数
     private enum Room {
@@ -43,13 +44,14 @@ struct GroqWriter {
         """
 
     /// 1 分に送れる長さを超えている
-    private struct TooLong: LocalizedError {
+    private struct TooLong: Guided {
         /// 1 分に送れるトークン数
         var limit: Int
         /// 送ろうとした文章のトークン数
         var length: Int
 
-        var errorDescription: String? { "授業が長すぎて、\(Reply.service) に1分で送れる長さに収まりませんでした。" }
+        var errorDescription: String? { "授業が長すぎて、\(GroqWriter.service) に1分で送れる長さに収まりませんでした。" }
+        var step: NextStep? { .engine }
     }
 
     private let model: String
@@ -66,7 +68,7 @@ struct GroqWriter {
         self.saved = saved
         self.progress = progress
         let url = URL(string: "https://api.groq.com/openai/v1/chat/completions")!
-        client = CloudClient(service: Reply.service, url: url, key: key, session: session, interval: interval)
+        client = CloudClient(service: GroqWriter.service, url: url, key: key, session: session, interval: interval)
     }
 
     /// 考えたことと書きかけの文章を、届くたびに progress に渡す
@@ -97,6 +99,12 @@ struct GroqWriter {
                 source.title = "文字起こしから書き出したメモ"
             }
         }
+    }
+
+    /// 議事録ではない、短い頼みごと
+    func answer(_ prompt: Prompt) async throws -> String {
+        let prompt = Prompt(system: "\(GroqWriter.language)\n\n# 仕事\n\(prompt.system)\n\(GroqWriter.rules)", user: prompt.user)
+        return try await ask(prompt, least: Room.writing) { progress($0.progress) }
     }
 
     /// 分けた文字起こしを順に読ませて、書き出させた行を集める
@@ -242,9 +250,8 @@ struct GroqWriter {
             var x_groq: Note?
         }
 
-        static let service = "Groq"
         /// 空けておいた長さを使い切った
-        static let cut = CloudFailure(service: service, reason: .unfinished("長すぎます"))
+        static let cut = CloudFailure(service: GroqWriter.service, reason: .unfinished("長すぎます"))
 
         private(set) var thinking = ""
         private(set) var answer = ""
@@ -253,7 +260,7 @@ struct GroqWriter {
         mutating func add(_ event: Data) throws {
             if String(decoding: event, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "[DONE]" { return isFinished = true }
             guard let chunk = try? JSONDecoder().decode(Chunk.self, from: event) else { return }
-            if let message = chunk.error?.message ?? chunk.x_groq?.error { throw CloudFailure(service: Reply.service, reason: .stopped(message)) }
+            if let message = chunk.error?.message ?? chunk.x_groq?.error { throw CloudFailure(service: GroqWriter.service, reason: .stopped(message)) }
             guard let choice = chunk.choices?.first else { return }
             thinking += choice.delta?.reasoning ?? ""
             answer += choice.delta?.content ?? ""

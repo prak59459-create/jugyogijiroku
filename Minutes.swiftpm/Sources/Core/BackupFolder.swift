@@ -124,7 +124,10 @@ struct BackupFolder: Sendable {
 
     /// アプリにないファイルを写しから戻す。names のファイルは戻さずに中身を返す。
     /// deleted は、アプリで消したと分かっている議事録の id。
-    func restore(merging names: Set<String>, deleted: Set<String>, record: Record, progress: @Sendable (Double) -> Void = { _ in }) -> Restored {
+    /// bringsAudio が false なら、音声は、読めることだけを確かめる。
+    func restore(
+        merging names: Set<String>, deleted: Set<String>, record: Record, bringsAudio: Bool = true, progress: @Sendable (Double) -> Void = { _ in }
+    ) -> Restored {
         let here = source.list(), there = BackupSource.list(url)
         let singles = Set(BackupSource.merged.map { "\(BackupSource.others)/\($0)" })
         let missing = there.keys.filter { here[$0] == nil && !singles.contains($0) && !record.deleted.contains($0) }
@@ -149,7 +152,11 @@ struct BackupFolder: Sendable {
                 }
                 // 圧縮する前の録音は、圧縮したものがあれば要らない
                 if let encoded = BackupFolder.encoded(path), here[encoded] != nil || there[encoded] != nil { continue }
-                try bring(path)
+                if !bringsAudio, path.hasSuffix(BackupSource.recording) || path.hasSuffix(BackupSource.encoded) {
+                    guard try reading(url(path), BackupFolder.isReadable) else { throw CocoaError(.fileReadCorruptFile) }
+                } else {
+                    try bring(path)
+                }
                 result.count += 1
             } catch {
                 result.failures += 1

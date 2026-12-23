@@ -98,7 +98,7 @@ import Testing
     @Test func readsBrokenHeadings() throws {
         let output = "### ## 要点\n- A\n### ## まとめ\n- B\n### 宿題\n- [ ] C\n### 小見出し\n- D"
         let result = try MinutesText.parse(output, headings: ["要点", "宿題"], subject: "社会")
-        #expect(result.body == "## 要点\n\n- A\n\n## 宿題\n\n- [ ] C\n### 小見出し\n- D\n\n## まとめ\n\n- B")
+        #expect(result.body == "## 要点\n\n- A\n\n## 宿題\n\n- [ ] C\n### 小見出し\n- [ ] D\n\n## まとめ\n\n- B")
         #expect(MinutesText.isStartingOver("### ## 要点\n- A\n### ## 要点"))
     }
 

@@ -18,6 +18,8 @@ final class AppModel {
     /// 授業の後に、録音を文字にするモデル
     let transcriber: ModelStore
     let player = Player()
+    /// この iPad での、速さとメモリの記録
+    let device: DeviceStore
     @ObservationIgnored private(set) var processor: Processor!
     @ObservationIgnored private(set) var backup: BackupStore!
     @ObservationIgnored private(set) var dimmer: Dimmer!
@@ -34,6 +36,8 @@ final class AppModel {
     }
 
     var screen = Screen.today
+    /// 設定で開いているページ
+    var settingsPath: [SettingsPage] = []
     /// 議事録の画面で開いているもの
     var opened: String?
     var showsRecorder = false
@@ -42,8 +46,11 @@ final class AppModel {
     private(set) var importProblems: [String] = []
     private(set) var isReadingImports = false
     @ObservationIgnored private var importTask: Task<Void, Never>?
-    /// 画面に出す失敗の理由
-    var problem: String?
+    /// 画面に出す失敗の理由と、次にすること
+    var trouble: Trouble?
+    let wakeTest = WakeTest()
+    /// 出ている新しい版。今の版が新しければ nil。
+    private(set) var update: AppVersion?
 
     // 同期
     private(set) var isSyncing = false
@@ -67,7 +74,9 @@ final class AppModel {
         lfm3 = try ModelStore(.lfm3, data: data)
         transcriber = try ModelStore(.transcriber, data: data)
         recorder = Recorder(store: lessons)
-        processor = Processor(model: self)
+        device = DeviceStore(data: data)
+        Journal.shared.open(data.appending(path: "journal.txt"))
+        processor = Processor(model: self, device: device)
         backup = BackupStore(model: self, source: BackupSource(documents: documents, data: data), lost: Set(lost))
         dimmer = Dimmer(model: self)
 
@@ -77,17 +86,82 @@ final class AppModel {
         }
         lessons.onChange = { [weak self] in self?.backup.schedule() }
         recorder.onFinish = { [weak self] lesson in self?.finished(lesson) }
-        for store in models { store.onFinish = { [weak self] in self?.processor.kick() } }
+        for store in models { store.onFinish = { [weak self, weak store] in self?.installed(store) } }
         AppKeyboard.shared.start(data: data)
         AppKeyboard.shared.onLearn = { [weak self] in self?.backup.schedule() }
         AppKeyboard.shared.isEnabled = settings.appKeyboard
+        update = (try? JSONFile.read(AppVersion.self, at: versionFile)).flatMap { $0.isNew ? $0 : nil }
+        Journal.write("起動: 版 \(AppVersion.build)、\(DeviceStore.model)、iPadOS \(UIDevice.current.systemVersion)")
         processor.checkLastRun()
         finishOldRecordings()
     }
 
     /// 失敗したら理由を画面に出す
     func attempt(_ action: () throws -> Void) {
-        do { try action() } catch { problem = error.localizedDescription }
+        do { try action() } catch { report(error) }
+    }
+
+    func report(_ error: any Error) {
+        if error is CancellationError { return }
+        trouble = Trouble(error)
+        Journal.write("できなかった: \(error.localizedDescription)")
+    }
+
+    // MARK: 失敗の後にすること
+
+    func show(_ page: SettingsPage) {
+        settingsPath = [page]
+        screen = .settings
+    }
+
+    /// id は、失敗した授業
+    func take(_ step: NextStep, for id: String? = nil) {
+        switch step {
+        case .again:
+            if let id { processor.retry(id) }
+        case .forgive:
+            device.change { $0.forgive() }
+            if let id { processor.retry(id) } else { processor.kick() }
+        case .models: show(.models)
+        case .openAIKey: show(.openAI)
+        case .groqKey: show(.groq)
+        case .storage: show(.storage)
+        case .server: show(.mcp)
+        case .engine, .folder:
+            settingsPath = []
+            screen = .settings
+        case .permission:
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        }
+    }
+
+    // MARK: 新しい版
+
+    private var versionFile: URL { settingsFile.deletingLastPathComponent().appending(path: "version.json") }
+
+    /// 新しい版が出ていないかを見る。出ていれば true。
+    @discardableResult
+    func checkVersion() async throws -> Bool {
+        let latest = try await AppVersion.latest()
+        try JSONFile.write(latest, to: versionFile)
+        update = latest.isNew ? latest : nil
+        return latest.isNew
+    }
+
+    /// 1 日に 1 回だけ見る
+    private func checkVersionDaily() {
+        let key = "versionChecked", today = Day().description
+        guard UserDefaults.standard.string(forKey: key) != today else { return }
+        Task {
+            guard (try? await checkVersion()) != nil else { return }
+            UserDefaults.standard.set(today, forKey: key)
+        }
+    }
+
+    /// 次の版が出るまで、知らせない
+    func skipUpdate() {
+        update = nil
+        try? FileManager.default.removeItem(at: versionFile)
     }
 
     // MARK: アプリの状態
@@ -103,10 +177,13 @@ final class AppModel {
             KeepAwake.refresh()
             dimmer.becameActive()
             scheduleSync(after: .zero)
+            checkVersionDaily()
+            deleteOldAudio()
         case .inactive:
             processor.leftForeground()
             dimmer.brighten()
         case .background:
+            wakeTest.left(idle: dimmer.idle)
             recorder.enteredBackground(idle: dimmer.idle)
             processor.leftForeground()
             backup.enteredBackground()
@@ -147,7 +224,7 @@ final class AppModel {
                 showsRecorder = true
                 SplitTranscriber.askPermission()
             } catch {
-                problem = error.localizedDescription
+                report(error)
                 if !recorder.isActive { releaseAll() }
             }
         }
@@ -301,8 +378,8 @@ final class AppModel {
     /// time を渡すと、そこから再生する
     func play(_ id: String, from time: Double? = nil) {
         // 再生用の設定に切り替えると録音が止まってしまう
-        guard !recorder.isActive else { return problem = "録音中は再生できません。" }
-        guard let url = lessons.audioURL(id) else { return problem = "この授業の音声はありません。" }
+        guard !recorder.isActive else { return trouble = Trouble("録音中は再生できません。") }
+        guard let url = lessons.audioURL(id) else { return trouble = Trouble("この授業の音声はありません。") }
         attempt {
             try player.load(id, url: url)
             try player.play(from: time)
@@ -331,6 +408,34 @@ final class AppModel {
         }
     }
 
+    // MARK: 片づける
+
+    /// 設定した日数がたち、議事録までできている授業のうち、音声が残っているもの
+    var oldAudio: [Lesson] {
+        guard settings.audioDays > 0 else { return [] }
+        let today = Day()
+        return lessons.lessons.values.filter { lesson in
+            lesson.stage == .summarized && library.minutes[lesson.id] != nil && lesson.date.days(until: today) >= settings.audioDays
+                && player.lessonID != lesson.id && lessons.audioURL(lesson.id) != nil
+        }
+    }
+
+    func deleteOldAudio() {
+        let old = oldAudio
+        guard !old.isEmpty else { return }
+        attempt { for lesson in old { try lessons.deleteAudio(lesson.id) } }
+        Journal.write("古い音声を消した: \(old.count)件")
+    }
+
+    /// 入っているが、いまの設定では使わないモデル
+    var idleModels: [ModelStore] {
+        let writer = writer, isWriterReady = writer.state == .ready && !isTired(writer)
+        return models.filter { store in
+            guard store.state == .ready else { return false }
+            return isTired(store) || (isWriterReady && store.model.chat != nil && store !== writer)
+        }
+    }
+
     // MARK: 保存先から戻す
 
     /// 保存先から戻ったファイルを読み、混ぜて戻すファイルは今あるものに足す
@@ -355,8 +460,25 @@ final class AppModel {
         }
     }
 
-    /// 今すぐ使える、議事録を書くモデル。選んだモデルを入れ終わるまでは、もう 1 つの方を使う。
-    var readyWriter: ModelStore? { [writer, bonsai, lfm3].first { $0.state == .ready } }
+    /// 今すぐ使える、議事録を書くモデル。選んだモデルを入れ終わるまでと、この iPad では最後まで動かなかった時は、もう 1 つの方を使う。
+    var readyWriter: ModelStore? { [writer, bonsai, lfm3].first { $0.state == .ready && !isTired($0) } }
+
+    /// 録音を文字にするモデル。入っていないか、この iPad では最後まで動かなかった時は nil で、iPadOS の文字起こしを使う。
+    var readyTranscriber: ModelStore? { transcriber.state == .ready && !isTired(transcriber) ? transcriber : nil }
+
+    func isTired(_ store: ModelStore) -> Bool { device.record.tired.contains(store.model.name) }
+
+    /// 入れ終わったモデルが、この iPad で動くかを確かめてから、待っていた授業に使う
+    private func installed(_ store: ModelStore?) {
+        guard let store, store.state == .ready, device.record.trial(of: store.model.name) == nil else { return processor.kick() }
+        Task {
+            do { try await processor.tryOut(store) } catch { Journal.write("試しに動かして失敗: \(error.localizedDescription)") }
+            processor.kick()
+        }
+    }
+
+    /// 入っているが、この iPad では最後まで動かなかった、議事録を書くモデルがある
+    var hasTiredWriter: Bool { [bonsai, lfm3].contains { $0.state == .ready && isTired($0) } }
 
     func delete(_ store: ModelStore) {
         attempt { try store.delete() }
@@ -430,7 +552,7 @@ final class AppModel {
         do {
             try await SyncEngine(library: library, api: client).decideDelete(.minutes, id: minutes.id, approve: approve)
         } catch {
-            problem = error.localizedDescription
+            report(error)
         }
     }
 

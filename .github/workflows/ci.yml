@@ -94,6 +94,7 @@ jobs:
         run: swift test --skip-build
       # メモリを多く使うので、1 つずつ行う
       - name: 9B のモデルで議事録を作る
+        if: ${{ !cancelled() }}
         env:
           BONSAI_GGUF: ${{ github.workspace }}/bonsai.gguf
         run: swift test --skip-build --no-parallel --filter "RealModelTests|BonsaiWriterTests"
@@ -161,6 +162,7 @@ jobs:
       matrix:
         include:
           - { part: main, name: 画面 }
+          - { part: access, name: 大きな文字と読み上げ }
           - { part: keyboard, name: キーボードと省電力 }
           - { part: backup, name: 外への保存と復元 }
     steps:

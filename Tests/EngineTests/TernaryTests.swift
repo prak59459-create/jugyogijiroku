@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Metal)
+import Metal
+#endif
 import Testing
 @testable import MinutesCore
 
@@ -17,6 +20,11 @@ private func largestDifference(_ a: [Float], _ b: [Float]) -> Float {
     a.count == b.count ? zip(a, b).map { abs($0 - $1) }.max() ?? .infinity : .infinity
 }
 
+#if canImport(Metal)
+/// 3 つの値だけの重みは、Apple シリコンの GPU だけで計算する
+private let hasAppleGPU = MTLCreateSystemDefaultDevice()?.supportsFamily(.apple7) == true
+#endif
+
 /// Ternary Bonsai 2 の形をした小さなモデル（3 つの値だけの重みを回転したまま置いたもの）の計算が、llama.cpp と同じになるか確かめる。
 /// 正解は Tests/Fixtures/make_tiny_bonsai.py で作る。
 @Suite(.serialized) struct TernaryModelTests {
@@ -32,6 +40,9 @@ private func largestDifference(_ a: [Float], _ b: [Float]) -> Float {
             return positions.indices.map { Array(flat[$0 * vocab..<($0 + 1) * vocab]) }
         }
     }
+
+    /// 点数は -20〜20 くらい。CPU の種類によって足す順番が違うので、ずれ方も少し変わる。
+    private static let cpuTolerance: Float = 0.003
 
     private func file(_ name: String) -> URL { fixtures.appending(path: name + ".gguf") }
 
@@ -63,7 +74,7 @@ private func largestDifference(_ a: [Float], _ b: [Float]) -> Float {
 
     @Test(arguments: modelNames, [1, 5, 64]) func matchesLlama(name: String, batch: Int) throws {
         let store = try GGUFWeightStore(url: file(name))
-        try check(try GGUFModel(store: store, maxContext: 256), try readReference(name), batch: batch, tolerance: 0.001)
+        try check(try GGUFModel(store: store, maxContext: 256), try readReference(name), batch: batch, tolerance: TernaryModelTests.cpuTolerance)
     }
 
     /// Float32 に変換して保存しても、回転は同じように扱われる
@@ -72,11 +83,18 @@ private func largestDifference(_ a: [Float], _ b: [Float]) -> Float {
         try GGUFConverter.convert(gguf: file(name), to: converted.url, compact: false)
         let store = try GGUFWeightStore(url: converted.url)
         #expect(try store.matrix("token_embd.weight").storage == .float32)
-        try check(try GGUFModel(store: store, maxContext: 256), try readReference(name), batch: 64, tolerance: 0.001)
+        try check(try GGUFModel(store: store, maxContext: 256), try readReference(name), batch: 64, tolerance: TernaryModelTests.cpuTolerance)
     }
 
     #if canImport(Metal)
-    @Test(arguments: modelNames) func matchesLlamaOnGPU(name: String) throws {
+    /// ほかの GPU（Intel の Mac など）では、CPU に切り替わって同じ答えになる
+    @Test(.enabled(if: !hasAppleGPU), arguments: modelNames) func fallsBackToCPU(name: String) throws {
+        let made = try GGUFModelFactory.make(store: file(name), context: 256, useGPU: true)
+        #expect(!made.isMetal && made.note != nil)
+        try check(made.model, try readReference(name), batch: 64, tolerance: TernaryModelTests.cpuTolerance)
+    }
+
+    @Test(.enabled(if: hasAppleGPU, "Apple シリコンの GPU が要る"), arguments: modelNames) func matchesLlamaOnGPU(name: String) throws {
         let store = try GGUFWeightStore(url: file(name)), reference = try readReference(name)
         // 正解と同じ Float の KV キャッシュで比べる。1 個ずつ・少しずつ（行ごとの計算）と、たくさん（行列の掛け算。入力を半精度にするので、ずれが少し大きい）
         for (batch, tolerance) in [(1, Float(0.005)), (5, 0.005), (64, 0.05)] {
@@ -87,7 +105,7 @@ private func largestDifference(_ a: [Float], _ b: [Float]) -> Float {
     }
 
     /// 本物と同じ大きさの行列（重みは乱数、層は 2 つだけ）で、GPU の計算が CPU と同じになる
-    @Test(arguments: [RandomModel.large, .medium]) func matchesCPUOnGPU(shape: RandomModel) throws {
+    @Test(.enabled(if: hasAppleGPU, "Apple シリコンの GPU が要る"), arguments: [RandomModel.large, .medium]) func matchesCPUOnGPU(shape: RandomModel) throws {
         let file = TemporaryFile()
         try shape.write(to: file.url)
         let store = try GGUFWeightStore(url: file.url)

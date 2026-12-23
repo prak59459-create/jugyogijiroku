@@ -1,8 +1,8 @@
 #!/bin/bash
 # シミュレーターにアプリを入れ、画面を操作して確かめる。画面の写真は screens に残る。
-# 時間がかかるので 3 つに分けてあり、CI では別々の Mac で同時に動かす。
+# 時間がかかるので 4 つに分けてあり、CI では別々の Mac で同時に動かす。
 #
-# usage: UDID=シミュレーター Tests/ci/screens.sh ビルドしたアプリ main|keyboard|backup
+# usage: UDID=シミュレーター Tests/ci/screens.sh ビルドしたアプリ main|access|keyboard|backup
 set -euo pipefail
 app=$1
 part=$2
@@ -111,6 +111,9 @@ case $part in
     screens test -only-testing:Screens/Screens || failed=1
     xcrun simctl ui "$UDID" appearance dark
     TEST_RUNNER_DARK=1 screens test-without-building -only-testing:Screens/Screens/testDarkMode || failed=1
+    ;;
+  access)
+    screens test -only-testing:Screens/AccessScreens || failed=1
     ;;
   keyboard)
     groq

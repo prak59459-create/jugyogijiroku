@@ -3,7 +3,7 @@ import Foundation
 
 /// 端末内のモデルで、録音全体を文字にする。iPadOS の文字起こしより時間はかかるが、聞き間違いが少ない。
 enum LocalTranscriber {
-    enum Failure: LocalizedError {
+    enum Failure: Guided {
         case load(String)
         case memory
 
@@ -12,6 +12,12 @@ enum LocalTranscriber {
             case .load(let reason): "文字起こしのモデルを読み込めません。\(reason)"
             case .memory: "メモリが足りません。ほかのアプリを閉じてから、文字起こしをやり直してください。"
             }
+        }
+
+        var step: NextStep? { isMemory ? .again : .models }
+
+        var isMemory: Bool {
+            if case .memory = self { true } else { false }
         }
     }
 

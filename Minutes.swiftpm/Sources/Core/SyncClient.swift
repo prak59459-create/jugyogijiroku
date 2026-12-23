@@ -1,6 +1,6 @@
 import Foundation
 
-enum SyncError: LocalizedError, Equatable {
+enum SyncError: Guided, Equatable {
     case badAddress
     case wrongPassword
     case locked
@@ -16,6 +16,13 @@ enum SyncError: LocalizedError, Equatable {
         case .notConfigured: "サーバーに OWNER_PASSWORD が設定されていません。"
         case .unauthorized: "この端末の登録が解除されています。登録し直してください。"
         case .server(let status, let message): "サーバーのエラー（\(status)）: \(message)"
+        }
+    }
+
+    var step: NextStep? {
+        switch self {
+        case .badAddress, .wrongPassword, .notConfigured, .unauthorized: .server
+        case .locked, .server: nil
         }
     }
 

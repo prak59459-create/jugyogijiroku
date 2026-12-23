@@ -1,6 +1,6 @@
 import AVFoundation
 
-enum RecorderError: LocalizedError {
+enum RecorderError: Guided {
     case busy
     case denied
     case noMicrophone
@@ -12,6 +12,14 @@ enum RecorderError: LocalizedError {
         case .denied: "マイクの使用が許可されていません。設定アプリで許可してください。"
         case .noMicrophone: "マイクが使えません。ほかのアプリの通話などを終えてください。"
         case .noSpace: "空き容量が足りません。300MB以上あけてください。"
+        }
+    }
+
+    var step: NextStep? {
+        switch self {
+        case .busy, .noMicrophone: nil
+        case .denied: .permission
+        case .noSpace: .storage
         }
     }
 }

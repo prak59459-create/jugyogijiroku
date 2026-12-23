@@ -14,7 +14,7 @@ final class ModelStore {
         case failed(String)
     }
 
-    enum Failure: LocalizedError {
+    enum Failure: Guided {
         /// 足りないバイト数
         case noSpace(Int64)
 
@@ -23,6 +23,8 @@ final class ModelStore {
             case .noSpace(let lack): "空き容量が足りません。あと\(ByteCountFormatStyle(style: .file).format(lack))あけてください。"
             }
         }
+
+        var step: NextStep? { .storage }
     }
 
     let model: LocalModel
@@ -51,6 +53,12 @@ final class ModelStore {
 
     /// 計算する時に読むファイル
     var weights: URL { model.weights(in: folder) }
+
+    /// 入れるのに足りない空き容量。足りていれば 0 以下。
+    var lack: Int64 { model.space(having: downloaded) - Storage.free }
+
+    /// この iPad で、最後まで動く見込みがあるか
+    var isSuitable: Bool { DeviceStore.hasGPU && model.fits(in: ProcessInfo.processInfo.physicalMemory) }
 
     var isInstalling: Bool {
         switch state {
@@ -109,8 +117,6 @@ final class ModelStore {
 
     private func download() async throws {
         guard !exists(source) else { return }
-        // 残りのダウンロードと、使える形に変えたもの（GGUF より 1 割ほど大きい）が入るか
-        let lack = (model.bytes - downloaded) + (model.isConverted ? model.bytes / 10 * 12 : 0) + 300_000_000 - Storage.free
         guard lack <= 0 else { throw Failure.noSpace(lack) }
         try await ResumableDownload.run(from: model.url, to: source, bytes: model.bytes) { [weak self] bytes in
             Task { @MainActor [weak self] in self?.show(downloaded: bytes) }

@@ -92,6 +92,13 @@ struct Lesson: Codable, Identifiable, Equatable {
     var stage: Stage = .recording
     /// 最後の処理が失敗した理由。成功したら消す。
     var failure: String?
+    /// 失敗した後に、次にすること
+    var step: NextStep?
+
+    mutating func fail(_ trouble: Trouble?) {
+        failure = trouble?.message
+        step = trouble?.step
+    }
 
     func speaker(at time: Double) -> Speaker {
         speakerChanges.last { $0.time <= time }?.speaker ?? .teacher

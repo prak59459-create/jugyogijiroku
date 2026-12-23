@@ -21,6 +21,15 @@ enum SummaryEngine: String, Codable, CaseIterable, Identifiable {
         case .groq: .groqKey
         }
     }
+
+    /// 使えるようにするために、次にすること
+    var step: NextStep {
+        switch self {
+        case .local: .models
+        case .openAI: .openAIKey
+        case .groq: .groqKey
+        }
+    }
 }
 
 struct AppSettings: Codable, Equatable {
@@ -52,6 +61,8 @@ struct AppSettings: Codable, Equatable {
     var dimsWhenIdle = true
     /// 文字起こしと議事録づくりを、充電している時だけ自動で進める
     var onlyWhileCharging = false
+    /// 授業からこの日数がたったら、音声を消す。0 なら消さない。
+    var audioDays = 0
 
     var serverURL: URL?
     var deviceID: String?
@@ -82,6 +93,7 @@ extension AppSettings {
         try read(.appKeyboard, &appKeyboard)
         try read(.dimsWhenIdle, &dimsWhenIdle)
         try read(.onlyWhileCharging, &onlyWhileCharging)
+        try read(.audioDays, &audioDays)
         serverURL = try fields.decodeIfPresent(URL.self, forKey: .serverURL)
         deviceID = try fields.decodeIfPresent(String.self, forKey: .deviceID)
     }
@@ -109,6 +121,7 @@ extension AppSettings {
         take(\.appKeyboard)
         take(\.dimsWhenIdle)
         take(\.onlyWhileCharging)
+        take(\.audioDays)
         take(\.serverURL)
     }
 }

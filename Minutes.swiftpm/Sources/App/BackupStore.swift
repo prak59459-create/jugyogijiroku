@@ -14,7 +14,7 @@ final class BackupStore {
         case failed(String)
     }
 
-    enum Failure: LocalizedError {
+    enum Failure: Guided {
         case unreadable(Int)
 
         var errorDescription: String? {
@@ -22,6 +22,8 @@ final class BackupStore {
             case .unreadable(let count): "\(count)個のファイルを戻せませんでした。保存先が iCloud なら、電波のある所でもう一度試してください。"
             }
         }
+
+        var step: NextStep? { .folder }
     }
 
     private struct Memory: Codable, Sendable {
@@ -30,9 +32,12 @@ final class BackupStore {
         var savedAt: Date?
         /// 利用者が消したモデルのフォルダの名前。写しも消したら nil に戻す。
         var dropped: Set<String>?
+        /// 最後に、戻せるかを確かめた結果
+        var rehearsal: BackupRehearsal?
     }
 
     private(set) var state = State.idle
+    private(set) var isRehearsing = false
     private var memory: Memory
 
     @ObservationIgnored private unowned let model: AppModel
@@ -61,6 +66,7 @@ final class BackupStore {
     /// 保存先の名前。まだ選んでいなければ nil。
     var place: String? { memory.place?.label }
     var savedAt: Date? { memory.savedAt }
+    var rehearsal: BackupRehearsal? { memory.rehearsal }
 
     // MARK: 利用者の操作
 
@@ -80,6 +86,33 @@ final class BackupStore {
         needsCheck = true
         waiting?.cancel()
         Task { await run() }
+    }
+
+    /// 入れ直した時に本当に戻るかを、別の場所に戻して確かめる
+    func rehearse() async throws {
+        guard let place = memory.place, !isRehearsing else { return }
+        isRehearsing = true
+        defer { isRehearsing = false }
+        // 変えたばかりの分も写してから比べる
+        await run()
+        let source = source, record = memory.record
+        let deleted = Set(model.library.sync.minutes.filter { $0.value.deleted }.keys)
+        let result = try await aside {
+            var place = place
+            return try place.use { try BackupRehearsal.run(BackupFolder(source: source, folder: $0), deleted: deleted, record: record) }
+        }
+        guard memory.place == place else { return }
+        memory.rehearsal = result
+        Journal.write("写しから戻せるかの確認: \(result.label)")
+        try await write()
+    }
+
+    /// しばらく確かめていなければ、使っていない間に確かめる
+    private func rehearseIfNeeded() async {
+        guard memory.savedAt != nil, state == .idle, !isHeld else { return }
+        let last = memory.rehearsal?.date ?? .distantPast
+        guard Date().timeIntervalSince(last) > TimeInterval(BackupRehearsal.interval * 24 * 60 * 60) else { return }
+        try? await rehearse()
     }
 
     /// 利用者がモデルを消した時に呼ぶ。次に起動した時に戻さないよう、写しも消す。
@@ -111,7 +144,12 @@ final class BackupStore {
 
     /// 起動した時は、アプリからなくなったファイルがないかを確かめる。前に失敗した分もやり直す。
     func becameActive() {
-        if needsRestore || isDirty, memory.place != nil { saveNow() }
+        guard memory.place != nil else { return }
+        if needsRestore || isDirty { saveNow() }
+        Task {
+            try? await Task.sleep(for: .seconds(60))
+            await rehearseIfNeeded()
+        }
     }
 
     /// 待っている分を、アプリが止まる前に写す

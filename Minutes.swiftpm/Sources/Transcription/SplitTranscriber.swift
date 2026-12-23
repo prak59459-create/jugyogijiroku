@@ -5,10 +5,11 @@ import Speech
 /// 新しい仕組み (SpeechEngine) が動かない時の文字起こし。
 /// 土台の LocalLLM が Swift Playground で使っている SFSpeechRecognizer に、録音を 1 分弱ずつ渡す。
 enum SplitTranscriber {
-    enum Failure: LocalizedError {
+    enum Failure: Guided {
         case denied
 
         var errorDescription: String? { "音声認識が許可されていません。設定アプリの Playgrounds で「音声認識」をオンにしてください。" }
+        var step: NextStep? { .permission }
     }
 
     static func transcribe(_ url: URL, words: [String], progress: @escaping SpeechEngine.Progress) async throws -> [SpeechEngine.Piece] {
