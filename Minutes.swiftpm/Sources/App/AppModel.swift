@@ -41,6 +41,7 @@ final class AppModel {
             dimmer.update()
             bell.check()
             processor.kick()
+            if settings.notifiesDeadlines != oldValue.notifiesDeadlines { scheduleAlarms() }
         }
     }
 
@@ -71,6 +72,7 @@ final class AppModel {
     @ObservationIgnored private let settingsFile: URL
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var syncAgain = false
+    @ObservationIgnored private var alarmTask: Task<Void, Never>?
 
     init(documents: URL = .documentsDirectory, data: URL = .applicationSupportDirectory.appending(path: "Minutes")) throws {
         try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
@@ -98,6 +100,7 @@ final class AppModel {
         library.onChange = { [weak self] in
             self?.scheduleSync()
             self?.backup.schedule()
+            self?.scheduleAlarms()
         }
         lessons.onChange = { [weak self] in self?.backup.schedule() }
         study.onChange = { [weak self] in self?.backup.schedule() }
@@ -196,6 +199,7 @@ final class AppModel {
             bell.start()
             collector.collect()
             scheduleSync(after: .zero)
+            scheduleAlarms()
             checkVersionDaily()
             deleteOldAudio()
         case .inactive:
@@ -504,6 +508,35 @@ final class AppModel {
         case .recorded: return "文字起こし待ち\(reason)"
         case .transcribed: return library.minutes[id] == nil ? "議事録待ち\(reason)" : nil
         case .summarized: return nil
+        }
+    }
+
+    // MARK: 宿題の知らせ
+
+    /// 宿題が変わった時に、締切の知らせを入れ直す
+    func scheduleAlarms() {
+        alarmTask?.cancel()
+        let homework = Array(library.homework.values), isOn = settings.notifiesDeadlines
+        // 知らせを使っていない時は、許可も聞かない
+        guard isOn || UserDefaults.standard.bool(forKey: "alarmsUsed") else { return }
+        UserDefaults.standard.set(true, forKey: "alarmsUsed")
+        alarmTask = Task {
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { await DeadlineNotifier.update(homework, isOn: isOn) }
+        }
+    }
+
+    /// 宿題を終えた時と、やり直した時。終えた日を残す。
+    func setDone(_ item: Homework, _ done: Bool) {
+        var item = item
+        item.done = done
+        attempt {
+            try library.save(item)
+            try study.change { data in
+                var finished = data.finished ?? [:]
+                finished[item.id] = done ? Day() : nil
+                data.finished = finished
+            }
         }
     }
 

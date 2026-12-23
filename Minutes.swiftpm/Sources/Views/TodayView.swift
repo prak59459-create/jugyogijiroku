@@ -48,7 +48,7 @@ private struct TodayTimetable: View {
         let entries = model.entries.filter { $0.date == today }
         VStack(spacing: 0) {
             if slots.isEmpty {
-                Text(timetable.isEmpty ? "時間割を登録すると、ここに今日の授業が出ます。" : "今日の授業はありません。")
+                Text(timetable.isEmpty ? "時間割を登録すると、ここに今日の授業が出ます。" : timetable.holiday(on: today).map { "今日は\($0)です。" } ?? "今日の授業はありません。")
                     .foregroundStyle(.secondary).padding(24)
                 if timetable.isEmpty {
                     Button("時間割を登録する") { model.screen = .settings }.padding(.bottom, 24)
@@ -98,7 +98,7 @@ private struct SlotRow: View {
             Text("\(slot.period.number)").font(.title2.bold()).frame(width: numberWidth).accessibilityLabel("\(slot.period.number)時間目")
             VStack(alignment: .leading, spacing: 6) {
                 SubjectLabel(subject: slot.subject).font(.title3.bold())
-                Text(slot.period.label).font(.subheadline).foregroundStyle(.secondary)
+                Text([slot.period.label, slot.teacher, slot.room].filter { !$0.isEmpty }.joined(separator: "　")).font(.subheadline).foregroundStyle(.secondary)
                 ForEach(entries) { EntryLink(entry: $0) }
             }
             Spacer()
@@ -183,6 +183,7 @@ private struct Notices: View {
         CollectorNotice()
         BriefingNotice()
         StudyNotice()
+        PlanningNotice()
         if let slot = model.bell.waiting {
             Notice(icon: "bell", title: "\(Timetable.time(slot.period.start)) に、\(slot.subject)の録音を自動で始めます", message: "この画面を開いたままにしてください。触らないと暗くなります。") {
                 Button("今回はしない") { model.bell.skip() }.buttonStyle(.bordered)
@@ -271,6 +272,34 @@ private struct BriefingNotice: View {
         let section = MinutesText.sections(of: minutes.body).first { $0.heading == SubjectTemplate.keyPoints }
         let lines = (section?.lines ?? []).map { NoteLine($0).text.replacing(#/\s*[\[【［][0-9:\-–〜~\s]+[\]】］]/#, with: "") }.filter { !$0.isEmpty }
         return lines.prefix(5).map { "・" + $0 }.joined(separator: "\n")
+    }
+}
+
+/// 明日の持ち物と、テストまでの日数
+private struct PlanningNotice: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            let today = Day(context.date), minutes = Array(model.library.minutes.values)
+            // 授業が終わった後に、次の日の持ち物を出す
+            let tomorrow = today.adding(1), items = Timetable.minutes(of: context.date) >= 15 * 60
+                ? Belongings.items(on: tomorrow, timetable: model.settings.timetable, minutes: minutes) : []
+            if !items.isEmpty {
+                Notice(icon: "backpack", title: "明日（\(tomorrow.label)）の持ち物", message: items.map { "・\($0.subject): \($0.text)" }.joined(separator: "\n")) {
+                    EmptyView()
+                }
+            }
+            let exams = ExamDates.upcoming(minutes, from: today).filter { today.days(until: $0.day) <= 21 }
+            if !exams.isEmpty {
+                Notice(icon: "calendar.badge.exclamationmark", title: "テストまで", message: exams.prefix(4).map { exam -> String in
+                    let days = today.days(until: exam.day)
+                    return "・\(exam.subject): \(days == 0 ? "今日" : "あと\(days)日")（\(exam.day.label)）"
+                }.joined(separator: "\n")) {
+                    Button("テスト対策を開く") { model.screen = .study }.buttonStyle(.bordered)
+                }
+            }
+        }
     }
 }
 

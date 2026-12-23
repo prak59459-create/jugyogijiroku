@@ -302,78 +302,8 @@ private struct ShortcutGuide: View {
 
 // MARK: 時間割
 
-private struct TimetableEditor: View {
-    @Environment(AppModel.self) private var model
-    /// 月曜から土曜
-    private let weekdays = [2, 3, 4, 5, 6, 7]
-
-    var body: some View {
-        @Bindable var model = model
-        let periods = model.settings.timetable.periods
-        Form {
-            Section {
-                Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-                    GridRow {
-                        Text("")
-                        ForEach(weekdays, id: \.self) { Text(Day.weekdayNames[$0 - 1]).font(.headline).frame(maxWidth: .infinity) }
-                            .accessibilityHidden(true)
-                    }
-                    ForEach(periods) { period in
-                        GridRow {
-                            Text("\(period.number)").font(.headline).accessibilityHidden(true)
-                            ForEach(weekdays, id: \.self) { cell(weekday: $0, period: period.number) }
-                        }
-                    }
-                }
-                .buttonStyle(.borderless)
-            }
-            Section("時間") {
-                ForEach($model.settings.timetable.periods) { $period in
-                    HStack {
-                        Text("\(period.number)時間目")
-                        Spacer()
-                        TimePicker(name: "始まり", minutes: $period.start)
-                        Text("–").accessibilityHidden(true)
-                        TimePicker(name: "終わり", minutes: $period.end)
-                    }
-                }
-                Stepper("1日\(periods.count)時間", value: Binding(get: { periods.count }, set: setCount), in: 1...10)
-            }
-        }
-        .navigationTitle("時間割")
-    }
-
-    private func cell(weekday: Int, period: Int) -> some View {
-        let subject = model.settings.timetable[weekday, period]
-        return Menu {
-            ForEach(model.settings.subjects, id: \.self) { name in
-                Button(name) { model.settings.timetable[weekday, period] = name }
-            }
-            Divider()
-            Button("なし") { model.settings.timetable[weekday, period] = "" }
-        } label: {
-            Text(subject.isEmpty ? "–" : subject)
-                .lineLimit(1).minimumScaleFactor(0.6)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .background(Paper.rule.opacity(subject.isEmpty ? 0.3 : 0.8), in: .rect(cornerRadius: 8))
-                .accessibilityLabel("\(Day.weekdayNames[weekday - 1])曜 \(period)時間目、\(subject.isEmpty ? "なし" : subject)")
-        }
-        .tint(Paper.ink)
-    }
-
-    private func setCount(_ count: Int) {
-        var periods = model.settings.timetable.periods
-        while periods.count > count { periods.removeLast() }
-        while periods.count < count {
-            let start = min((periods.last?.end ?? 520) + 10, 23 * 60)
-            periods.append(.init(number: periods.count + 1, start: start, end: min(start + 50, 24 * 60 - 1)))
-        }
-        model.settings.timetable.periods = periods
-    }
-}
-
 /// 0時からの分を時刻として選ぶ
-private struct TimePicker: View {
+struct TimePicker: View {
     var name: String
     @Binding var minutes: Int
 

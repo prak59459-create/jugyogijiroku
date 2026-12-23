@@ -14,12 +14,46 @@ struct Timetable: Codable, Equatable {
     struct Slot: Identifiable, Equatable {
         var period: Period
         var subject: String
+        var teacher = ""
+        var room = ""
         var id: Int { period.number }
+    }
+
+    /// 先生の名前と教室
+    struct Detail: Codable, Equatable, Sendable {
+        var teacher = ""
+        var room = ""
+    }
+
+    /// 短縮授業や行事で、時間が変わる日。periods が空なら、授業のない日。
+    struct SpecialDay: Codable, Equatable, Identifiable, Sendable {
+        var id = UUID()
+        var day: Day
+        var note = ""
+        var periods: [Period]
+    }
+
+    /// 夏休みなどの長い休み
+    struct Vacation: Codable, Equatable, Identifiable, Sendable {
+        var id = UUID()
+        var name: String
+        var start: Day
+        var end: Day
     }
 
     var periods: [Period] = Timetable.standardPeriods
     /// 曜日（1 = 日曜）→ 時限 → 科目
     var subjects: [Int: [Int: String]] = [:]
+    /// B 週の科目。A 週と B 週がなければ nil。
+    var alternate: [Int: [Int: String]]?
+    /// A 週の中の 1 日。その週と、2 週ごとの週を A 週とする。
+    var anchor: Day?
+    /// 「曜日-時限」→ 先生と教室
+    var details: [String: Detail]?
+    var specials: [SpecialDay]?
+    var vacations: [Vacation]?
+    /// 祝日に授業を出さない。nil なら出さない。
+    var keepsHolidays: Bool?
 
     /// 1コマ50分、休み時間10分、昼休みは4時間目の後
     static let standardPeriods: [Period] = [530, 590, 650, 710, 805, 865].enumerated().map {
@@ -40,17 +74,58 @@ struct Timetable: Codable, Equatable {
 
     var isEmpty: Bool { subjects.values.allSatisfy(\.isEmpty) }
 
+    /// A 週か B 週の、その曜日と時限の科目
+    func subject(weekday: Int, period: Int, isWeekB: Bool) -> String {
+        let table = isWeekB ? alternate ?? [:] : subjects
+        return table[weekday]?[period] ?? ""
+    }
+
+    mutating func setSubject(_ name: String, weekday: Int, period: Int, isWeekB: Bool) {
+        guard isWeekB else { return self[weekday, period] = name }
+        var table = alternate ?? subjects
+        table[weekday, default: [:]][period] = name.isEmpty ? nil : name
+        alternate = table
+    }
+
     func slots(on day: Day) -> [Slot] {
-        periods.compactMap { period in
-            let subject = self[day.weekday, period.number]
-            return subject.isEmpty ? nil : Slot(period: period, subject: subject)
+        guard holiday(on: day) == nil else { return [] }
+        let table = isWeekB(day) ? alternate ?? subjects : subjects
+        return periods(on: day).compactMap { period in
+            let subject = table[day.weekday]?[period.number] ?? ""
+            guard !subject.isEmpty else { return nil }
+            let detail = details?[Timetable.key(day.weekday, period.number)]
+            return Slot(period: period, subject: subject, teacher: detail?.teacher ?? "", room: detail?.room ?? "")
         }
     }
+
+    /// 短縮授業などで時間が変わる日は、その日の時間
+    func periods(on day: Day) -> [Period] {
+        specials?.first { $0.day == day }?.periods ?? periods
+    }
+
+    /// 授業がない理由（祝日、長い休み、行事）。授業がある日は nil。
+    func holiday(on day: Day) -> String? {
+        if let special = specials?.first(where: { $0.day == day }), special.periods.isEmpty { return special.note.isEmpty ? "授業なし" : special.note }
+        if let vacation = vacations?.first(where: { $0.start <= day && day <= $0.end }) { return vacation.name }
+        if keepsHolidays != true, let name = Holidays.name(of: day) { return name }
+        return nil
+    }
+
+    /// B 週か
+    func isWeekB(_ day: Day) -> Bool {
+        guard alternate != nil, let anchor else { return false }
+        let weeks = Int((Double(Timetable.monday(of: anchor).days(until: Timetable.monday(of: day))) / 7).rounded(.down))
+        return weeks % 2 != 0
+    }
+
+    static func monday(of day: Day) -> Day { day.adding(-((day.weekday + 5) % 7)) }
+
+    static func key(_ weekday: Int, _ period: Int) -> String { "\(weekday)-\(period)" }
 
     /// 今の時限。始まる10分前から次の時限として扱う。
     func period(at date: Date) -> Period? {
         let now = Timetable.minutes(of: date)
-        return periods.last { $0.start - 10 <= now && now < $0.end }
+        return periods(on: Day(date)).last { $0.start - 10 <= now && now < $0.end }
     }
 
     /// 録音の日時と長さから、どの授業かを推測する。
@@ -78,7 +153,7 @@ struct Timetable: Codable, Equatable {
 
     /// その日のその時限の、始まりと終わり
     func range(of period: Int, on day: Day) -> ClosedRange<Date>? {
-        guard let period = periods.first(where: { $0.number == period }), period.start <= period.end,
+        guard let period = periods(on: day).first(where: { $0.number == period }), period.start <= period.end,
               let start = Timetable.date(period.start, on: day), let end = Timetable.date(period.end, on: day) else { return nil }
         return start...max(start, end)
     }

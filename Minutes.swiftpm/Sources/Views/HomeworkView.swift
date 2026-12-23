@@ -3,6 +3,8 @@ import SwiftUI
 struct HomeworkView: View {
     @Environment(AppModel.self) private var model
     @State private var editing: Homework?
+    @State private var adding: Homework?
+    @State private var showsHistory = false
 
     var body: some View {
         let today = Day()
@@ -21,6 +23,15 @@ struct HomeworkView: View {
                                     if let id = item.minutesId, model.library.minutes[id] != nil {
                                         Button("議事録を開く", systemImage: "book") { model.open(id) }
                                     }
+                                    if !item.done {
+                                        Menu("進み具合", systemImage: "chart.bar") {
+                                            ForEach([0, 25, 50, 75], id: \.self) { value in
+                                                Button(value == 0 ? "まだ" : "\(value)%") { setProgress(item, value) }
+                                            }
+                                        }
+                                    }
+                                    if item.due != nil { Button("カレンダーに入れる", systemImage: "calendar.badge.plus") { adding = item } }
+                                    Button("リマインダーに入れる", systemImage: "checklist") { remind([item]) }
                                 }
                         }
                     }
@@ -34,8 +45,56 @@ struct HomeworkView: View {
             .navigationTitle("宿題")
             .toolbar {
                 Button("足す", systemImage: "plus") { editing = Homework(subject: model.settings.subjects.first ?? "", text: "") }
+                Menu("ほか", systemImage: "ellipsis.circle") {
+                    @Bindable var model = model
+                    Toggle("締切を知らせる（前の日の夜と当日の朝）", systemImage: "bell", isOn: $model.settings.notifiesDeadlines)
+                    ShareLink(item: CalendarExport(events: events), preview: SharePreview("宿題とテスト")) {
+                        Label("まとめてカレンダーに入れる", systemImage: "calendar")
+                    }
+                    Button("まだの宿題をリマインダーに入れる", systemImage: "checklist") {
+                        let reminded = Set(model.study.data.reminded ?? [])
+                        remind(model.library.homework.values.filter { !$0.done && !reminded.contains($0.id) })
+                    }
+                    Button("終えた宿題の記録", systemImage: "clock.arrow.circlepath") { showsHistory = true }
+                }
             }
             .sheet(item: $editing) { HomeworkEditor(item: $0) }
+            .sheet(item: $adding) { item in
+                CalendarEditor(title: "\(item.subject)の宿題: \(item.text)", day: item.due ?? Day(), note: item.text) { adding = nil }
+            }
+            .sheet(isPresented: $showsHistory) { FinishedHomework() }
+        }
+    }
+
+    /// 宿題の締切と、議事録に書かれたテストの日
+    private var events: [CalendarFile.Event] {
+        let homework = model.library.homework.values.filter { !$0.done }.compactMap { item in
+            item.due.map { CalendarFile.Event(id: item.id, day: $0, title: "\(item.subject)の宿題: \(item.text)") }
+        }
+        let exams = ExamDates.upcoming(Array(model.library.minutes.values), from: Day()).map { exam in
+            CalendarFile.Event(id: "exam-\(exam.subject)-\(exam.day)", day: exam.day, title: "\(exam.subject)のテスト", note: exam.text)
+        }
+        return homework + exams
+    }
+
+    private func setProgress(_ item: Homework, _ value: Int) {
+        model.attempt { try model.study.change { data in
+            var progress = data.progress ?? [:]
+            progress[item.id] = value == 0 ? nil : value
+            data.progress = progress
+        } }
+    }
+
+    private func remind(_ items: [Homework]) {
+        guard !items.isEmpty else { return model.trouble = Trouble("リマインダーに入れる宿題はありません。") }
+        Task {
+            do {
+                let count = try await ReminderMaker.add(items)
+                try model.study.change { data in data.reminded = Array(Set((data.reminded ?? []) + items.map(\.id))).sorted() }
+                model.trouble = Trouble("\(count)件をリマインダーに入れました。")
+            } catch {
+                model.report(error)
+            }
         }
     }
 
@@ -75,6 +134,9 @@ struct HomeworkRow: View {
                     if item.conflictOf != nil { Text("別の版").foregroundStyle(.secondary) }
                 }
                 .font(.subheadline)
+                if !item.done, let progress = model.study.data.progress?[item.id] {
+                    ProgressView(value: Double(progress), total: 100) { Text("\(progress)% できた").font(.caption) }.frame(maxWidth: 240)
+                }
             }
         }
     }
@@ -86,9 +148,7 @@ struct HomeworkCheck: View {
 
     var body: some View {
         Button {
-            var item = item
-            item.done.toggle()
-            model.attempt { try model.library.save(item) }
+            model.setDone(item, !item.done)
         } label: {
             Image(systemName: item.done ? "checkmark.circle.fill" : "circle").font(.title3)
         }
@@ -124,6 +184,34 @@ private struct HomeworkEditor: View {
                     .disabled(item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+        }
+    }
+}
+
+/// 終えた宿題を、終えた日の新しい順に
+private struct FinishedHomework: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let finished = model.study.data.finished ?? [:]
+        let items = model.library.homework.values.filter(\.done).sorted { (finished[$0.id] ?? .distantPast, $0.id) > (finished[$1.id] ?? .distantPast, $1.id) }
+        NavigationStack {
+            List(items) { item in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.text)
+                    HStack(spacing: 12) {
+                        SubjectLabel(subject: item.subject)
+                        if let day = finished[item.id] { Text("\(day.label)に終えた") }
+                        if let due = item.due { Text("締切 \(due.label)").foregroundStyle(.secondary) }
+                    }
+                    .font(.subheadline)
+                }
+            }
+            .overlay { if items.isEmpty { ContentUnavailableView("まだありません", systemImage: "checkmark.circle") } }
+            .navigationTitle("終えた宿題の記録")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("閉じる") { dismiss() } } }
         }
     }
 }
