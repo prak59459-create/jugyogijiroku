@@ -4,14 +4,36 @@ import Foundation
 struct GroqWriter {
     static let defaultModel = "openai/gpt-oss-120b"
 
-    /// 考えて書くために空けておくトークン数。Groq は、送る文章の長さにこれを足した数が、上限を超えるかどうかを見る。
-    private enum Room {
-        static let writing = 8000
-        /// これより少ないと、議事録を書ききれない
-        static let least = 3000
-        /// 分けた 1 つを読んで書き出す時
-        static let reading = 2500
+    /// 考える量。多いほど、書き終えるまでに多くのトークンが要る。
+    private enum Effort: String, Encodable {
+        case low, medium
+
+        /// 考えて書くためのトークン数を、1 分の上限に合わせて減らす時も、これだけは残す
+        var least: Int { self == .low ? 2500 : 4000 }
     }
+
+    /// 初めに置く。標準のモデルは、初めに言っておかないと英語で考える。
+    private static let language = """
+        # 言語
+        考える過程（analysis チャンネル）も、最初の1文字から最後まで日本語で書く。英語は使わない。
+        Analysis channel language: Japanese only.
+        """
+
+    /// 議事録を書かせる時は、落とすと困るものを先に探させる
+    private static let check = """
+        # 考え方
+        書き始める前に、最後まで読み、次のことを時刻と一緒に漏れなく書き出す。
+        1. 宿題と期限（ページ、語句、回数も、先生が言ったとおりに）
+        2. 次回の内容と持ち物
+        3. 生徒が先生に聞いたことすべてと、先生の答え
+        4. 「★」が付いた発言と、特に大事なこと
+        """
+
+    /// 決まりの終わりに足す。初めに置くと、守らずに数式を LaTeX で書くことがある。
+    private static let rules = #"""
+        - 数式に LaTeX（\( \) や \frac など）を使わない。分数は 3/2、増加量は Δy のように書く。
+        - 表を使わない。言葉とその意味は「- 言葉: 意味」と書く。
+        """#
 
     /// 1 分に送れる長さを超えている
     private struct TooLong: LocalizedError {
@@ -44,21 +66,21 @@ struct GroqWriter {
         var notes = ""
         var rounds = 0
         while true {
-            let prompt = PromptBuilder.build(source)
+            let prompt = writing(source)
             do {
-                return try await ask(prompt, room: Room.writing, least: Room.least) { reply in
+                return try await ask(prompt, effort: rounds == 0 ? .medium : .low) { reply in
                     progress(reply.answer.isEmpty ? .thinking(notes + reply.thinking, nil) : reply.progress)
                 }
             } catch let error as TooLong {
                 var empty = source
                 empty.lines = []
-                /// room を空けて送れる字数。1 トークンあたりの字数は、断られた文章と同じとみて、少なめに見積もる。
-                func space(leaving room: Int, share: Double) -> Int {
-                    Int(Double(error.limit - room) * share * Double(prompt.count) / Double(error.length))
+                /// 考えて書くために room を空けて送れる字数。1 トークンあたりの字数は、断られた文章と同じとみる。
+                func space(leaving room: Int) -> Int {
+                    Int(Double(error.limit - room) * Double(prompt.count) / Double(error.length))
                 }
-                let part = space(leaving: Room.reading, share: 0.9) - PromptBuilder.extract(empty, length: 0).count
-                // 書き出したものを合わせても、議事録を書くための余りが残る長さ
-                let total = space(leaving: Room.least, share: 0.8) - PromptBuilder.build(empty).count
+                let part = space(leaving: Effort.low.least + 1000) - reading(empty, length: 0).count
+                // 書き出すものは、頼んだ長さの 1.5 倍になることもある
+                let total = space(leaving: Effort.low.least + 1500) - writing(empty).count
                 rounds += 1
                 guard part > 0, total > 0, rounds < 3 else { throw error }
                 source.lines = try await extract(source.split(within: part), length: total, &notes)
@@ -73,15 +95,34 @@ struct GroqWriter {
         for (index, part) in parts.enumerated() {
             var latest = ""
             let before = notes + "**文字起こしの \(index + 1)/\(parts.count) を読む**\n"
-            let prompt = PromptBuilder.extract(part, length: length / parts.count)
-            let text = try await ask(prompt, room: Room.reading, least: Room.reading / 2) { reply in
+            let text = try await ask(reading(part, length: length / parts.count), effort: .low) { reply in
                 latest = before + reply.thinking + "\n\n" + reply.answer
                 progress(.thinking(latest, Double(index) / Double(parts.count + 1)))
             }
             notes = latest + "\n\n"
-            lines += text.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            // 宿題などにも「★」を付けることがある。印は要点に入れる目印なので、元の行に付いている時だけ残す。
+            let stars = part.lines.filter { $0.contains("★") }.compactMap { line in
+                line.firstMatch(of: #/\[[0-9:]+\]/#).map { String($0.output) }
+            }
+            for line in text.components(separatedBy: "\n") where !line.trimmingCharacters(in: .whitespaces).isEmpty {
+                let isMarked = stars.contains { line.contains($0) }
+                lines.append(isMarked ? line : line.replacingOccurrences(of: "★", with: ""))
+            }
         }
         return lines
+    }
+
+    private func writing(_ source: MinutesSource) -> Prompt {
+        var prompt = PromptBuilder.build(source)
+        let task = "# 仕事\n\(prompt.system)\n\(GroqWriter.rules)\n- AIの補足には、教科書や辞書で確かめられることだけを書く。"
+        prompt.system = [GroqWriter.language, GroqWriter.check, task].joined(separator: "\n\n")
+        return prompt
+    }
+
+    private func reading(_ source: MinutesSource, length: Int) -> Prompt {
+        var prompt = PromptBuilder.extract(source, length: length)
+        prompt.system = "\(GroqWriter.language)\n\n# 仕事\n\(prompt.system)\n\(GroqWriter.rules)"
+        return prompt
     }
 
     // MARK: 頼む
@@ -96,17 +137,24 @@ struct GroqWriter {
         var max_completion_tokens: Int
         var temperature = 0.5
         /// 考えないモデルでは、この 2 つは nil にする
-        var reasoning_effort: String? = "medium"
+        var reasoning_effort: Effort?
         var include_reasoning: Bool? = true
         /// 書けた所から順に送ってもらう
         var stream = true
     }
 
-    /// 頼んで、できあがった文章を返す。長すぎて断られたら、空けておく長さを least まで減らして頼み直す。
-    private func ask(_ prompt: Prompt, room: Int, least: Int, show: (Reply) -> Void) async throws -> String {
+    /// およそのトークン数。標準のモデルは、日本語の 1 字を 0.8、英語の 1 字を 0.3 ほどに数えるので、少し多めに見積もる。
+    static func tokens(in prompt: Prompt) -> Int {
+        let letters = (prompt.system + prompt.user).unicodeScalars
+        let plain = letters.filter(\.isASCII).count
+        return 100 + (letters.count - plain) * 9 / 10 + plain * 4 / 10
+    }
+
+    /// 頼んで、できあがった文章を返す。長すぎて断られたら、考えて書くためのトークン数を減らして頼み直す。
+    private func ask(_ prompt: Prompt, effort: Effort, show: (Reply) -> Void) async throws -> String {
         var request = Request(
             model: model, messages: [.init(role: "system", content: prompt.system), .init(role: "user", content: prompt.user)],
-            max_completion_tokens: room)
+            max_completion_tokens: 8000, reasoning_effort: effort)
         // 混んでいる時と通信が切れた時に、頼み直せる回数
         var retries = 3
         while true {
@@ -117,11 +165,13 @@ struct GroqWriter {
                 case 413:
                     guard let match = refusal.message.firstMatch(of: #/Limit ([0-9]+), Requested ([0-9]+)/#),
                           let limit = Int(match.1), let requested = Int(match.2) else { throw client.failure(refusal) }
-                    let length = requested - request.max_completion_tokens
-                    guard (least..<request.max_completion_tokens).contains(limit - length) else {
-                        throw TooLong(limit: limit, length: max(length, 1))
-                    }
-                    request.max_completion_tokens = limit - length
+                    // requested は、送った文章に、書く長さの見込みを足した数。見込みは、前の返事と同じ長さか、
+                    // max_completion_tokens の短い方なので、文章だけの長さは分からない。
+                    let length = min(max(requested - request.max_completion_tokens, GroqWriter.tokens(in: prompt)), requested)
+                    // 見積もりが少し外れても、何度も断られないように、大きく減らす
+                    let room = min(limit - length, request.max_completion_tokens - 500)
+                    guard room >= (request.reasoning_effort ?? effort).least else { throw TooLong(limit: limit, length: length) }
+                    request.max_completion_tokens = room
                 case 429:
                     // 1 日の枠を使い切った時は、とても長くなる
                     guard let wait = refusal.wait, wait <= 600 else { throw client.failure(refusal) }
@@ -138,9 +188,9 @@ struct GroqWriter {
                 // ほかのアプリへ移っている間に、通信を切られることがある
                 retries -= 1
                 try await pause(2)
-            } catch let failure as CloudFailure where failure == Reply.cut && request.reasoning_effort == "medium" {
+            } catch let failure as CloudFailure where failure == Reply.cut && request.reasoning_effort == .medium {
                 // 考えるのに長さを使いすぎた
-                request.reasoning_effort = "low"
+                request.reasoning_effort = .low
             }
         }
     }

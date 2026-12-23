@@ -360,7 +360,7 @@ final class Processor {
         switch progress {
         case .loading, .reading, .waiting: break
         case .thinking(let text, _): draft?.thinking = names.unmask(text)
-        case .writing(let text): draft?.minutes = names.unmask(text)
+        case .writing(let text): draft?.minutes = PlainMath.convert(names.unmask(text))
         }
     }
 }

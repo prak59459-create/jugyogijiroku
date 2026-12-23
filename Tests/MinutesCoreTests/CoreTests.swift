@@ -251,6 +251,8 @@ import Testing
         #expect(NoteLine("- 発表 [20:10-20:18]").times == [1210])
         line = NoteLine("- 作者は太宰治。【00:00】【01:10】")
         #expect(line.text == "作者は太宰治。" && line.times == [0, 70])
+        line = NoteLine("- 反射の法則【[07:15]】【[09:28]】")
+        #expect(line.text == "反射の法則" && line.times == [435, 568])
         line = NoteLine("- already：もう（[11:20]、[12:25]）")
         #expect(line.text == "already：もう" && line.times == [680, 745])
         #expect(NoteLine("- [ ] ワーク").kind == .check(false))

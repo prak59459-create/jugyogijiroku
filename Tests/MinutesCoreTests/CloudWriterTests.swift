@@ -138,20 +138,24 @@ private func quoted(_ text: String) -> String { String(decoding: (try? JSONEncod
     }
 
     @Suite(.serialized) struct Groq {
-        private static let source = MinutesSource(
-            lesson: "2027-04-12（月）2時間目 理科", title: "文字起こし",
-            lines: (0..<100).map { "[\(Clock.text(Double($0) * 30))] " + String(repeating: "光", count: 150) },
-            words: ["屈折"], schedule: [], headings: ["要点"])
+        /// 30 秒ごとに 1 行の授業。20 分の行に印がある。
+        private static func lesson(_ count: Int) -> MinutesSource {
+            let lines = (0..<count).map { number in
+                "[\(Clock.text(Double(number) * 30))] " + (number == 40 ? "★" : "") + String(repeating: "光", count: 150)
+            }
+            return MinutesSource(
+                lesson: "2027-04-12（月）2時間目 理科", title: "文字起こし", lines: lines, words: ["屈折"], schedule: [], headings: ["要点"])
+        }
 
-        private func write(_ answers: FakeCloud.Answer...) async throws -> (text: String, progress: [GenerationProgress]) {
+        private func write(lines: Int = 10, _ answers: FakeCloud.Answer...) async throws -> (text: String, progress: [GenerationProgress]) {
             let log = Log<GenerationProgress>(), session = FakeCloud.session(answers)
             let writer = GroqWriter(model: "m", key: "k", session: session, interval: 0) { log.add($0) }
-            return (try await writer.write(Groq.source), log.values)
+            return (try await writer.write(Groq.lesson(lines)), log.values)
         }
 
         private func failure(_ answers: FakeCloud.Answer...) async -> CloudFailure.Reason? {
             do {
-                _ = try await GroqWriter(model: "m", key: "k", session: FakeCloud.session(answers)) { _ in }.write(Groq.source)
+                _ = try await GroqWriter(model: "m", key: "k", session: FakeCloud.session(answers)) { _ in }.write(Groq.lesson(10))
                 return nil
             } catch {
                 return (error as? CloudFailure)?.reason
@@ -172,7 +176,7 @@ private func quoted(_ text: String) -> String { String(decoding: (try? JSONEncod
             return .init(body: parts.joined())
         }
 
-        /// 1 分に送れる長さを超えた時に、Groq が返すもの
+        /// 1 分に送れる長さを超えた時に、Groq が返すもの。requested は、送った文章と、書く長さの見込みを足したトークン数。
         private func tooLong(_ requested: Int, limit: Int = 8000) -> FakeCloud.Answer {
             let message = "Request too large for model `m` in organization `o` service tier `on_demand` on tokens per minute (TPM): "
                 + "Limit \(limit), Requested \(requested), please reduce your message size and try again."
@@ -183,10 +187,10 @@ private func quoted(_ text: String) -> String { String(decoding: (try? JSONEncod
         private var efforts: [String?] { FakeCloud.requests.map { $0["reasoning_effort"] as? String } }
 
         /// 送った文章
-        private var texts: [String] {
+        private var prompts: [Prompt] {
             FakeCloud.requests.map { request in
-                let messages = request["messages"] as? [[String: Any]]
-                return messages?.last?["content"] as? String ?? ""
+                let texts = (request["messages"] as? [[String: Any]] ?? []).compactMap { $0["content"] as? String }
+                return Prompt(system: texts.first ?? "", user: texts.last ?? "")
             }
         }
 
@@ -199,24 +203,32 @@ private func quoted(_ text: String) -> String { String(decoding: (try? JSONEncod
             #expect(request["stream"] as? Bool == true && request["include_reasoning"] as? Bool == true && efforts == ["medium"] && rooms == [8000])
         }
 
-        /// 短い授業は、書くために空けておく長さを減らせば、一度で送れる
+        /// 短い授業は、書く長さを減らせば、一度で送れる
         @Test func leavesLessRoomForShortLessons() async throws {
-            let result = try await write(tooLong(8000 + 4500), answer(thinking: "考える", "## 要点"))
-            #expect(result.text == "## 要点" && rooms == [8000, 3500])
+            // Groq は、前の返事が長かった時は、それと同じ長さを書くとみて断る
+            let result = try await write(tooLong(8100), answer(thinking: "考える", "## 要点"))
+            let room = 8000 - GroqWriter.tokens(in: prompts[0])
+            #expect(result.text == "## 要点" && rooms == [8000, room] && efforts == ["medium", "medium"])
+            #expect((4000..<7000).contains(room))
+
+            // 見積もりが足りなくて、続けて断られた
+            #expect(try await write(tooLong(8100), tooLong(8050), answer(thinking: "考える", "## 要点")).text == "## 要点")
+            #expect(rooms == [8000, room, room - 500])
         }
 
         /// 無料の枠に収まらない授業は、分けて読ませてから書かせる
         @Test func readsLongLessonsInParts() async throws {
             let result = try await write(
-                tooLong(8000 + 13_000), answer(thinking: "一", "- 前半の話 [00:30]"), answer(thinking: "二", "- 中ほどの話 [20:00]\n\n"),
-                answer(thinking: "三", "- ★後半の話 [45:00]"), answer(thinking: "まとめる", "## 要点\n- 光"))
+                lines: 60, tooLong(9000 + 2500), answer(thinking: "一", "- 前半の話 [00:30]"), answer(thinking: "二", "- ★中ほどの話 [15:00]\n\n"),
+                answer(thinking: "三", "- ★後半の話 [20:00]"), answer(thinking: "まとめる", "## 要点\n- 光"))
             #expect(result.text == "## 要点\n- 光")
-            try #require(rooms == [8000, 2500, 2500, 2500, 8000])
-            let sent = texts
+            let sent = prompts.map(\.user)
+            try #require(sent.count == 5 && efforts == ["medium", "low", "low", "low", "low"])
             // どの行も、どれか 1 つに 1 回だけ入る
-            for line in Groq.source.lines { #expect(sent[1...3].filter { $0.contains(line) }.count == 1) }
+            for line in Groq.lesson(60).lines { #expect(sent[1...3].filter { $0.contains(line) }.count == 1) }
             #expect(sent[1].contains("文字起こし（3つに分けたうちの1つ目）:"))
-            #expect(sent[4].contains("文字起こしから書き出したメモ:\n- 前半の話 [00:30]\n- 中ほどの話 [20:00]\n- ★後半の話 [45:00]\n"))
+            // 印は、元の行に付いている時だけ残る
+            #expect(sent[4].contains("文字起こしから書き出したメモ:\n- 前半の話 [00:30]\n- 中ほどの話 [15:00]\n- ★後半の話 [20:00]\n"))
             #expect(sent[4].contains("## 要点"))
 
             // 分けて読んでいる間に考えたことと書き出したことも、続けて見せる
@@ -225,7 +237,7 @@ private func quoted(_ text: String) -> String { String(decoding: (try? JSONEncod
                 return nil
             }
             let last = try #require(thoughts.last)
-            for part in ["一", "- 前半の話 [00:30]", "二", "三", "- ★後半の話 [45:00]", "まとめる"] { #expect(last.contains(part), "\(part)") }
+            for part in ["一", "- 前半の話 [00:30]", "二", "三", "- ★後半の話 [20:00]", "まとめる"] { #expect(last.contains(part), "\(part)") }
             #expect(result.progress.last == .writing("## 要点\n- 光"))
         }
 

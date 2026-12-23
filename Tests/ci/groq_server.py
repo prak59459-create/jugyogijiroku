@@ -18,7 +18,7 @@ KEY = "gsktest1"
 # 1 分に送れるトークン数
 LIMIT = 8000
 # 1 字のトークン数。試験の授業は短いので、本物より多く数えて、長い授業と同じことを起こす。
-DENSITY = 2.9
+DENSITY = 2.4
 # 返事を終えてから、次を受け付けるまでの秒数
 REST = 12
 
@@ -66,6 +66,7 @@ class Groq(BaseHTTPRequestHandler):
         if self.headers["Authorization"] != f"Bearer {KEY}":
             return self.refuse(401, "Invalid API Key")
         texts = [message["content"] for message in request["messages"]]
+        # 本物は、前の返事と同じ長さを書くとみて足す。前の返事が、頼まれた長さより長かったことにする。
         requested = int(sum(map(len, texts)) * DENSITY) + request["max_completion_tokens"]
         if requested > LIMIT:
             return self.refuse(413, f"Request too large for model `{request['model']}` on tokens per minute (TPM): Limit {LIMIT}, Requested {requested}, please reduce your message size and try again.")
