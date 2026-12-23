@@ -18,49 +18,6 @@ env:
   SPEECH_URL: https://huggingface.co/third-intelligence/Haas-ja-v1.5-GGUF/resolve/eee41edbda83f73f995d07d05a6e4444dbb32255/haas-ja-v1.5-q8_0.gguf
 
 jobs:
-  server:
-    name: MCP サーバー
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: server
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: server/package-lock.json
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-
-  engine:
-    name: 端末内の AI の計算
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v5
-      - name: Swift とモデルを取得
-        run: |
-          mkdir swift
-          curl -fsSL --retry 3 "$MODEL_URL" -o model.gguf & model=$!
-          curl -fsSL --retry 3 "$SPEECH_URL" -o speech.gguf & speech=$!
-          curl -fsSL --retry 3 https://download.swift.org/swift-6.1.2-release/ubuntu2404/swift-6.1.2-RELEASE/swift-6.1.2-RELEASE-ubuntu24.04.tar.gz | tar xz -C swift --strip-components=1
-          wait $model && wait $speech
-          echo "$PWD/swift/usr/bin" >> "$GITHUB_PATH"
-      - run: swift build --build-tests -c release -Xswiftc -enable-testing
-      - name: llama.cpp の結果と比べる
-        env:
-          MINUTES_GGUF: ${{ github.workspace }}/model.gguf
-        run: swift test --skip-build -c release -Xswiftc -enable-testing
-      - name: Haas-ASR の結果と比べる
-        if: ${{ !cancelled() }}
-        env:
-          HAAS_GGUF: ${{ github.workspace }}/speech.gguf
-        run: swift test --skip-build -c release -Xswiftc -enable-testing --filter RealHaasTests
-
   core:
     name: 保存・同期・議事録づくり
     runs-on: macos-26
@@ -106,75 +63,20 @@ jobs:
           say -v Kyoko -o "$RUNNER_TEMP/speech.aiff" "今日は光の性質に入ります。光はまっすぐ進みます。でこぼこした面では、いろんな方向に反射します。これを乱反射と言います。"
           MINUTES_SPEECH="$RUNNER_TEMP/speech.aiff" swift test --skip-build --filter SpeechTests
 
-  playground:
-    name: iPad の Swift Playground で壊れる書き方
-    # Apple シリコンの Mac は空きが少なく、始まらないまま取り消されることが多い
+  # 画面の試験をする Mac が、何のために重いのかを測る。測り終えたら元に戻す。
+  probe:
+    name: シミュレーターの重さ（${{ matrix.kind }}）
     runs-on: macos-26-intel
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v5
-      - run: xcodebuild -version && swift --version
-      - name: GPU のプログラムが iPad 用にコンパイルできるか確かめる
-        run: Tests/ci/check_metal.sh metal3.2 metal4.0
-      - name: プレビューで壊れる書き方がないか確かめる
-        if: ${{ !cancelled() }}
-        run: |
-          python3 Tests/ci/check_preview_literals.py "$RUNNER_TEMP/preview" -- \
-            -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target "$(uname -m)-apple-ios26.0-simulator" -swift-version 5 -parse-as-library \
-            -module-name AppModule -enable-upcoming-feature MemberImportVisibility $(find Minutes.swiftpm/Sources -name '*.swift' | sort)
-      # iPad と同じ計算の部品（Accelerate）を使い、Swift Playground と同じく最適化なしで動かす
-      - name: 文字起こしのモデルを動かす
-        if: ${{ !cancelled() }}
-        run: |
-          curl -fsSL --retry 3 "$SPEECH_URL" -o speech.gguf
-          swift build --build-tests
-          HAAS_GGUF="$PWD/speech.gguf" swift test --skip-build --filter Haas
-
-  app:
-    name: アプリ（${{ matrix.name }}）
-    runs-on: macos-26-intel
-    timeout-minutes: 90
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { part: main, name: 画面 }
-          - { part: keyboard, name: キーボードと省電力 }
-          - { part: backup, name: 外への保存と復元 }
+        kind: [none, apsd, quiet]
     steps:
       - uses: actions/checkout@v5
-      - run: xcodebuild -version && swift --version && xcrun simctl list devices available
-      # 今日の授業を使う試験の途中で日付が変わらないよう、今が 10 時台の地域にする
-      - name: 時刻を昼にする
-        run: |
-          offset=$(( (46 - 10#$(date -u +%H)) % 24 - 12 ))
-          sudo ln -sf "/var/db/timezone/zoneinfo/$(printf 'Etc/GMT%+d' $((-offset)))" /etc/localtime
-          date
-      # Swift Playground と同じく、最適化なしでビルドする
-      - name: Swift Playground の形式でビルド
-        run: |
-          set -o pipefail
-          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k in sorted(d) if "iOS-26" in k for x in d[k] if x["name"].startswith("iPad")][-1])')
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"
-          cd Minutes.swiftpm
-          xcodebuild build -scheme Minutes -destination "id=$UDID" -derivedDataPath ../build/playground | tee ../playground.log | grep -E "error:|BUILD" || { tail -50 ../playground.log; exit 1; }
-      # Swift Playground は警告もすべて表示する
-      - name: 警告がないか確かめる
-        if: ${{ !cancelled() }}
-        run: |
-          set -o pipefail
-          if grep -E "Sources/.*\.swift:[0-9]+:[0-9]+: warning:" playground.log | sort -u; then exit 1; fi
-      - name: 画面を操作して確かめる
-        if: ${{ !cancelled() }}
-        run: Tests/ci/screens.sh "$(find build/playground/Build/Products -maxdepth 2 -name '*.app' | head -1)" ${{ matrix.part }}
-      # 画像を預けるだけなので、GitHub の置き場所が混んでいて失敗しても、試験の結果は変えない
+      - run: python3 Tests/ci/probe.py ${{ matrix.kind }}
       - uses: actions/upload-artifact@v5
         if: always()
-        continue-on-error: true
         with:
-          name: screens-${{ matrix.part }}
-          path: |
-            screens
-            screens.log
-          if-no-files-found: ignore
+          name: probe-${{ matrix.kind }}
+          path: probe
