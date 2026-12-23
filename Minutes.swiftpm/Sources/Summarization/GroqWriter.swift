@@ -27,10 +27,14 @@ struct GroqWriter {
     private let client: CloudClient
     private let progress: @Sendable (GenerationProgress) -> Void
 
-    init(model: String, key: String, session: URLSession = .shared, progress: @escaping @Sendable (GenerationProgress) -> Void) {
+    init(
+        model: String, key: String, session: URLSession = .shared, interval: Double = CloudClient.interval,
+        progress: @escaping @Sendable (GenerationProgress) -> Void
+    ) {
         self.model = model
         self.progress = progress
-        client = CloudClient(service: Reply.service, url: URL(string: "https://api.groq.com/openai/v1/chat/completions")!, key: key, session: session)
+        let url = URL(string: "https://api.groq.com/openai/v1/chat/completions")!
+        client = CloudClient(service: Reply.service, url: url, key: key, session: session, interval: interval)
     }
 
     /// 考えたことと書きかけの文章を、届くたびに progress に渡す

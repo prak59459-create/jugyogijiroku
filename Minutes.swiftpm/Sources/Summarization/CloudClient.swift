@@ -66,11 +66,15 @@ struct CloudClient {
         var error: Detail
     }
 
+    /// 続けて届く間に、途中の様子を見せる間隔（秒）。画面を何度も描き直さないようにする。
+    static let interval = 0.2
+
     /// エラーに出す名前
     var service: String
     var url: URL
     var key: String
     var session: URLSession
+    var interval: Double
 
     func send(_ body: some Encodable) async throws -> URLSession.AsyncBytes {
         var request = URLRequest(url: url, timeoutInterval: 600)
@@ -114,8 +118,7 @@ struct CloudClient {
                 show(old)
                 shown = .distantPast
             }
-            // 続けて届く間は、画面を変えるのを 1 秒に 5 回までにする
-            guard Date().timeIntervalSince(shown) >= 0.2 else { continue }
+            guard Date().timeIntervalSince(shown) >= interval else { continue }
             show(reply)
             shown = Date()
         }

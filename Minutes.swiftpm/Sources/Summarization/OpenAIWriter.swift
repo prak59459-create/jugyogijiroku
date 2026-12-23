@@ -37,9 +37,11 @@ enum OpenAIWriter {
 
     /// 考えたことと書きかけの文章を、届くたびに progress に渡す
     static func generate(
-        prompt: Prompt, model: String, key: String, session: URLSession = .shared, progress: (GenerationProgress) -> Void
+        prompt: Prompt, model: String, key: String, session: URLSession = .shared, interval: Double = CloudClient.interval,
+        progress: (GenerationProgress) -> Void
     ) async throws -> String {
-        let client = CloudClient(service: service, url: URL(string: "https://api.openai.com/v1/responses")!, key: key, session: session)
+        let url = URL(string: "https://api.openai.com/v1/responses")!
+        let client = CloudClient(service: service, url: url, key: key, session: session, interval: interval)
         var request = Request(model: model, instructions: prompt.system, input: prompt.user)
         while true {
             do {

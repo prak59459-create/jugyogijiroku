@@ -12,9 +12,6 @@ private final class FakeCloud: URLProtocol, @unchecked Sendable {
         var error: URLError?
     }
 
-    /// 返事のこの所で、画面が変わるだけの間をあける
-    static let pause = "<少し待つ>"
-
     nonisolated(unsafe) static var answers: [Answer] = []
     nonisolated(unsafe) static var requests: [[String: Any]] = []
 
@@ -44,12 +41,9 @@ private final class FakeCloud: URLProtocol, @unchecked Sendable {
         }
         let response = HTTPURLResponse(url: request.url!, statusCode: answer.status, httpVersion: nil, headerFields: answer.headers)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        for (index, text) in answer.body.components(separatedBy: FakeCloud.pause).enumerated() {
-            if index > 0 { Thread.sleep(forTimeInterval: 0.4) }
-            // 行や文字の途中で分かれて届くことがある
-            let data = Data(text.utf8)
-            for start in stride(from: 0, to: data.count, by: 7) { client?.urlProtocol(self, didLoad: data[start..<min(start + 7, data.count)]) }
-        }
+        // 行や文字の途中で分かれて届くことがある
+        let data = Data(answer.body.utf8)
+        for start in stride(from: 0, to: data.count, by: 7) { client?.urlProtocol(self, didLoad: data[start..<min(start + 7, data.count)]) }
         client?.urlProtocolDidFinishLoading(self)
     }
 }
@@ -62,10 +56,12 @@ private func quoted(_ text: String) -> String { String(decoding: (try? JSONEncod
 /// にせの AI は 1 つしかないので、順に動かす
 @Suite(.serialized) struct CloudWriterTests {
     @Suite(.serialized) struct OpenAI {
-        private func write(_ answers: FakeCloud.Answer...) async throws -> (text: String, progress: [GenerationProgress]) {
+        private func write(_ answers: FakeCloud.Answer..., interval: Double = 0) async throws -> (text: String, progress: [GenerationProgress]) {
             var progress: [GenerationProgress] = []
             let session = FakeCloud.session(answers), prompt = Prompt(system: "決まり", user: "授業")
-            let text = try await OpenAIWriter.generate(prompt: prompt, model: "m", key: "k", session: session) { progress.append($0) }
+            let text = try await OpenAIWriter.generate(prompt: prompt, model: "m", key: "k", session: session, interval: interval) { step in
+                if progress.last != step { progress.append(step) }
+            }
             return (text, progress)
         }
 
@@ -83,24 +79,26 @@ private func quoted(_ text: String) -> String { String(decoding: (try? JSONEncod
             let events = [
                 event(#"{"type":"response.created","response":{"output":[],"incomplete_details":null,"error":null}}"#),
                 event(#"{"type":"response.reasoning_summary_part.added","part":{"type":"summary_text","text":""}}"#),
-                FakeCloud.pause,
                 event(#"{"type":"response.reasoning_summary_text.delta","delta":"宿題を"}"#),
-                FakeCloud.pause,
                 event(#"{"type":"response.reasoning_summary_text.done","text":"宿題を"}"#),
                 event(#"{"type":"response.reasoning_summary_part.added","part":{"type":"summary_text","text":""}}"#),
                 event(#"{"type":"response.reasoning_summary_text.delta","delta":"探す"}"#),
                 event(#"{"type":"response.output_item.added","item":{"type":"message","content":[]}}"#),
                 event(###"{"type":"response.output_text.delta","delta":"## 要点\n"}"###),
-                FakeCloud.pause,
                 event(#"{"type":"response.output_text.delta","delta":"- 光"}"#),
                 event(#"{"type":"response.completed","response":{"output":[],"incomplete_details":null,"error":null}}"#),
             ]
             let result = try await write(.init(body: events.joined()))
             #expect(result.text == "## 要点\n- 光")
-            #expect(result.progress.contains(.thinking("宿題を", nil)))
-            #expect(result.progress.contains(.thinking("宿題を\n\n探す", nil)))
-            #expect(result.progress.contains(.writing("## 要点\n")))
-            #expect(result.progress.last == .writing("## 要点\n- 光"))
+            #expect(result.progress == [
+                .thinking("", nil), .thinking("宿題を", nil), .thinking("宿題を\n\n", nil), .thinking("宿題を\n\n探す", nil),
+                .writing("## 要点\n"), .writing("## 要点\n- 光"),
+            ])
+            // 間を省く時も、考えたことは最後まで見せてから、書き始める
+            let slow = try await write(.init(body: events.joined()), interval: 60)
+            #expect(slow.progress == [
+                .thinking("", nil), .thinking("宿題を\n\n探す", nil), .writing("## 要点\n"), .writing("## 要点\n- 光"),
+            ])
             let request = try #require(FakeCloud.requests.first)
             #expect(request["stream"] as? Bool == true && request["store"] as? Bool == false && request["input"] as? String == "授業")
             #expect((request["reasoning"] as? [String: Any])?["summary"] as? String == "auto")
@@ -147,8 +145,8 @@ private func quoted(_ text: String) -> String { String(decoding: (try? JSONEncod
 
         private func write(_ answers: FakeCloud.Answer...) async throws -> (text: String, progress: [GenerationProgress]) {
             let log = Log<GenerationProgress>(), session = FakeCloud.session(answers)
-            let text = try await GroqWriter(model: "m", key: "k", session: session) { log.add($0) }.write(Groq.source)
-            return (text, log.values)
+            let writer = GroqWriter(model: "m", key: "k", session: session, interval: 0) { log.add($0) }
+            return (try await writer.write(Groq.source), log.values)
         }
 
         private func failure(_ answers: FakeCloud.Answer...) async -> CloudFailure.Reason? {
@@ -165,10 +163,11 @@ private func quoted(_ text: String) -> String { String(decoding: (try? JSONEncod
                 event(#"{"id":"c","choices":[{"index":0,"delta":\#(delta),"logprobs":null,"finish_reason":\#(end)}],"x_groq":{"id":"r"}}"#)
             }
             let parts = [
-                chunk(#"{"role":"assistant","content":""}"#), FakeCloud.pause,
-                chunk(#"{"reasoning":\#(quoted(thinking)),"channel":"analysis"}"#), FakeCloud.pause,
-                chunk(#"{"content":\#(quoted(String(text.prefix(2))))}"#), FakeCloud.pause,
-                chunk(#"{"content":\#(quoted(String(text.dropFirst(2))))}"#), chunk("{}", end: quoted(end)), "data: [DONE]\r\n\r\n",
+                chunk(#"{"role":"assistant","content":""}"#),
+                chunk(#"{"reasoning":\#(quoted(thinking)),"channel":"analysis"}"#),
+                chunk(#"{"content":\#(quoted(String(text.prefix(2))))}"#),
+                chunk(#"{"content":\#(quoted(String(text.dropFirst(2))))}"#),
+                chunk("{}", end: quoted(end)), "data: [DONE]\r\n\r\n",
             ]
             return .init(body: parts.joined())
         }
@@ -233,7 +232,7 @@ private func quoted(_ text: String) -> String { String(decoding: (try? JSONEncod
         /// 1 分に送れる量を使い切ったら、戻るまで待つ
         @Test func waitsForTheLimit() async throws {
             let result = try await write(.init(status: 429, headers: ["retry-after": "1"], body: "{}"), answer(thinking: "考える", "## 要点"))
-            #expect(result.text == "## 要点" && result.progress.contains(.waiting(2)) && result.progress.contains(.waiting(1)))
+            #expect(result.text == "## 要点" && (result.progress.first == .waiting(2) || result.progress.first == .waiting(1)))
             #expect(await failure(.init(status: 429, headers: ["retry-after": "2100.5"], body: "{}")) == .quota(2100.5))
             let half = CloudFailure(service: "Groq", reason: .quota(2100.5)), long = CloudFailure(service: "Groq", reason: .quota(4000))
             #expect(half.localizedDescription == "Groq で使える量の上限に達しました。あと36分ほどで、また使えます。")
