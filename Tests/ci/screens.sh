@@ -69,7 +69,7 @@ crashes() {
 
 # アプリが固まったら、その間に何をしているかを screens に残す。固まった後では止められないことがあるので、試験と並べて動かす。
 watch_hangs() {
-  until grep -Eqs "idle notification not received|開き直す" screens.log; do sleep 5; done
+  until grep -qs "idle notification not received" screens.log; do sleep 5; done
   local pid
   pid=$(pgrep -f "/$(basename "$app")/" | head -1)
   { uptime; ps -axo pid,stat,%cpu,time,ucomm -r | head -40; ps -p "$pid" -o pid,stat,%cpu,time,wchan,ucomm; vm_stat; iostat -d -w 1 -c 3; sudo sample "$pid" 5 -mayDie; } > screens/hang.txt 2>&1 || true
@@ -78,7 +78,7 @@ watch_hangs() {
   perl -e 'alarm 90; exec @ARGV' xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate "process == 'Minutes'" \
     | cut -c1-400 | tail -400 > screens/hang-log.txt || true
   # 試験は、固まったアプリの返事をいつまでも待つことがある
-  if grep -q "idle notification not received" screens.log; then pkill -x xcodebuild; fi
+  pkill -x xcodebuild
 }
 
 xcrun simctl bootstatus "$UDID"
@@ -133,6 +133,7 @@ kill $watcher 2> /dev/null || true
 sudo pkill -f groq_server.py || true
 if [ -f screens/hang.txt ]; then
   echo "----- アプリが固まった -----"
-  cut -c1-220 screens/hang.txt | head -260
+  # 先に行を減らす。後ろの head が先に終わると、前の cut が失敗したことになり、試験まで失敗になる。
+  head -260 screens/hang.txt | cut -c1-220
 fi
 exit $failed
