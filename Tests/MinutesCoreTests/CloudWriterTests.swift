@@ -219,17 +219,18 @@ private func quoted(_ text: String) -> String { String(decoding: (try? JSONEncod
         /// 無料の枠に収まらない授業は、分けて読ませてから書かせる
         @Test func readsLongLessonsInParts() async throws {
             let result = try await write(
-                lines: 60, tooLong(9000 + 2500), answer(thinking: "一", "- 前半の話 [00:30]"), answer(thinking: "二", "- ★中ほどの話 [15:00]\n\n"),
-                answer(thinking: "三", "- ★後半の話 [20:00]"), answer(thinking: "まとめる", "## 要点\n- 光"))
+                lines: 50, tooLong(8000 + 2500), answer(thinking: "一", "- 前半の話 [00:30]"), answer(thinking: "二", "- ★中ほどの話 [15:00]\n\n"),
+                answer(thinking: "三", "- ★後半の話 [20:00]"), tooLong(8000 + 5000), answer(thinking: "まとめる", "## 要点\n- 光"))
             #expect(result.text == "## 要点\n- 光")
             let sent = prompts.map(\.user)
-            try #require(sent.count == 5 && efforts == ["medium", "low", "low", "low", "low"])
+            // 書き出したものが長くて、書く長さが足りなくなりそうな時は、考える量を減らす
+            try #require(rooms == [8000, 8000, 8000, 8000, 8000, 3000] && efforts == ["medium", "medium", "medium", "medium", "medium", "low"])
             // どの行も、どれか 1 つに 1 回だけ入る
-            for line in Groq.lesson(60).lines { #expect(sent[1...3].filter { $0.contains(line) }.count == 1) }
+            for line in Groq.lesson(50).lines { #expect(sent[1...3].filter { $0.contains(line) }.count == 1) }
             #expect(sent[1].contains("文字起こし（3つに分けたうちの1つ目）:"))
             // 印は、元の行に付いている時だけ残る
             #expect(sent[4].contains("文字起こしから書き出したメモ:\n- 前半の話 [00:30]\n- 中ほどの話 [15:00]\n- ★後半の話 [20:00]\n"))
-            #expect(sent[4].contains("## 要点"))
+            #expect(sent[4].contains("## 要点") && sent[5] == sent[4])
 
             // 分けて読んでいる間に考えたことと書き出したことも、続けて見せる
             let thoughts = result.progress.compactMap { step -> String? in

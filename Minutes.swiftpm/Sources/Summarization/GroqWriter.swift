@@ -4,12 +4,13 @@ import Foundation
 struct GroqWriter {
     static let defaultModel = "openai/gpt-oss-120b"
 
-    /// 考える量。多いほど、書き終えるまでに多くのトークンが要る。
-    private enum Effort: String, Encodable {
-        case low, medium
-
-        /// 考えて書くためのトークン数を、1 分の上限に合わせて減らす時も、これだけは残す
-        var least: Int { self == .low ? 2500 : 4000 }
+    /// 考えて書くためのトークン数
+    private enum Room {
+        static let most = 8000
+        /// よく考えてから書くのに要る長さ
+        static let thinking = 3500
+        /// 考える量を減らして書くのに要る長さ。減らすと、授業にないことを書きやすい。
+        static let writing = 2500
     }
 
     /// 初めに置く。標準のモデルは、初めに言っておかないと英語で考える。
@@ -32,8 +33,14 @@ struct GroqWriter {
     /// 決まりの終わりに足す。初めに置くと、守らずに数式を LaTeX で書くことがある。
     private static let rules = #"""
         - 数式に LaTeX（\( \) や \frac など）を使わない。分数は 3/2、増加量は Δy のように書く。
-        - 表を使わない。言葉とその意味は「- 言葉: 意味」と書く。
+        - 表を使わない。
         """#
+
+    /// 議事録を書かせる時に、さらに足す
+    private static let facts = """
+        - 言葉とその意味は「- 言葉: 意味」と書く。意味は、先生が説明したとおりに書く。
+        - AIの補足には、教科書や辞書で確かめられることだけを書く。
+        """
 
     /// 1 分に送れる長さを超えている
     private struct TooLong: LocalizedError {
@@ -68,7 +75,7 @@ struct GroqWriter {
         while true {
             let prompt = writing(source)
             do {
-                return try await ask(prompt, effort: rounds == 0 ? .medium : .low) { reply in
+                return try await ask(prompt, least: rounds == 0 ? Room.thinking : Room.writing) { reply in
                     progress(reply.answer.isEmpty ? .thinking(notes + reply.thinking, nil) : reply.progress)
                 }
             } catch let error as TooLong {
@@ -78,9 +85,9 @@ struct GroqWriter {
                 func space(leaving room: Int) -> Int {
                     Int(Double(error.limit - room) * Double(prompt.count) / Double(error.length))
                 }
-                let part = space(leaving: Effort.low.least + 1000) - reading(empty, length: 0).count
-                // 書き出すものは、頼んだ長さの 1.5 倍になることもある
-                let total = space(leaving: Effort.low.least + 1500) - writing(empty).count
+                let part = space(leaving: Room.thinking + 800) - reading(empty, length: 0).count
+                // 書き出したものが、頼んだ長さより長くなった時は、考える量を減らして書かせる
+                let total = space(leaving: Room.thinking) - writing(empty).count
                 rounds += 1
                 guard part > 0, total > 0, rounds < 3 else { throw error }
                 source.lines = try await extract(source.split(within: part), length: total, &notes)
@@ -95,7 +102,7 @@ struct GroqWriter {
         for (index, part) in parts.enumerated() {
             var latest = ""
             let before = notes + "**文字起こしの \(index + 1)/\(parts.count) を読む**\n"
-            let text = try await ask(reading(part, length: length / parts.count), effort: .low) { reply in
+            let text = try await ask(reading(part, length: length / parts.count), least: Room.writing) { reply in
                 latest = before + reply.thinking + "\n\n" + reply.answer
                 progress(.thinking(latest, Double(index) / Double(parts.count + 1)))
             }
@@ -114,7 +121,7 @@ struct GroqWriter {
 
     private func writing(_ source: MinutesSource) -> Prompt {
         var prompt = PromptBuilder.build(source)
-        let task = "# 仕事\n\(prompt.system)\n\(GroqWriter.rules)\n- AIの補足には、教科書や辞書で確かめられることだけを書く。"
+        let task = "# 仕事\n\(prompt.system)\n\(GroqWriter.rules)\n\(GroqWriter.facts)"
         prompt.system = [GroqWriter.language, GroqWriter.check, task].joined(separator: "\n\n")
         return prompt
     }
@@ -137,7 +144,7 @@ struct GroqWriter {
         var max_completion_tokens: Int
         var temperature = 0.5
         /// 考えないモデルでは、この 2 つは nil にする
-        var reasoning_effort: Effort?
+        var reasoning_effort: String? = "medium"
         var include_reasoning: Bool? = true
         /// 書けた所から順に送ってもらう
         var stream = true
@@ -150,11 +157,11 @@ struct GroqWriter {
         return 100 + (letters.count - plain) * 9 / 10 + plain * 4 / 10
     }
 
-    /// 頼んで、できあがった文章を返す。長すぎて断られたら、考えて書くためのトークン数を減らして頼み直す。
-    private func ask(_ prompt: Prompt, effort: Effort, show: (Reply) -> Void) async throws -> String {
+    /// 頼んで、できあがった文章を返す。長すぎて断られたら、考えて書くためのトークン数を least まで減らして頼み直す。
+    private func ask(_ prompt: Prompt, least: Int, show: (Reply) -> Void) async throws -> String {
         var request = Request(
             model: model, messages: [.init(role: "system", content: prompt.system), .init(role: "user", content: prompt.user)],
-            max_completion_tokens: 8000, reasoning_effort: effort)
+            max_completion_tokens: Room.most)
         // 混んでいる時と通信が切れた時に、頼み直せる回数
         var retries = 3
         while true {
@@ -170,8 +177,9 @@ struct GroqWriter {
                     let length = min(max(requested - request.max_completion_tokens, GroqWriter.tokens(in: prompt)), requested)
                     // 見積もりが少し外れても、何度も断られないように、大きく減らす
                     let room = min(limit - length, request.max_completion_tokens - 500)
-                    guard room >= (request.reasoning_effort ?? effort).least else { throw TooLong(limit: limit, length: length) }
+                    guard room >= least else { throw TooLong(limit: limit, length: length) }
                     request.max_completion_tokens = room
+                    if room < Room.thinking, request.reasoning_effort != nil { request.reasoning_effort = "low" }
                 case 429:
                     // 1 日の枠を使い切った時は、とても長くなる
                     guard let wait = refusal.wait, wait <= 600 else { throw client.failure(refusal) }
@@ -188,9 +196,9 @@ struct GroqWriter {
                 // ほかのアプリへ移っている間に、通信を切られることがある
                 retries -= 1
                 try await pause(2)
-            } catch let failure as CloudFailure where failure == Reply.cut && request.reasoning_effort == .medium {
+            } catch let failure as CloudFailure where failure == Reply.cut && request.reasoning_effort == "medium" {
                 // 考えるのに長さを使いすぎた
-                request.reasoning_effort = .low
+                request.reasoning_effort = "low"
             }
         }
     }
