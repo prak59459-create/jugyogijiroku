@@ -2,10 +2,25 @@ import Foundation
 import Security
 
 enum SummaryEngine: String, Codable, CaseIterable, Identifiable {
-    case local, openAI
+    case local, openAI, groq
     var id: String { rawValue }
 
-    var label: String { self == .local ? "端末内 (LFM)" : "OpenAI" }
+    var label: String {
+        switch self {
+        case .local: "端末内 (LFM)"
+        case .openAI: "OpenAI"
+        case .groq: "Groq"
+        }
+    }
+
+    /// API キーの置き場所。端末内の AI にはない。
+    var key: Keychain.Item? {
+        switch self {
+        case .local: nil
+        case .openAI: .openAIKey
+        case .groq: .groqKey
+        }
+    }
 }
 
 struct AppSettings: Codable, Equatable {
@@ -26,6 +41,7 @@ struct AppSettings: Codable, Equatable {
     /// 考えてから書く。遅いが、締切の日付や聞き間違いに強い。
     var thinks = true
     var openAIModel = OpenAIWriter.defaultModel
+    var groqModel = GroqWriter.defaultModel
 
     /// iPad のキーボードの代わりに、アプリの中のキーボードで打つ
     var appKeyboard = true
@@ -59,6 +75,7 @@ extension AppSettings {
         try read(.engine, &engine)
         try read(.thinks, &thinks)
         try read(.openAIModel, &openAIModel)
+        try read(.groqModel, &groqModel)
         try read(.appKeyboard, &appKeyboard)
         try read(.dimsWhenIdle, &dimsWhenIdle)
         try read(.onlyWhileCharging, &onlyWhileCharging)
@@ -84,6 +101,7 @@ extension AppSettings {
         take(\.engine)
         take(\.thinks)
         take(\.openAIModel)
+        take(\.groqModel)
         take(\.appKeyboard)
         take(\.dimsWhenIdle)
         take(\.onlyWhileCharging)
@@ -96,6 +114,7 @@ extension AppSettings {
 enum Keychain {
     enum Item: String {
         case openAIKey = "openai-key"
+        case groqKey = "groq-key"
         case syncToken = "sync-token"
     }
 

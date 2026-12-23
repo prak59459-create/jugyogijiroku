@@ -45,7 +45,7 @@ struct SettingsView: View {
                 } header: {
                     Text("議事録")
                 } footer: {
-                    Text("アプリを開いている間に作ります。")
+                    Text("アプリを開いている間に作ります。OpenAI と Groq は、下の「外の AI」で API キーを入れると使えます。")
                 }
                 Section {
                     LocalModelStatus(store: model.writer)
@@ -56,7 +56,8 @@ struct SettingsView: View {
                     Text("「考えてから書く」と、時間はかかりますが、聞き間違いや締切の日付に強くなります。")
                 }
                 Section("外の AI") {
-                    NavigationLink("OpenAI") { OpenAISettings() }
+                    NavigationLink("OpenAI") { CloudSettings(engine: .openAI) }
+                    NavigationLink("Groq") { CloudSettings(engine: .groq) }
                     NavigationLink("ChatGPT、Claude、Manus から読む (MCP)") { SyncSettings() }
                     NavigationLink("伏せる名前") { NamesEditor() }
                 }
@@ -373,12 +374,18 @@ private struct NamesEditor: View {
     }
 }
 
-// MARK: OpenAI
+// MARK: OpenAI、Groq
 
-private struct OpenAISettings: View {
+private struct CloudSettings: View {
+    let engine: SummaryEngine
     @Environment(AppModel.self) private var model
     @State private var key = ""
-    @State private var hasKey = Keychain.read(.openAIKey) != nil
+    @State private var hasKey: Bool
+
+    init(engine: SummaryEngine) {
+        self.engine = engine
+        _hasKey = State(initialValue: engine.key.flatMap(Keychain.read) != nil)
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -388,24 +395,46 @@ private struct OpenAISettings: View {
                     HStack {
                         Label("API キーを保存しています", systemImage: "key.fill")
                         Spacer()
-                        Button("消す", role: .destructive) { save(nil) }
+                        Button("消す", role: .destructive) { save("") }
                     }
                 } else {
                     SecureField("API キー", text: $key).onSubmit { save(key) }
                     Button("保存") { save(key) }.disabled(key.isEmpty)
+                    if let page { Link("API キーを作るページを開く", destination: page) }
                 }
-                TextField("モデル", text: $model.settings.openAIModel).autocorrectionDisabled().textInputAutocapitalization(.never)
+                TextField("モデル", text: engine == .groq ? $model.settings.groqModel : $model.settings.openAIModel)
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
             } footer: {
-                Text("文字起こしを、名前を伏せてから OpenAI に送ります。音声は送りません。使った分の料金が OpenAI からかかります。")
+                Text("文字起こしを、名前を伏せてから \(engine.label) に送ります。音声は送りません。\(cost)")
             }
+            Section {
+                Toggle("録音の後の議事録を \(engine.label) で作る", isOn: isChosen)
+            }
+            .disabled(!hasKey)
         }
-        .navigationTitle("OpenAI")
+        .navigationTitle(engine.label)
     }
 
-    private func save(_ value: String?) {
-        model.attempt { try Keychain.write(.openAIKey, value?.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    /// 録音の後に、この AI で作るかどうか
+    private var isChosen: Binding<Bool> {
+        Binding(get: { model.settings.engine == engine }, set: { model.settings.engine = $0 ? engine : .local })
+    }
+
+    private var page: URL? {
+        URL(string: engine == .groq ? "https://console.groq.com/keys" : "https://platform.openai.com/api-keys")
+    }
+
+    private var cost: String {
+        engine == .groq
+            ? "無料の枠で使えます。1分に送れる長さが決まっているので、長い授業は分けて送り、数分かかります。"
+            : "使った分の料金が OpenAI からかかります。"
+    }
+
+    private func save(_ value: String) {
+        guard let item = engine.key else { return }
+        model.attempt { try Keychain.write(item, value.trimmingCharacters(in: .whitespacesAndNewlines)) }
         key = ""
-        hasKey = Keychain.read(.openAIKey) != nil
+        hasKey = Keychain.read(item) != nil
     }
 }
 

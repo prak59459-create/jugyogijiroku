@@ -310,10 +310,8 @@ final class AppModel {
     // MARK: 議事録
 
     func canSummarize(with engine: SummaryEngine) -> Bool {
-        switch engine {
-        case .local: writer.state == .ready
-        case .openAI: Keychain.read(.openAIKey) != nil
-        }
+        guard let key = engine.key else { return writer.state == .ready }
+        return Keychain.read(key) != nil
     }
 
     func open(_ id: String) {

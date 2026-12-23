@@ -35,3 +35,12 @@ func tone(seconds: Double, format: AVAudioFormat, from start: Double = 0) -> AVA
     }
     return buffer
 }
+
+/// 別のスレッドから届くものをためておく
+final class Log<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [Value] = []
+
+    var values: [Value] { lock.withLock { stored } }
+    func add(_ value: Value) { lock.withLock { stored.append(value) } }
+}

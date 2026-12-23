@@ -30,13 +30,13 @@ final class Processor {
     enum Failure: LocalizedError {
         case noAudio
         case noTranscript
-        case noKey
+        case noKey(SummaryEngine)
 
         var errorDescription: String? {
             switch self {
             case .noAudio: "音声がありません。"
             case .noTranscript: "声を聞き取れませんでした。"
-            case .noKey: "OpenAI の API キーを設定してください。"
+            case .noKey(let engine): "\(engine.label) の API キーを設定してください。"
             }
         }
     }
@@ -312,7 +312,7 @@ final class Processor {
 
         let headings = SubjectTemplate.headings(for: lesson.subject, in: settings.templates)
         let nextLesson = settings.timetable.nextDay(of: lesson.subject, after: lesson.date)
-        let prompt = PromptBuilder.build(
+        let source = PromptBuilder.source(
             lesson: lesson, transcript: transcript, headings: headings, words: settings.glossary.words(for: lesson.subject), nextLesson: nextLesson)
         let names = library.names
         let report: @Sendable (GenerationProgress) -> Void = { [weak self] progress in
@@ -326,12 +326,15 @@ final class Processor {
             var options = LocalWriter.Options()
             if !settings.thinks { options.thinkingTokens = 0 }
             options.isFinished = { MinutesText.isStartingOver($0) }
-            output = try await LocalWriter.generate(model: model.writer.folder, prompt: prompt, options: options, control: control, progress: report)
-        case .openAI:
-            guard let key = Keychain.read(.openAIKey) else { throw Failure.noKey }
-            show(id, "OpenAI で議事録を書いています")
-            let masked = Prompt(system: prompt.system, user: names.mask(prompt.user))
-            output = names.unmask(try await OpenAIWriter.generate(prompt: masked, model: settings.openAIModel, key: key, progress: report))
+            output = try await LocalWriter.generate(
+                model: model.writer.folder, prompt: PromptBuilder.build(source), options: options, control: control, progress: report)
+        case .openAI, .groq:
+            guard let key = engine.key.flatMap(Keychain.read) else { throw Failure.noKey(engine) }
+            show(id, "\(engine.label) で議事録を書いています")
+            let masked = source.map(names.mask)
+            output = names.unmask(try await engine == .groq
+                ? GroqWriter(model: settings.groqModel, key: key, progress: report).write(masked)
+                : OpenAIWriter.generate(prompt: PromptBuilder.build(masked), model: settings.openAIModel, key: key, progress: report))
         }
         try Task.checkCancellation()
 
@@ -352,7 +355,7 @@ final class Processor {
         guard activity?.lessonID == id else { return }
         show(id, progress.label, progress.ratio)
         switch progress {
-        case .loading, .reading: break
+        case .loading, .reading, .waiting: break
         case .thinking(let text, _): draft?.thinking = names.unmask(text)
         case .writing(let text): draft?.minutes = names.unmask(text)
         }

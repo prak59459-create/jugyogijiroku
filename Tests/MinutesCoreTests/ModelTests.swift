@@ -3,121 +3,6 @@ import Foundation
 import Testing
 @testable import MinutesCore
 
-/// 決めた返事を順に返す、にせの OpenAI
-private final class FakeOpenAI: URLProtocol, @unchecked Sendable {
-    nonisolated(unsafe) static var answers: [(status: Int, body: String)] = []
-    nonisolated(unsafe) static var requests: [[String: Any]] = []
-
-    static var session: URLSession {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [FakeOpenAI.self]
-        return URLSession(configuration: configuration)
-    }
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func stopLoading() {}
-
-    override func startLoading() {
-        var body = Data(), part = [UInt8](repeating: 0, count: 4096)
-        if let stream = request.httpBodyStream {
-            stream.open()
-            while case let count = stream.read(&part, maxLength: part.count), count > 0 { body += part[..<count] }
-        }
-        FakeOpenAI.requests.append((try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:])
-        let answer = FakeOpenAI.answers.removeFirst()
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: answer.status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
-        // 行や文字の途中で分かれて届くことがある
-        let data = Data(answer.body.utf8)
-        for start in stride(from: 0, to: data.count, by: 7) { client?.urlProtocol(self, didLoad: data[start..<min(start + 7, data.count)]) }
-        client?.urlProtocolDidFinishLoading(self)
-    }
-}
-
-@Suite(.serialized) struct OpenAIWriterTests {
-    private func events(_ events: String...) -> String {
-        events.map { "event: x\r\ndata: \($0)\r\n\r\n" }.joined()
-    }
-
-    private func write(_ answers: (Int, String)...) async throws -> (text: String, progress: [GenerationProgress]) {
-        FakeOpenAI.answers = answers.map { (status: $0.0, body: $0.1) }
-        FakeOpenAI.requests = []
-        let log = Log<GenerationProgress>()
-        let text = try await OpenAIWriter.generate(prompt: Prompt(system: "決まり", user: "授業"), model: "m", key: "k", session: FakeOpenAI.session) { log.add($0) }
-        return (text, log.values)
-    }
-
-    private func failure(_ answers: (Int, String)...) async -> OpenAIWriter.Failure? {
-        FakeOpenAI.answers = answers.map { (status: $0.0, body: $0.1) }
-        do {
-            _ = try await OpenAIWriter.generate(prompt: Prompt(system: "", user: ""), model: "m", key: "k", session: FakeOpenAI.session) { _ in }
-            return nil
-        } catch {
-            return error as? OpenAIWriter.Failure
-        }
-    }
-
-    /// 考えたことと書きかけの文章が、できあがる前に届く
-    @Test func showsTextAsItArrives() async throws {
-        let result = try await write((200, events(
-            #"{"type":"response.created","response":{"output":[],"incomplete_details":null,"error":null}}"#,
-            #"{"type":"response.reasoning_summary_part.added","part":{"type":"summary_text","text":""}}"#,
-            #"{"type":"response.reasoning_summary_text.delta","delta":"宿題を"}"#,
-            #"{"type":"response.reasoning_summary_text.done","text":"宿題を"}"#,
-            #"{"type":"response.reasoning_summary_part.added","part":{"type":"summary_text","text":""}}"#,
-            #"{"type":"response.reasoning_summary_text.delta","delta":"探す"}"#,
-            #"{"type":"response.output_item.added","item":{"type":"message","content":[]}}"#,
-            ###"{"type":"response.output_text.delta","delta":"## 要点\n"}"###,
-            #"{"type":"response.output_text.delta","delta":"- 光"}"#,
-            #"{"type":"response.output_text.done"}"#,
-            #"{"type":"response.completed","response":{"output":[],"incomplete_details":null,"error":null}}"#)))
-        #expect(result.text == "## 要点\n- 光")
-        #expect(result.progress.contains(.thinking("宿題を", nil)) && result.progress.contains(.thinking("宿題を\n\n探す", nil)))
-        #expect(result.progress.last == .writing("## 要点\n- 光"))
-        let request = try #require(FakeOpenAI.requests.first)
-        #expect(request["stream"] as? Bool == true && request["store"] as? Bool == false && request["input"] as? String == "授業")
-        #expect((request["reasoning"] as? [String: Any])?["summary"] as? String == "auto")
-    }
-
-    /// 本人確認をしていないと断られるものは、頼まずにやり直す
-    @Test func asksAgainWithoutRefusedParts() async throws {
-        func refusal(_ part: String) -> (Int, String) { (400, #"{"error":{"message":"must be verified","param":"\#(part)"}}"#) }
-        let whole = ##"{"output":[{"type":"message","content":[{"type":"output_text","text":"# 光"}]}]}"##
-        let result = try await write(refusal("reasoning.summary"), refusal("stream"), (200, whole))
-        #expect(result.text == "# 光" && FakeOpenAI.requests.count == 3)
-        #expect((FakeOpenAI.requests[1]["reasoning"] as? [String: Any])?["summary"] == nil && FakeOpenAI.requests[1]["stream"] as? Bool == true)
-        #expect(FakeOpenAI.requests[2]["stream"] as? Bool == false)
-        #expect(await failure(refusal("model")) == .server(400, "must be verified"))
-    }
-
-    @Test func explainsFailures() async {
-        #expect(await failure((401, "{}")) == .key)
-        #expect(await failure((429, "{}")) == .quota)
-        #expect(await failure((200, events(#"{"type":"error","message":"混んでいます"}"#))) == .stopped("混んでいます"))
-        #expect(await failure((200, events(#"{"type":"response.failed","response":{"output":[],"error":{"code":"server_error","message":"失敗"}}}"#))) == .stopped("失敗"))
-        #expect(await failure((200, events(#"{"type":"response.incomplete","response":{"output":[],"incomplete_details":{"reason":"max_output_tokens"}}}"#)))
-            == .unfinished("max_output_tokens"))
-        // 終わりの知らせが来ないまま切れた
-        #expect(await failure((200, events(#"{"type":"response.output_text.delta","delta":"光"}"#))) == .unfinished("接続が切れました"))
-    }
-
-    @Test func readsAnswer() throws {
-        let answer = ##"{"output":[{"type":"reasoning"},{"type":"message","content":[{"type":"output_text","text":"# 光"},{"type":"output_text","text":"の性質"}]}]}"##
-        #expect(try OpenAIWriter.text(from: Data(answer.utf8)) == "# 光の性質")
-        let cut = #"{"output":[],"incomplete_details":{"reason":"max_output_tokens"}}"#
-        #expect(throws: OpenAIWriter.Failure.self) { try OpenAIWriter.text(from: Data(cut.utf8)) }
-    }
-}
-
-/// 別のスレッドから届くものをためておく
-private final class Log<Value: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: [Value] = []
-
-    var values: [Value] { lock.withLock { stored } }
-    func add(_ value: Value) { lock.withLock { stored.append(value) } }
-}
-
 @Suite struct GenerationControlTests {
     @Test func waitsAndCancels() async throws {
         let control = GenerationControl()
@@ -219,7 +104,8 @@ struct LocalWriterTests {
         options.isFinished = { MinutesText.isStartingOver($0) }
         let (lesson, transcript) = lesson
         let headings = SubjectTemplate.headings(for: "理科", in: SubjectTemplate.standard)
-        let prompt = PromptBuilder.build(lesson: lesson, transcript: transcript, headings: headings, words: ["反射", "乱反射"], nextLesson: day("2027-04-15"))
+        let prompt = PromptBuilder.build(PromptBuilder.source(
+            lesson: lesson, transcript: transcript, headings: headings, words: ["反射", "乱反射"], nextLesson: day("2027-04-15")))
         let start = Date(), log = Log<GenerationProgress>()
         let output = try await LocalWriter.generate(model: model, prompt: prompt, options: options, control: GenerationControl()) { log.add($0) }
         print(output)

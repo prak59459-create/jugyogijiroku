@@ -5,6 +5,47 @@ struct Prompt: Equatable {
     var user: String
     /// 考える時の書き出し。何を考えるかを決めておかないと、小さいモデルは授業を最後まで読む前に考える長さを使い切る。
     var thinking = ""
+
+    var count: Int { system.count + user.count }
+}
+
+/// 議事録を頼むための材料
+struct MinutesSource: Equatable {
+    /// 日付、時限、科目
+    var lesson: String
+    /// lines が何か。文字起こしか、そこから書き出したメモ。
+    var title: String
+    var lines: [String]
+    var words: [String]
+    /// 日付が決まっている宿題とテスト
+    var schedule: [String]
+    var headings: [String]
+
+    /// 名前を伏せる時などに、文章をすべて置き換える
+    func map(_ change: (String) -> String) -> MinutesSource {
+        MinutesSource(
+            lesson: change(lesson), title: title, lines: lines.map(change), words: words.map(change),
+            schedule: schedule.map(change), headings: headings.map(change))
+    }
+
+    /// 順番のまま、どれも同じくらいの長さで、length 字を超えないように分ける
+    func split(within length: Int) -> [MinutesSource] {
+        let sizes = lines.map { $0.count + 1 }, total = sizes.reduce(0, +)
+        // 行の途中では分けないので、いちばん長い行のぶんだけ余らせておく
+        let goal = max(length - (sizes.max() ?? 0), length / 2, 1), count = max(1, (total + goal - 1) / goal)
+        var parts = (1...count).map { number in
+            var part = self
+            part.title = "\(title)（\(count)つに分けたうちの\(number)つ目）"
+            part.lines = []
+            return part
+        }
+        var place = 0
+        for (line, size) in zip(lines, sizes) {
+            parts[(place + size / 2) * count / total].lines.append(line)
+            place += size
+        }
+        return parts.filter { !$0.lines.isEmpty }
+    }
 }
 
 enum PromptBuilder {
@@ -52,21 +93,55 @@ enum PromptBuilder {
 
         """
 
-    static func build(lesson: Lesson, transcript: Transcript, headings: [String], words: [String], nextLesson: Day?) -> Prompt {
-        var parts = ["授業: \(lesson.date)（\(lesson.date.weekdayName)）\(periodLabel(lesson.period)) \(lesson.subject)"]
-        let title = transcript.hasStudent ? "文字起こし:" : "文字起こし（先生と生徒の声が混ざっている）:"
-        parts.append(([title] + lines(lesson: lesson, transcript: transcript, nextLesson: nextLesson)).joined(separator: "\n"))
-        if !words.isEmpty { parts.append("用語: " + words.prefix(200).joined(separator: "、")) }
+    static func source(lesson: Lesson, transcript: Transcript, headings: [String], words: [String], nextLesson: Day?) -> MinutesSource {
         // 長い授業では、宿題を落としたり、別の宿題の期限を付けたりするので、先に抜き出して見せる
         let notices = ScheduleCheck.upcoming(
             ScheduleCheck.notices(in: passages(lesson: lesson, transcript: transcript, nextLesson: nextLesson)), from: lesson.date)
-        if !notices.isEmpty {
-            let rows = notices.map { $0.asks ? "- 宿題（期限: \($0.day)）: \($0.text)" : "- テスト（\($0.day)）: \($0.text)" }
-            parts.append("\(schedule):\n" + rows.joined(separator: "\n"))
-        }
-        parts.append("見出し:\n" + (headings + [SubjectTemplate.title]).map { "## \($0)" }.joined(separator: "\n"))
-        parts.append(request(hasSchedule: !notices.isEmpty))
+        return MinutesSource(
+            lesson: "\(lesson.date)（\(lesson.date.weekdayName)）\(periodLabel(lesson.period)) \(lesson.subject)",
+            title: transcript.hasStudent ? "文字起こし" : "文字起こし（先生と生徒の声が混ざっている）",
+            lines: lines(lesson: lesson, transcript: transcript, nextLesson: nextLesson),
+            words: Array(words.prefix(200)),
+            schedule: notices.map { $0.asks ? "- 宿題（期限: \($0.day)）: \($0.text)" : "- テスト（\($0.day)）: \($0.text)" },
+            headings: headings)
+    }
+
+    static func build(_ source: MinutesSource) -> Prompt {
+        var parts = text(source)
+        if !source.schedule.isEmpty { parts.append("\(schedule):\n" + source.schedule.joined(separator: "\n")) }
+        parts.append("見出し:\n" + (source.headings + [SubjectTemplate.title]).map { "## \($0)" }.joined(separator: "\n"))
+        parts.append(request(hasSchedule: !source.schedule.isEmpty))
         return Prompt(system: system, user: parts.joined(separator: "\n\n"), thinking: thinking)
+    }
+
+    private static func text(_ source: MinutesSource) -> [String] {
+        ["授業: \(source.lesson)", (["\(source.title):"] + source.lines).joined(separator: "\n")]
+            + (source.words.isEmpty ? [] : ["用語: " + source.words.joined(separator: "、")])
+    }
+
+    // MARK: 分けて読ませる
+
+    private static let extractSystem = """
+        あなたは授業の議事録を作る係です。文字起こしが長いので、いくつかに分けて読んでいます。今はその中の1つを読んで、後で全部を合わせて議事録を書くのに必要なことを書き出します。
+
+        決まり:
+        - 文字起こしにない事実は書かない。
+        - 文字起こしには聞き間違いがある。文脈と用語から正しい語が分かる時は直して書く。
+        - 数式は「y = ax + b」「3/2」「x²」のように、そのまま読める文字で書く。
+        - 前置きとまとめは書かない。
+        """
+
+    /// 一度に送れない AI に、分けた 1 つを読ませて、議事録に必要なことを length 字くらいで書き出させる
+    static func extract(_ source: MinutesSource, length: Int) -> Prompt {
+        let request = """
+            この部分に出てきたことを、話の順に箇条書きで書き出してください。全部で\(length)字くらいにします。
+            - 習った内容は、理由、例、式、数字、用語も、これだけを読んで分かるように書く。
+            - 各行の終わりに、根拠の時刻を [分:秒] の形で付ける。
+            - 「★」が付いた発言は、行の初めに「★」を付けて必ず書く。
+            - 生徒の質問と先生の答えは「Q: 質問 A: 答え」と1行に書く。
+            - 宿題、持ち物、テスト、次回の内容は、（ ）の中の日付とページも入れて、すべて書く。
+            """
+        return Prompt(system: extractSystem, user: (text(source) + [request]).joined(separator: "\n\n"))
     }
 
     /// 同じ話者が1分ほどの間に話したこと

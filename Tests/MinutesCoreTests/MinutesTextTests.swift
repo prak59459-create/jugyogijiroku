@@ -224,7 +224,8 @@ import Testing
     @Test func putsInstructionsLast() throws {
         let lesson = Lesson(date: day("2027-04-12"), period: 2, subject: "理科", startedAt: Date())
         let transcript = Transcript(utterances: [Utterance(start: 0, end: 5, text: "始めます。")])
-        let prompt = PromptBuilder.build(lesson: lesson, transcript: transcript, headings: ["要点", "宿題"], words: ["屈折"], nextLesson: nil)
+        let prompt = PromptBuilder.build(PromptBuilder.source(
+            lesson: lesson, transcript: transcript, headings: ["要点", "宿題"], words: ["屈折"], nextLesson: nil))
         #expect(prompt.user.hasPrefix("""
             授業: 2027-04-12（月）2時間目 理科
 
@@ -253,5 +254,21 @@ import Testing
             "[00:00] 先生: 始めます。光の話です。", "[01:05] 先生: ★ここは大事。", "[01:20] 生徒: 質問です。",
             "[01:30] 先生: 宿題は明日（2027-04-13）まで。",
         ])
+    }
+
+    /// 一度に送れない AI のために分けても、行は減らず、順番も変わらない
+    @Test func splitsLongLessons() {
+        let lines = (0..<200).map { "[\(Clock.text(Double($0) * 15))] " + String(repeating: "光", count: 20 + $0 * 7 % 60) }
+        let source = MinutesSource(lesson: "理科", title: "文字起こし", lines: lines, words: ["屈折"], schedule: [], headings: ["要点"])
+        for length in [500, 2000, 3500, 100_000] {
+            let parts = source.split(within: length)
+            #expect(parts.flatMap(\.lines) == lines)
+            #expect(parts.allSatisfy { part in part.lines.reduce(0) { $0 + $1.count + 1 } <= length })
+        }
+        let parts = source.split(within: 4500)
+        #expect(parts.map(\.title) == ["文字起こし（3つに分けたうちの1つ目）", "文字起こし（3つに分けたうちの2つ目）", "文字起こし（3つに分けたうちの3つ目）"])
+        let prompt = PromptBuilder.extract(parts[1], length: 900)
+        #expect(prompt.user.contains("用語: 屈折") && prompt.user.contains("全部で900字くらい") && !prompt.user.contains("見出し"))
+        #expect(source.map { $0.replacingOccurrences(of: "光", with: "影") }.lines.allSatisfy { !$0.contains("光") })
     }
 }

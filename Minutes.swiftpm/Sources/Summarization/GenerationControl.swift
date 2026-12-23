@@ -42,6 +42,8 @@ enum GenerationProgress: Sendable, Equatable {
     case thinking(String, Double?)
     /// これまでに書いた議事録
     case writing(String)
+    /// 外の AI にまた送れるようになるのを待っている。残りの秒数。
+    case waiting(Int)
 
     var label: String {
         switch self {
@@ -49,12 +51,13 @@ enum GenerationProgress: Sendable, Equatable {
         case .reading(let ratio): "文字起こしを読んでいます \(Int(ratio * 100))%"
         case .thinking: "内容を考えています"
         case .writing: "議事録を書いています"
+        case .waiting(let seconds): "また送れるようになるまで待っています（あと\(seconds)秒）"
         }
     }
 
     var ratio: Double? {
         switch self {
-        case .loading, .writing: nil
+        case .loading, .writing, .waiting: nil
         case .reading(let ratio): ratio
         case .thinking(_, let ratio): ratio
         }
