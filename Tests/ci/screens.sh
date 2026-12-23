@@ -55,9 +55,13 @@ watch_hangs() {
   until grep -Eqs "idle notification not received|開き直す" screens.log; do sleep 5; done
   local pid
   pid=$(pgrep -f "/$(basename "$app")/" | head -1)
-  { uptime; ps -axo pid,stat,%cpu,time,command -r | cut -c1-160 | head -20; vm_stat; iostat -d -w 1 -c 3; sudo sample "$pid" 5 -mayDie; } > screens/hang.txt 2>&1
+  { uptime; ps -axo pid,stat,%cpu,time,command -r | cut -c1-160 | head -20; vm_stat; iostat -d -w 1 -c 3; sudo sample "$pid" 5 -mayDie; } > screens/hang.txt 2>&1 || true
   # カーネルの中で待っている時は、sample では分からない
-  sudo spindump "$pid" 5 -noBinary -file "$PWD/screens/hang-spindump.txt" > /dev/null 2>&1
+  sudo spindump "$pid" 5 -noBinary -file "$PWD/screens/hang-spindump.txt" > /dev/null 2>&1 || true
+  perl -e 'alarm 90; exec @ARGV' xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate "process == 'Minutes'" \
+    | cut -c1-400 | tail -400 > screens/hang-log.txt || true
+  # 試験は、固まったアプリの返事をいつまでも待つことがある
+  if grep -q "idle notification not received" screens.log; then pkill -x xcodebuild; fi
 }
 
 xcrun simctl bootstatus "$UDID"
