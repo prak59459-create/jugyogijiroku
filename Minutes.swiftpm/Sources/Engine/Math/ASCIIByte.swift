@@ -11,6 +11,7 @@ import Foundation
 /// - Character: `Character("a")`
 /// CI（Tests/ci/check_preview_literals.py）が、この書き方になっているかを確かめる
 enum ASCIIByte {
+    static let lineFeed: UInt8 = 0x0A
     static let quote: UInt8 = 0x22          // "
     static let comma: UInt8 = 0x2C          // ,
     static let minus: UInt8 = 0x2D          // -

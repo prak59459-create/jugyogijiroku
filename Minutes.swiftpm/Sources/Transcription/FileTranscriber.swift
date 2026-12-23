@@ -3,9 +3,7 @@ import Speech
 
 /// 授業の後に、録音全体を文字起こしする
 enum FileTranscriber {
-    static func transcribe(
-        _ url: URL, words: [String], progress: @escaping @Sendable (Double) -> Void
-    ) async throws -> [SpeechEngine.Piece] {
+    static func transcribe(_ url: URL, words: [String], progress: @escaping SpeechEngine.Progress) async throws -> [SpeechEngine.Piece] {
         do {
             return try await analyze(url, words: words, progress: progress)
         } catch let reason {
@@ -22,9 +20,7 @@ enum FileTranscriber {
         }
     }
 
-    private static func analyze(
-        _ url: URL, words: [String], progress: @escaping @Sendable (Double) -> Void
-    ) async throws -> [SpeechEngine.Piece] {
+    private static func analyze(_ url: URL, words: [String], progress: @escaping SpeechEngine.Progress) async throws -> [SpeechEngine.Piece] {
         let engine = try await SpeechEngine.make(live: false)
         try await engine.install()
         let (analyzer, format) = try await engine.analyzer(words: words)
@@ -34,7 +30,7 @@ enum FileTranscriber {
             var pieces: [SpeechEngine.Piece] = []
             for try await piece in engine.pieces() where piece.isFinal {
                 pieces.append(piece)
-                progress(min(piece.end / max(reader.duration, 1), 1))
+                progress(min(piece.end / max(reader.duration, 1), 1), [piece])
             }
             return pieces
         }

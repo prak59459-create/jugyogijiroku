@@ -3,13 +3,119 @@ import Foundation
 import Testing
 @testable import MinutesCore
 
-@Suite struct OpenAIWriterTests {
+/// 決めた返事を順に返す、にせの OpenAI
+private final class FakeOpenAI: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var answers: [(status: Int, body: String)] = []
+    nonisolated(unsafe) static var requests: [[String: Any]] = []
+
+    static var session: URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [FakeOpenAI.self]
+        return URLSession(configuration: configuration)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        var body = Data(), part = [UInt8](repeating: 0, count: 4096)
+        if let stream = request.httpBodyStream {
+            stream.open()
+            while case let count = stream.read(&part, maxLength: part.count), count > 0 { body += part[..<count] }
+        }
+        FakeOpenAI.requests.append((try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:])
+        let answer = FakeOpenAI.answers.removeFirst()
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: answer.status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        // 行や文字の途中で分かれて届くことがある
+        let data = Data(answer.body.utf8)
+        for start in stride(from: 0, to: data.count, by: 7) { client?.urlProtocol(self, didLoad: data[start..<min(start + 7, data.count)]) }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+@Suite(.serialized) struct OpenAIWriterTests {
+    private func events(_ events: String...) -> String {
+        events.map { "event: x\r\ndata: \($0)\r\n\r\n" }.joined()
+    }
+
+    private func write(_ answers: (Int, String)...) async throws -> (text: String, progress: [GenerationProgress]) {
+        FakeOpenAI.answers = answers.map { (status: $0.0, body: $0.1) }
+        FakeOpenAI.requests = []
+        let log = Log<GenerationProgress>()
+        let text = try await OpenAIWriter.generate(prompt: Prompt(system: "決まり", user: "授業"), model: "m", key: "k", session: FakeOpenAI.session) { log.add($0) }
+        return (text, log.values)
+    }
+
+    private func failure(_ answers: (Int, String)...) async -> OpenAIWriter.Failure? {
+        FakeOpenAI.answers = answers.map { (status: $0.0, body: $0.1) }
+        do {
+            _ = try await OpenAIWriter.generate(prompt: Prompt(system: "", user: ""), model: "m", key: "k", session: FakeOpenAI.session) { _ in }
+            return nil
+        } catch {
+            return error as? OpenAIWriter.Failure
+        }
+    }
+
+    /// 考えたことと書きかけの文章が、できあがる前に届く
+    @Test func showsTextAsItArrives() async throws {
+        let result = try await write((200, events(
+            #"{"type":"response.created","response":{"output":[],"incomplete_details":null,"error":null}}"#,
+            #"{"type":"response.reasoning_summary_part.added","part":{"type":"summary_text","text":""}}"#,
+            #"{"type":"response.reasoning_summary_text.delta","delta":"宿題を"}"#,
+            #"{"type":"response.reasoning_summary_text.done","text":"宿題を"}"#,
+            #"{"type":"response.reasoning_summary_part.added","part":{"type":"summary_text","text":""}}"#,
+            #"{"type":"response.reasoning_summary_text.delta","delta":"探す"}"#,
+            #"{"type":"response.output_item.added","item":{"type":"message","content":[]}}"#,
+            ###"{"type":"response.output_text.delta","delta":"## 要点\n"}"###,
+            #"{"type":"response.output_text.delta","delta":"- 光"}"#,
+            #"{"type":"response.output_text.done"}"#,
+            #"{"type":"response.completed","response":{"output":[],"incomplete_details":null,"error":null}}"#)))
+        #expect(result.text == "## 要点\n- 光")
+        #expect(result.progress.contains(.thinking("宿題を", nil)) && result.progress.contains(.thinking("宿題を\n\n探す", nil)))
+        #expect(result.progress.last == .writing("## 要点\n- 光"))
+        let request = try #require(FakeOpenAI.requests.first)
+        #expect(request["stream"] as? Bool == true && request["store"] as? Bool == false && request["input"] as? String == "授業")
+        #expect((request["reasoning"] as? [String: Any])?["summary"] as? String == "auto")
+    }
+
+    /// 本人確認をしていないと断られるものは、頼まずにやり直す
+    @Test func asksAgainWithoutRefusedParts() async throws {
+        func refusal(_ part: String) -> (Int, String) { (400, #"{"error":{"message":"must be verified","param":"\#(part)"}}"#) }
+        let whole = ##"{"output":[{"type":"message","content":[{"type":"output_text","text":"# 光"}]}]}"##
+        let result = try await write(refusal("reasoning.summary"), refusal("stream"), (200, whole))
+        #expect(result.text == "# 光" && FakeOpenAI.requests.count == 3)
+        #expect((FakeOpenAI.requests[1]["reasoning"] as? [String: Any])?["summary"] == nil && FakeOpenAI.requests[1]["stream"] as? Bool == true)
+        #expect(FakeOpenAI.requests[2]["stream"] as? Bool == false)
+        #expect(await failure(refusal("model")) == .server(400, "must be verified"))
+    }
+
+    @Test func explainsFailures() async {
+        #expect(await failure((401, "{}")) == .key)
+        #expect(await failure((429, "{}")) == .quota)
+        #expect(await failure((200, events(#"{"type":"error","message":"混んでいます"}"#))) == .stopped("混んでいます"))
+        #expect(await failure((200, events(#"{"type":"response.failed","response":{"output":[],"error":{"code":"server_error","message":"失敗"}}}"#))) == .stopped("失敗"))
+        #expect(await failure((200, events(#"{"type":"response.incomplete","response":{"output":[],"incomplete_details":{"reason":"max_output_tokens"}}}"#)))
+            == .unfinished("max_output_tokens"))
+        // 終わりの知らせが来ないまま切れた
+        #expect(await failure((200, events(#"{"type":"response.output_text.delta","delta":"光"}"#))) == .unfinished("接続が切れました"))
+    }
+
     @Test func readsAnswer() throws {
         let answer = ##"{"output":[{"type":"reasoning"},{"type":"message","content":[{"type":"output_text","text":"# 光"},{"type":"output_text","text":"の性質"}]}]}"##
         #expect(try OpenAIWriter.text(from: Data(answer.utf8)) == "# 光の性質")
         let cut = #"{"output":[],"incomplete_details":{"reason":"max_output_tokens"}}"#
         #expect(throws: OpenAIWriter.Failure.self) { try OpenAIWriter.text(from: Data(cut.utf8)) }
     }
+}
+
+/// 別のスレッドから届くものをためておく
+private final class Log<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [Value] = []
+
+    var values: [Value] { lock.withLock { stored } }
+    func add(_ value: Value) { lock.withLock { stored.append(value) } }
 }
 
 @Suite struct GenerationControlTests {
@@ -60,7 +166,7 @@ import Testing
         try recording.append(tone(seconds: 1, format: RecordingFile.format))
         try recording.finish()
         await #expect(throws: LocalTranscriber.Failure.self) {
-            _ = try await LocalTranscriber.transcribe(audio, weights: file, options: .init(), control: GenerationControl()) { _ in }
+            _ = try await LocalTranscriber.transcribe(audio, weights: file, options: .init(), control: GenerationControl()) { _, _ in }
         }
     }
 
@@ -114,8 +220,8 @@ struct LocalWriterTests {
         let (lesson, transcript) = lesson
         let headings = SubjectTemplate.headings(for: "理科", in: SubjectTemplate.standard)
         let prompt = PromptBuilder.build(lesson: lesson, transcript: transcript, headings: headings, words: ["反射", "乱反射"], nextLesson: day("2027-04-15"))
-        let start = Date()
-        let output = try await LocalWriter.generate(model: model, prompt: prompt, options: options, control: GenerationControl()) { _ in }
+        let start = Date(), log = Log<GenerationProgress>()
+        let output = try await LocalWriter.generate(model: model, prompt: prompt, options: options, control: GenerationControl()) { log.add($0) }
         print(output)
         print("議事録: \(Int(Date().timeIntervalSince(start)))秒")
         let result = try MinutesText.parse(output, headings: headings, subject: "理科")
@@ -124,6 +230,13 @@ struct LocalWriterTests {
         let passages = PromptBuilder.passages(lesson: lesson, transcript: transcript, nextLesson: day("2027-04-15"))
         let body = ScheduleCheck.correct(result.body, passages: passages, on: lesson.date)
         #expect(HomeworkExtractor.items(in: body).contains { $0.due == day("2027-04-19") })
+
+        // 考えていることと書いている文章が、少しずつ長くなりながら届く
+        let thoughts = log.values.compactMap { progress -> String? in if case .thinking(let text, _) = progress { text } else { nil } }
+        let drafts = log.values.compactMap { progress -> String? in if case .writing(let text) = progress { text } else { nil } }
+        print("考えたこと:", thoughts.last ?? "")
+        #expect(thoughts.first == prompt.thinking && thoughts.count > 5 && zip(thoughts, thoughts.dropFirst()).allSatisfy { $1.hasPrefix($0) })
+        #expect(drafts.count > 5 && zip(drafts, drafts.dropFirst()).allSatisfy { $1.hasPrefix($0) } && output.hasPrefix(drafts.last ?? "?"))
     }
 
     @Test(.timeLimit(.minutes(5))) func stopsWhenCancelled() async throws {
@@ -164,23 +277,15 @@ struct HaasFileTests {
     private func check(_ audio: URL) async throws {
         var options = HaasTranscriber.Options()
         options.words = Glossary(entries: [GlossaryEntry(word: "CEP", misheard: ["シーイーピー"])]).hints(for: "理科")
-        let progress = Progress()
-        let pieces = try await LocalTranscriber.transcribe(audio, weights: weights, options: options, control: GenerationControl()) { progress.add($0) }
+        let log = Log<Double>()
+        let pieces = try await LocalTranscriber.transcribe(audio, weights: weights, options: options, control: GenerationControl()) { ratio, _ in log.add(ratio) }
         print(audio.lastPathComponent, pieces)
         #expect(pieces.map { KanjiNumber.arabic(in: $0.text) } == [
             "マルテリーにとっては、4年間で5度目のCEPです。", "今シーズン最初の発病例が報告されたのは7月下旬でした。",
         ])
         for (piece, start) in zip(pieces, [2.24, 10.8]) { #expect(abs(piece.start - start) < 0.3) }
-        let ratios = progress.values
+        let ratios = log.values
         #expect(ratios.last ?? 0 > 0.99 && ratios == ratios.sorted())
-    }
-
-    private final class Progress: @unchecked Sendable {
-        private let lock = NSLock()
-        private var ratios: [Double] = []
-
-        var values: [Double] { lock.withLock { ratios } }
-        func add(_ ratio: Double) { lock.withLock { ratios.append(ratio) } }
     }
 
     /// アプリで録って圧縮したもの
@@ -189,14 +294,6 @@ struct HaasFileTests {
         try read(as: RecordingFile.format) { try recording.append($0) }
         try recording.finish()
         try AudioEncoder.encode(folder.url.appending(path: "a.caf"), to: audio)
-        let size = try #require(audio.resourceValues(forKeys: [.fileSizeKey]).fileSize)
-        print("圧縮: 選んだのは \(AudioEncoder.bitRate(for: RecordingFile.format))、できたのは \(Double(size * 8) / recording.seconds)")
-        for rate in [16_000.0, 24_000, 32_000, 48_000] {
-            let input = try #require(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: rate, channels: 1, interleaved: true))
-            let output = AVAudioFormat(settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1])
-            let converter = output.flatMap { AVAudioConverter(from: input, to: $0) }
-            print("圧縮: \(rate)Hz", converter?.applicableEncodeBitRates ?? [], converter?.availableEncodeBitRates ?? [])
-        }
         try await check(audio)
     }
 
@@ -215,7 +312,7 @@ struct HaasFileTests {
         try recording.finish()
         let control = GenerationControl(), audio = folder.url.appending(path: "a.caf")
         await #expect(throws: CancellationError.self) {
-            _ = try await LocalTranscriber.transcribe(audio, weights: weights, options: .init(), control: control) { _ in control.cancel() }
+            _ = try await LocalTranscriber.transcribe(audio, weights: weights, options: .init(), control: control) { _, _ in control.cancel() }
         }
     }
 }
@@ -225,8 +322,10 @@ struct HaasFileTests {
 struct SpeechTests {
     @Test(.timeLimit(.minutes(10))) func transcribesFile() async throws {
         let url = URL(filePath: ProcessInfo.processInfo.environment["MINUTES_SPEECH"] ?? "")
-        let pieces = try await FileTranscriber.transcribe(url, words: ["乱反射"]) { _ in }
+        let log = Log<[SpeechEngine.Piece]>()
+        let pieces = try await FileTranscriber.transcribe(url, words: ["乱反射"]) { log.add($1) }
         for piece in pieces { print(piece) }
+        #expect(log.values.flatMap { $0 } == pieces)
         #expect(pieces.map(\.text).joined().contains("反射"))
         #expect(pieces.allSatisfy { $0.isFinal && $0.start <= $0.end })
         #expect(zip(pieces, pieces.dropFirst()).allSatisfy { $0.start <= $1.start })

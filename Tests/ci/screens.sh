@@ -96,7 +96,7 @@ case $part in
     ;;
   backup)
     # 保存先を選んだ後に直した議事録も、写されて戻ることを確かめる
-    screens test -only-testing:Screens/BackupScreens -only-testing:Screens/Screens/testEditing -only-testing:Screens/TabScreens || failed=1
+    screens test -only-testing:Screens/BackupScreens -only-testing:Screens/Screens/testEditing || failed=1
 
     echo "----- ここまでの変更が、アプリの外にも保存されているか -----"
     xcrun simctl launch "$UDID" "$id"

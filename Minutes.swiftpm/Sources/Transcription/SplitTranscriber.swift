@@ -11,9 +11,7 @@ enum SplitTranscriber {
         var errorDescription: String? { "音声認識が許可されていません。設定アプリの Playgrounds で「音声認識」をオンにしてください。" }
     }
 
-    static func transcribe(
-        _ url: URL, words: [String], progress: @escaping @Sendable (Double) -> Void
-    ) async throws -> [SpeechEngine.Piece] {
+    static func transcribe(_ url: URL, words: [String], progress: @escaping SpeechEngine.Progress) async throws -> [SpeechEngine.Piece] {
         guard await authorization() == .authorized else { throw Failure.denied }
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "ja-JP")), recognizer.isAvailable,
               let format = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1) else { throw SpeechEngine.Failure.unsupported }
@@ -22,21 +20,24 @@ enum SplitTranscriber {
         var failure: (any Error)?
         var waiting: [AVAudioPCMBuffer] = []
         var start = 0.0
+        progress(0, [])
         while true {
             try Task.checkCancellation()
             while seconds(of: waiting[...]) < 55, let buffer = reader.next() { waiting.append(buffer) }
             if let error = reader.error { throw error }
             if waiting.isEmpty { break }
             let part = waiting.prefix(quietPlace(in: waiting))
+            var new: [SpeechEngine.Piece] = []
             do {
-                pieces += try await recognize(part, words: words, with: recognizer, from: start)
+                new = try await recognize(part, words: words, with: recognizer, from: start)
             } catch {
                 // 誰も話していない所も失敗になる
                 failure = error
             }
+            pieces += new
             start += seconds(of: part)
             waiting.removeFirst(part.count)
-            progress(min(start / max(reader.duration, 1), 1))
+            progress(min(start / max(reader.duration, 1), 1), new)
         }
         if pieces.isEmpty, let failure { throw failure }
         return pieces

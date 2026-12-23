@@ -8,7 +8,8 @@ struct MinutesDetailView: View {
 
     let id: String
     @Environment(AppModel.self) private var model
-    @State private var page = Page.minutes
+    /// 選ぶまでは、文字起こしの間だけ文字起こしを、ほかの時は議事録を出す
+    @State private var chosenPage: Page?
     @State private var editing: Minutes?
     @State private var confirmsDelete = false
     @State private var confirmsAudioDelete = false
@@ -16,12 +17,11 @@ struct MinutesDetailView: View {
     var body: some View {
         let minutes = model.library.minutes[id]
         let lesson = model.lessons.lessons[id]
+        let page = chosenPage ?? (model.processor.hearing == id ? .transcript : .minutes)
         Group {
             switch page {
-            case .minutes:
-                if let minutes { NotebookView(minutes: minutes) } else { Unwritten(id: id) }
-            case .transcript:
-                TranscriptView(id: id)
+            case .minutes: MinutesPage(id: id, minutes: minutes)
+            case .transcript: TranscriptView(id: id)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -34,7 +34,7 @@ struct MinutesDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Picker("表示", selection: $page) {
+                Picker("表示", selection: Binding(get: { page }, set: { chosenPage = $0 })) {
                     ForEach(Page.allCases, id: \.self) { Text($0.rawValue) }
                 }
                 .pickerStyle(.segmented)
@@ -96,6 +96,23 @@ struct WriteMenu: View {
             if engines.isEmpty { Button("使う AI を設定する") { model.screen = .settings } }
         }
         .disabled((model.lessons.lessons[id]?.stage).map { $0 == .recording || $0 == .recorded } ?? true)
+    }
+}
+
+/// 書いている間は書きかけを、それ以外の時はできた議事録を出す
+private struct MinutesPage: View {
+    let id: String
+    var minutes: Minutes?
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let draft = model.processor.draft, draft.lessonID == id, !(draft.thinking.isEmpty && draft.minutes.isEmpty) {
+            DraftView(draft: draft)
+        } else if let minutes {
+            NotebookView(minutes: minutes)
+        } else {
+            Unwritten(id: id)
+        }
     }
 }
 
@@ -163,24 +180,29 @@ private struct TranscriptView: View {
     @State private var current: UUID?
 
     var body: some View {
+        let isHearing = model.processor.hearing == id
+        // 文字にしている間は、できた所から順に出す
+        let new = isHearing ? model.processor.draft?.utterances ?? [] : []
+        let utterances = new.isEmpty ? transcript?.utterances ?? [] : new
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                if let transcript {
-                    if !transcript.complete { Text("録音中の途中結果です。").foregroundStyle(.secondary).padding(12) }
-                    ForEach(transcript.utterances) { row($0) }
+                if !new.isEmpty {
+                    Text("文字にした所から出しています。").foregroundStyle(.secondary).padding(12)
+                } else if transcript?.complete == false {
+                    Text("録音中の途中結果です。").foregroundStyle(.secondary).padding(12)
                 }
+                ForEach(utterances) { row($0) }
             }
             .frame(maxWidth: 820).frame(maxWidth: .infinity)
             .padding(.vertical, 16)
         }
         .overlay {
-            if transcript?.isEmpty ?? true {
+            if utterances.allSatisfy(\.text.isEmpty) {
                 ContentUnavailableView("文字起こしはまだありません", systemImage: "text.quote", description: Text(model.status(of: id) ?? ""))
             }
         }
-        .background { PlaybackTracker(id: id, utterances: transcript?.utterances ?? [], current: $current) }
-        .task(id: model.lessons.lessons[id]?.stage) { transcript = model.lessons.transcript(id) }
-        .onChange(of: model.processor.activity == nil) { transcript = model.lessons.transcript(id) }
+        .background { PlaybackTracker(id: id, utterances: utterances, current: $current) }
+        .task(id: isHearing ? nil : model.lessons.lessons[id]?.stage) { transcript = model.lessons.transcript(id) }
     }
 
     private func row(_ utterance: Utterance) -> some View {

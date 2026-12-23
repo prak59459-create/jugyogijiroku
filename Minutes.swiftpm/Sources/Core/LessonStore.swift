@@ -36,6 +36,7 @@ final class LessonStore {
     private enum Name {
         static let lesson = "lesson.json"
         static let transcript = "transcript.json"
+        static let thinking = "thinking.txt"
         static let recording = "audio.caf"
         static let encoded = "audio.m4a"
     }
@@ -112,6 +113,24 @@ final class LessonStore {
     func save(_ transcript: Transcript, for id: String) throws {
         guard let url = transcriptURL(id) else { return }
         try JSONFile.write(transcript, to: url)
+        onChange()
+    }
+
+    // MARK: AI が考えたこと
+
+    private func thinkingURL(_ id: String) -> URL? { folders[id]?.appending(path: Name.thinking) }
+
+    /// 議事録を書く前に AI が考えたこと。考えずに書いた時は nil。
+    func thinking(_ id: String) -> String? { thinkingURL(id).flatMap { try? String(contentsOf: $0, encoding: .utf8) } }
+
+    func save(thinking: String, for id: String) throws {
+        guard let url = thinkingURL(id) else { return }
+        if !thinking.isEmpty {
+            try Data(thinking.utf8).write(to: url, options: .atomic)
+        } else if FileManager.default.fileExists(atPath: url.path) {
+            // 前に書いた時の分
+            try FileManager.default.removeItem(at: url)
+        }
         onChange()
     }
 }

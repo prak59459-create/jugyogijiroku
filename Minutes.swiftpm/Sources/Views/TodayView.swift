@@ -172,6 +172,7 @@ private struct Notices: View {
             Notice(icon: "sparkles", title: model.lessons.lessons[activity.lessonID].map { "\($0.date.label) \($0.subject)" } ?? "処理中", message: "この間はアプリを開いたままにしてください。") {
                 ActivityLabel(activity: activity)
                 Spacer()
+                Button("途中を見る") { model.open(activity.lessonID) }.buttonStyle(.bordered)
                 Button("中止") { model.processor.cancel() }.buttonStyle(.bordered)
             }
         }

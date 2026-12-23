@@ -55,6 +55,12 @@ final class Screens: ScreenTest {
         app.swipeUp()
         waitFor(app.staticTexts["AIの補足"])
         photo("minutes-end")
+        // AI が考えたことは、たたんである
+        let thinking = find("label == %@", "AI が考えたこと")
+        scroll(to: thinking)
+        thinking.tap()
+        scroll(to: app.staticTexts["凸レンズ。定規がいる。"])
+        photo("minutes-thinking")
 
         select(app.buttons["文字起こし"].firstMatch, toShow: app.staticTexts["いい質問ですね。一つ一つの光は反射の法則どおりに反射しています。"])
         photo("transcript")

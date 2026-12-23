@@ -106,6 +106,16 @@ import Testing
         try write(minutes("m1", "音の性質"), BackupFolderTests.light)
         try save(&record)
         #expect(copy(BackupFolderTests.light) == minutes("m1", "音の性質"))
+        // 録音のフォルダの中でも、置き換えた前のものを残すのは音声だけ
+        for text in ["考えたこと", "考え直したこと"] {
+            try write(text, "\(BackupFolderTests.lesson)/thinking.txt")
+            try save(&record)
+            #expect(copy("\(BackupFolderTests.lesson)/thinking.txt") == text)
+        }
+        #expect(!copies.contains { $0.hasPrefix("ゴミ箱/") })
+        try write("別の音声", "\(BackupFolderTests.lesson)/audio.m4a")
+        try save(&record)
+        #expect(copies.contains("ゴミ箱/\(BackupFolderTests.lesson)/audio.m4a"))
     }
 
     @Test func movesDeletedFilesToTheTrash() throws {

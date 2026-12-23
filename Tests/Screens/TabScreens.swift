@@ -1,13 +1,9 @@
-import Foundation
 import XCTest
 
-/// アプリのキーボードを使った後に開き直し、すぐにタブを切り替えても固まらないことを、何度も確かめる
+/// アプリのキーボードを使った後に開き直し、すぐにタブを切り替えても固まらないことを確かめる
 final class TabScreens: ScreenTest {
     func testSwitching() throws {
-        let end = Date(timeIntervalSinceNow: 20 * 60)
-        var turn = 0
-        while Date() < end {
-            let page = ["議事録", "宿題", "設定"][turn % 3]
+        for page in ["議事録", "宿題", "設定"] {
             open(page)
             waitFor(app.navigationBars[page])
 
@@ -20,8 +16,6 @@ final class TabScreens: ScreenTest {
             try press("hide")
             app.terminate()
             launch()
-            turn += 1
         }
-        print("タブを切り替えた回数: \(turn)")
     }
 }

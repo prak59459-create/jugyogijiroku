@@ -5,26 +5,31 @@ struct NotebookView: View {
     var minutes: Minutes
     @Environment(AppModel.self) private var model
     @State private var aiLines: Set<String>?
+    @State private var thinking: String?
 
     static let marginWidth: CGFloat = 76
 
     var body: some View {
         let sections = MinutesText.sections(of: minutes.body).filter { $0.heading != SubjectTemplate.memo }
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            NotebookPage {
                 header
                 ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
-                    SectionView(minutes: minutes, section: section, aiLines: aiLines)
+                    SectionView(id: minutes.id, section: section, aiLines: aiLines)
                 }
                 MemoEditor(minutes: minutes)
+                if let thinking {
+                    DisclosureGroup("AI が考えたこと") { ThinkingText(text: thinking).padding(.top, 10) }
+                        .tint(Color.secondary)
+                        .padding(.leading, NotebookView.marginWidth + 16).padding(.trailing, 24).padding(.bottom, 40)
+                }
             }
-            .background(alignment: .leading) {
-                Rectangle().fill(Paper.margin).frame(width: 1.5).padding(.leading, NotebookView.marginWidth)
-            }
-            .frame(maxWidth: 820).frame(maxWidth: .infinity)
         }
         .foregroundStyle(Paper.ink)
-        .task(id: minutes) { aiLines = model.library.aiLines(minutes.id) }
+        .task(id: minutes) {
+            aiLines = model.library.aiLines(minutes.id)
+            thinking = model.lessons.thinking(minutes.id)
+        }
     }
 
     private var header: some View {
@@ -42,8 +47,78 @@ struct NotebookView: View {
     }
 }
 
+/// 左に余白の線を引いたページ
+private struct NotebookPage<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content }
+            .background(alignment: .leading) {
+                Rectangle().fill(Paper.margin).frame(width: 1.5).padding(.leading, NotebookView.marginWidth)
+            }
+            .frame(maxWidth: 820).frame(maxWidth: .infinity)
+    }
+}
+
+/// AI が書いている途中の議事録。考えていることも、そのまま見せる。
+struct DraftView: View {
+    var draft: Processor.Draft
+    @State private var position = ScrollPosition(edge: .bottom)
+    /// 書き足された所を見せ続ける。上へ動かすとやめて、終わりまで戻すとまた続ける。
+    @State private var isFollowing = true
+
+    var body: some View {
+        let sections = MinutesText.sections(of: draft.minutes)
+        ScrollView {
+            NotebookPage {
+                if !draft.thinking.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(draft.minutes.isEmpty ? "AI が考えていること" : "AI が考えたこと").font(.headline)
+                        ThinkingText(text: draft.thinking)
+                    }
+                    .padding(.leading, NotebookView.marginWidth + 16).padding(.trailing, 24).padding(.top, 28)
+                }
+                ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                    SectionView(id: draft.lessonID, section: section, aiLines: nil)
+                }
+                Color.clear.frame(height: 40)
+            }
+        }
+        .foregroundStyle(Paper.ink)
+        .scrollPosition($position)
+        .onScrollPhaseChange { _, phase, context in
+            if phase == .tracking || phase == .interacting { isFollowing = false }
+            if phase == .idle { isFollowing = context.geometry.visibleRect.maxY > context.geometry.contentSize.height - 80 }
+        }
+        .onChange(of: draft) { if isFollowing { position.scrollTo(edge: .bottom) } }
+    }
+}
+
+/// AI が考えたこと。長くなるので、書き足された行だけが描き直されるように、1 行ずつ分ける。
+private struct ThinkingText: View {
+    var text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(text.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in Text(markdown: line) }
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private extension Text {
+    /// 太字などの、行の中の飾りだけを読む
+    init(markdown: String) {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        self.init((try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(markdown))
+    }
+}
+
 private struct SectionView: View {
-    var minutes: Minutes
+    let id: String
     var section: MinutesText.Section
     var aiLines: Set<String>?
 
@@ -60,7 +135,7 @@ private struct SectionView: View {
             }
             ForEach(Array(section.lines.enumerated()), id: \.offset) { _, line in
                 if !line.trimmingCharacters(in: .whitespaces).isEmpty {
-                    LineView(minutes: minutes, line: line, isHomework: section.heading == SubjectTemplate.homework, isOwn: isOwn(line))
+                    LineView(id: id, line: line, isHomework: section.heading == SubjectTemplate.homework, isOwn: isOwn(line))
                 }
             }
         }
@@ -75,7 +150,7 @@ private struct SectionView: View {
 }
 
 private struct LineView: View {
-    var minutes: Minutes
+    let id: String
     var line: String
     var isHomework: Bool
     /// 自分で書いた行は、ペンで書いたような青にする
@@ -87,7 +162,7 @@ private struct LineView: View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             VStack(alignment: .trailing, spacing: 2) {
                 ForEach(Array(note.times.prefix(3).enumerated()), id: \.offset) { _, time in
-                    Button(Clock.text(time)) { model.play(minutes.id, from: time) }
+                    Button(Clock.text(time)) { model.play(id, from: time) }
                         .font(.footnote.monospacedDigit())
                         .accessibilityLabel("\(Clock.text(time)) から再生")
                 }
@@ -121,15 +196,14 @@ private struct LineView: View {
     }
 
     @ViewBuilder private func text(_ note: NoteLine) -> some View {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        Text((try? AttributedString(markdown: note.text, options: options)) ?? AttributedString(note.text))
+        Text(markdown: note.text)
             .font(note.kind == .heading ? .headline : .body)
             .lineSpacing(4)
             .textSelection(.enabled)
     }
 
     private var homework: Homework? {
-        HomeworkExtractor.item(line).flatMap { model.library.homework[HomeworkExtractor.id(minutesId: minutes.id, text: $0.text)] }
+        HomeworkExtractor.item(line).flatMap { model.library.homework[HomeworkExtractor.id(minutesId: id, text: $0.text)] }
     }
 }
 

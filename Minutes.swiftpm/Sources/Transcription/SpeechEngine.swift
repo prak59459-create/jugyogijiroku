@@ -12,6 +12,9 @@ struct SpeechEngine: Sendable {
         var isFinal: Bool
     }
 
+    /// 録音全体を文字にする間の様子。終わった割合と、新しくできた文を渡す。最初からやり直す時は、割合を 0 にする。
+    typealias Progress = @Sendable (Double, [Piece]) -> Void
+
     enum Failure: LocalizedError {
         case unsupported
         case notInstalled

@@ -98,6 +98,13 @@ import Testing
         #expect(store.lessons["l1"]?.subject == "数学" && store.lessons["l1"]?.marks == [1.5])
         #expect(store.transcript("l1")?.utterances.first?.text == "はい")
         #expect(store.audioURL("l1") == nil)
+
+        // AI が考えたことも残り、考えずに書き直すと消える
+        #expect(store.thinking("l1") == nil)
+        try store.save(thinking: "1. 宿題", for: "l1")
+        #expect(try LessonStore(documents: folder.url).thinking("l1") == "1. 宿題")
+        try store.save(thinking: "", for: "l1")
+        #expect(store.thinking("l1") == nil)
         try store.delete("l1")
         #expect(try LessonStore(documents: folder.url).lessons.isEmpty)
     }

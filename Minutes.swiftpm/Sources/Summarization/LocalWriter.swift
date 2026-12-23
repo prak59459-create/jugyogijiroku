@@ -31,8 +31,11 @@ enum LocalWriter {
     }
 
     private static let queue = DispatchQueue(label: "local-writer", qos: .userInitiated)
+    /// 書いている途中の文章を、何トークンごとに知らせるか
+    private static let interval = 4
 
-    /// 考えた過程を除いた、答えの部分だけを返す。model は LocalModel.writer を使える形にしたフォルダ。
+    /// 考えた過程を除いた、答えの部分だけを返す。考えた過程は progress に渡す。
+    /// model は LocalModel.writer を使える形にしたフォルダ。
     static func generate(
         model: URL, prompt: Prompt, options: Options, control: GenerationControl,
         progress: @escaping @Sendable (GenerationProgress) -> Void
@@ -85,7 +88,10 @@ enum LocalWriter {
 
         if thinks {
             let close = tokenizer.tokenID(for: "</think>")
+            let thought = StreamingDetokenizer(tokenizer: tokenizer)
             var count = 0
+            func report() { progress(.thinking(prompt.thinking + thought.text, Double(count) / Double(options.thinkingTokens))) }
+            report()
             while true {
                 let token = next()
                 if count >= options.thinkingTokens || ends.contains(token) {
@@ -95,9 +101,12 @@ enum LocalWriter {
                 }
                 logits = try reader.read([token])
                 if token == close { break }
+                _ = thought.append(token)
                 count += 1
-                if count % 20 == 0 { progress(.thinking(Double(count) / Double(options.thinkingTokens))) }
+                if count % interval == 0 { report() }
             }
+            _ = thought.flush()
+            report()
         }
 
         let answer = StreamingDetokenizer(tokenizer: tokenizer)
@@ -108,10 +117,8 @@ enum LocalWriter {
                 return answer.text
             }
             _ = answer.append(token)
-            if count % 20 == 0 {
-                if options.isFinished(answer.text) { return answer.text }
-                progress(.writing(answer.text.count))
-            }
+            if count % 20 == 0, options.isFinished(answer.text) { return answer.text }
+            if count % interval == 0 { progress(.writing(answer.text)) }
             logits = try reader.read([token])
         }
         throw Failure.unfinished

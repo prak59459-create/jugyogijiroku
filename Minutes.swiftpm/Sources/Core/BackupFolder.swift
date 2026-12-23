@@ -35,7 +35,7 @@ struct BackupSource: Sendable {
         func add(_ path: String) { found[path] = stamp(of: url(path)) }
         for name in contents(url(minutes)) where name.hasSuffix(".md") { add("\(minutes)/\(name)") }
         for lesson in contents(url(recordings)) {
-            for name in ["lesson.json", "transcript.json", encoded, recording] { add("\(recordings)/\(lesson)/\(name)") }
+            for name in ["lesson.json", "transcript.json", "thinking.txt", encoded, recording] { add("\(recordings)/\(lesson)/\(name)") }
         }
         for name in merged { add("\(others)/\(name)") }
         for name in contents(url("\(others)/AI")) where name.hasSuffix(".json") { add("\(others)/AI/\(name)") }
@@ -222,8 +222,8 @@ struct BackupFolder: Sendable {
         }
         try writing(target) { target in
             if let there {
-                // 自分で写したものだけを置き換える。違うものは、ゴミ箱に残す。
-                if there == old, !path.hasPrefix(BackupSource.recordings) || path.hasSuffix(".json") {
+                // 自分で写したものだけを置き換える。違うものと音声は、ゴミ箱に残す。
+                if there == old, !path.hasSuffix(BackupSource.recording), !path.hasSuffix(BackupSource.encoded) {
                     try FileManager.default.removeItem(at: target)
                 } else if BackupSource.exists(target) {
                     try throwAway(target, path, bin: bin)

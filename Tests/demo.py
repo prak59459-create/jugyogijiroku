@@ -118,5 +118,14 @@ def recording(name, lesson, lines, seconds):
 
 
 recording("science", {"id": "science1", "date": str(today), "period": 2, "subject": "理科", "stage": "summarized"}, utterances, 60)
+write(documents / "Recordings/science/thinking.txt", """1. 宿題と期限（1件ずつ。なければ「なし」）
+- ワークの24ページから26ページ。来週の授業まで。
+- 実験レポート。明日まで。
+2. 次回の内容
+凸レンズ。定規がいる。
+3. 生徒が先生に聞いたこと
+でこぼこした物でも同じ角度で反射するか → 面の向きがばらばらなので、いろいろな方向に反射する。
+4. 特に大事なこと
+**入射角と反射角は等しい。** 角度は面からではなく、法線から測る。""")
 # 録音中に落ちた授業。続きから録れる時刻が残っている。
 recording("crashed", {"id": "crashed1", "date": str(today), "period": 1, "subject": "国語", "stage": "recording", "autoStopAt": start + 3 * 86400}, [], 5)

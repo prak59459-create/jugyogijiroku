@@ -29,8 +29,8 @@ final class HaasTranscriber {
     private let encoder: HaasEncoder
     private let decoder: HaasDecoder
     private let tokenizer: HaasTokenizer
-    /// 1 度に計算する音声の数。多いほど速いが、そのぶんメモリを使う。
-    private static let group = 16
+    /// 1 度に計算する音声の数。多いほど速いが、そのぶんメモリを使う。最初の文字が早く出るよう、初めだけ少なくする。
+    private static let group = 16, firstGroup = 4
 
     init(url: URL) throws {
         let model = try HaasModel(url: url)
@@ -43,24 +43,28 @@ final class HaasTranscriber {
     }
 
     /// read は続きの音声（16kHz、モノラル）を返し、終わったら nil を返す。
-    /// checkpoint には、文字にし終えた所までの秒数を渡す。計算の合間に何度も呼ぶので、そこで待たせたり、エラーを投げて止めたりできる。
-    func transcribe(_ options: Options = Options(), read: () throws -> [Float]?, checkpoint: (Double) throws -> Void) throws -> [Piece] {
+    /// checkpoint には、文字にし終えた所までの秒数と、新しくできた文を渡す。計算の合間に何度も呼ぶので、そこで待たせたり、エラーを投げて止めたりできる。
+    func transcribe(_ options: Options = Options(), read: () throws -> [Float]?, checkpoint: (Double, [Piece]) throws -> Void) throws -> [Piece] {
         let mode = options.omitsFillers ? config.modes.firstIndex(of: "intended") ?? 0 : 0
         let vocabulary = HaasVocabulary(options.words)
         let tree = vocabulary.map { vocabulary in
             HaasWordTree(vocabulary.spellings.flatMap(tokenizer.forms), strength: vocabulary.strength, vocabulary: config.vocabulary)
         }
-        var text = HaasText()
+        var text = HaasText(), shown = 0
         var waiting = Clip(start: 0, samples: []), isEnd = false
         while true {
             var clips: [Clip] = []
-            while clips.count < Self.group, let clip = try cut(&waiting, &isEnd, read) { clips.append(clip) }
+            let group = text.scalars.isEmpty ? Self.firstGroup : Self.group
+            while clips.count < group, let clip = try cut(&waiting, &isEnd, read) { clips.append(clip) }
             guard let first = clips.first, let last = clips.last else { break }
             let start = seconds(first.start), end = seconds(last.start + last.samples.count)
-            for part in try hear(clips, mode: mode, vocabulary, tree, checkpoint: { try checkpoint(start + $0 * (end - start)) }) {
+            for part in try hear(clips, mode: mode, vocabulary, tree, checkpoint: { try checkpoint(start + $0 * (end - start), []) }) {
                 text.join(part)
             }
-            try checkpoint(end)
+            // 最後の文は、次の音声へ続いているかもしれない
+            let sentences = Self.split(text, secondsPerFrame: config.secondsPerFrame).dropLast()
+            try checkpoint(end, Array(sentences.dropFirst(shown)))
+            shown = sentences.count
         }
         return Self.split(text, secondsPerFrame: config.secondsPerFrame)
     }

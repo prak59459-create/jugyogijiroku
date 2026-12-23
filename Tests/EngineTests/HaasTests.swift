@@ -132,13 +132,18 @@ struct TinyHaasTests {
         let long = (0..<30).flatMap { index in samples.map { $0 * (index % 4 == 3 ? 0.001 : 1) } }
         var results: [[HaasTranscriber.Piece]] = []
         for amount in [long.count, 4001] {
-            var place = 0, progress: [Double] = []
+            var place = 0, progress: [Double] = [], shown: [HaasTranscriber.Piece] = []
             results.append(try transcriber.transcribe(.init(words: [.init(written: "語", readings: ["ab"])])) {
                 guard place < long.count else { return nil }
                 defer { place += amount }
                 return Array(long[place..<min(place + amount, long.count)])
-            } checkpoint: { progress.append($0) })
+            } checkpoint: {
+                progress.append($0)
+                shown += $1
+            })
             #expect(progress == progress.sorted() && progress.last == Double(long.count) / 16000)
+            // 途中で渡した文は、最後の結果と同じになる
+            #expect(shown == results.last?.dropLast())
         }
         #expect(results[0] == results[1] && !results[0].isEmpty)
         #expect(zip(results[0], results[0].dropFirst()).allSatisfy { $0.start <= $1.start } && results[0].allSatisfy { $0.start < $0.end })
@@ -148,9 +153,9 @@ struct TinyHaasTests {
         let transcriber = try HaasTranscriber(url: url)
         var parts: [[Float]] = [samples]
         #expect(throws: CancellationError.self) {
-            try transcriber.transcribe(read: { parts.popLast() }, checkpoint: { if $0 > 1 { throw CancellationError() } })
+            try transcriber.transcribe(read: { parts.popLast() }, checkpoint: { seconds, _ in if seconds > 1 { throw CancellationError() } })
         }
-        #expect(try transcriber.transcribe(read: { nil }, checkpoint: { _ in }).isEmpty)
+        #expect(try transcriber.transcribe(read: { nil }, checkpoint: { _, _ in }).isEmpty)
         #expect(throws: GGUFError.self) { try HaasTranscriber(url: fixtures.appending(path: "tiny-lfm3.gguf")) }
     }
 }
@@ -284,7 +289,7 @@ struct RealHaasTests {
         let time = try ContinuousClock().measure {
             pieces = try transcriber.transcribe(.init(words: [.init(written: "CEP", readings: ["シーイーピー"])])) {
                 waiting.isEmpty ? nil : waiting.removeFirst()
-            } checkpoint: { _ in }
+            } checkpoint: { _, _ in }
         }
         print("文字起こし: \(length) 秒の録音に \(time)", pieces)
         #expect(pieces.map(\.text) == [

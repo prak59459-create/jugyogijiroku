@@ -38,17 +38,25 @@ enum GenerationProgress: Sendable, Equatable {
     case loading
     /// 文字起こしを読んでいる割合
     case reading(Double)
-    /// 考えている割合（上限に対する）
-    case thinking(Double)
-    /// 書いた文字数
-    case writing(Int)
+    /// これまでに考えたことと、考えている割合（上限に対する。分からない時は nil）
+    case thinking(String, Double?)
+    /// これまでに書いた議事録
+    case writing(String)
 
     var label: String {
         switch self {
         case .loading: "モデルを準備しています"
         case .reading(let ratio): "文字起こしを読んでいます \(Int(ratio * 100))%"
         case .thinking: "内容を考えています"
-        case .writing(let count): "議事録を書いています（\(count)字）"
+        case .writing: "議事録を書いています"
+        }
+    }
+
+    var ratio: Double? {
+        switch self {
+        case .loading, .writing: nil
+        case .reading(let ratio): ratio
+        case .thinking(_, let ratio): ratio
         }
     }
 }

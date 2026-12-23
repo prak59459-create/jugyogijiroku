@@ -12,6 +12,16 @@ final class Processor {
         var ratio: Double?
     }
 
+    /// 処理している授業の、これまでにできた分
+    struct Draft: Equatable {
+        var lessonID: String
+        var utterances: [Utterance] = []
+        /// AI が考えたこと
+        var thinking = ""
+        /// 書きかけの議事録
+        var minutes = ""
+    }
+
     enum Work: Equatable {
         case transcribe
         case summarize(SummaryEngine)
@@ -32,6 +42,10 @@ final class Processor {
     }
 
     private(set) var activity: Activity?
+    /// 細かく変わるので、これを見せている所だけが描き直されるように、activity と分けておく
+    private(set) var draft: Draft?
+    /// 録音を文字にしている授業
+    private(set) var hearing: String?
 
     @ObservationIgnored private unowned let model: AppModel
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -147,6 +161,7 @@ final class Processor {
         requests.removeAll { $0.id == id && $0.work == work }
         wasInBackground = false
         crashMark = id
+        draft = Draft(lessonID: id)
         KeepAwake.set(.processing, true)
         task = Task {
             do {
@@ -159,6 +174,7 @@ final class Processor {
                 if stopped, model.lessons.lessons[id]?.failure == nil, !isAutomatic(id, work) { requests.append((id, work)) }
             }
             activity = nil
+            draft = nil
             control = nil
             crashMark = nil
             if lastCrash == id { lastCrash = nil }
@@ -213,7 +229,9 @@ final class Processor {
     }
 
     private func show(_ id: String, _ label: String, _ ratio: Double? = nil) {
-        activity = Activity(lessonID: id, label: label, ratio: ratio)
+        // 1% より細かい動きでは描き直さない
+        let new = Activity(lessonID: id, label: label, ratio: ratio.map { ($0 * 100).rounded(.down) / 100 })
+        if new != activity { activity = new }
     }
 
     // MARK: 圧縮
@@ -237,15 +255,18 @@ final class Processor {
 
     private func transcribe(_ id: String) async throws {
         guard let lesson = model.lessons.lessons[id] else { return }
+        hearing = id
+        defer { hearing = nil }
         show(id, "音声を準備しています")
         await compress(id)
         guard let url = model.lessons.audioURL(id) else { throw Failure.noAudio }
         show(id, "文字起こしをしています", 0)
         let glossary = model.settings.glossary
-        let report: @Sendable (Double) -> Void = { [weak self] ratio in
-            Task { @MainActor [weak self] in
-                if self?.activity?.lessonID == id { self?.show(id, "文字起こしをしています \(Int(ratio * 100))%", ratio) }
-            }
+        let correct = Processor.corrector(glossary, for: lesson)
+        let report: SpeechEngine.Progress = { [weak self] ratio, pieces in
+            // 数が多いと時間がかかるので、画面を止めないように、ここで直してから渡す
+            let utterances = pieces.map(correct)
+            Task { @MainActor [weak self] in self?.heard(utterances, ratio, of: id) }
         }
         let pieces: [SpeechEngine.Piece]
         if model.transcriber.state == .ready {
@@ -256,15 +277,28 @@ final class Processor {
         } else {
             pieces = try await FileTranscriber.transcribe(url, words: glossary.words(for: lesson.subject), progress: report)
         }
-        let latest = model.lessons.lessons[id] ?? lesson
-        let words = glossary.words(for: latest.subject)
-        let utterances = pieces.map { piece in
-            let text = KanjiNumber.arabic(in: glossary.correct(piece.text, subject: latest.subject), except: words)
-            return Utterance(start: piece.start, end: piece.end, speaker: latest.speaker(at: piece.start), text: text)
-        }
+        // 待っている間に、科目が変わっていることがある
+        let utterances = pieces.map(Processor.corrector(glossary, for: model.lessons.lessons[id] ?? lesson))
         guard !utterances.isEmpty else { throw Failure.noTranscript }
         try model.lessons.save(Transcript(utterances: utterances, complete: true), for: id)
         try model.lessons.update(id) { $0.stage = model.library.minutes[id] == nil ? .transcribed : .summarized }
+    }
+
+    /// 聞き間違いと数字の書き方を直し、話した人を付ける
+    private nonisolated static func corrector(_ glossary: Glossary, for lesson: Lesson) -> @Sendable (SpeechEngine.Piece) -> Utterance {
+        let words = glossary.words(for: lesson.subject)
+        return { piece in
+            let text = KanjiNumber.arabic(in: glossary.correct(piece.text, subject: lesson.subject), except: words)
+            return Utterance(start: piece.start, end: piece.end, speaker: lesson.speaker(at: piece.start), text: text)
+        }
+    }
+
+    private func heard(_ utterances: [Utterance], _ ratio: Double, of id: String) {
+        guard activity?.lessonID == id else { return }
+        show(id, "文字起こしをしています \(Int(ratio * 100))%", ratio)
+        // 別の仕組みで、最初からやり直すことがある
+        if ratio == 0 { draft?.utterances = [] }
+        if !utterances.isEmpty { draft?.utterances += utterances }
     }
 
     // MARK: 議事録
@@ -280,6 +314,10 @@ final class Processor {
         let nextLesson = settings.timetable.nextDay(of: lesson.subject, after: lesson.date)
         let prompt = PromptBuilder.build(
             lesson: lesson, transcript: transcript, headings: headings, words: settings.glossary.words(for: lesson.subject), nextLesson: nextLesson)
+        let names = library.names
+        let report: @Sendable (GenerationProgress) -> Void = { [weak self] progress in
+            Task { @MainActor [weak self] in self?.wrote(progress, of: id, names) }
+        }
         let output: String
         switch engine {
         case .local:
@@ -288,16 +326,12 @@ final class Processor {
             var options = LocalWriter.Options()
             if !settings.thinks { options.thinkingTokens = 0 }
             options.isFinished = { MinutesText.isStartingOver($0) }
-            output = try await LocalWriter.generate(model: model.writer.folder, prompt: prompt, options: options, control: control) { [weak self] progress in
-                Task { @MainActor [weak self] in
-                    if self?.activity?.lessonID == id { self?.show(id, progress.label, progress.ratio) }
-                }
-            }
+            output = try await LocalWriter.generate(model: model.writer.folder, prompt: prompt, options: options, control: control, progress: report)
         case .openAI:
             guard let key = Keychain.read(.openAIKey) else { throw Failure.noKey }
             show(id, "OpenAI で議事録を書いています")
-            let masked = Prompt(system: prompt.system, user: library.names.mask(prompt.user))
-            output = library.names.unmask(try await OpenAIWriter.generate(prompt: masked, model: settings.openAIModel, key: key))
+            let masked = Prompt(system: prompt.system, user: names.mask(prompt.user))
+            output = names.unmask(try await OpenAIWriter.generate(prompt: masked, model: settings.openAIModel, key: key, progress: report))
         }
         try Task.checkCancellation()
 
@@ -310,15 +344,17 @@ final class Processor {
         minutes.title = result.title
         minutes.body = MinutesText.settingMemo(MinutesText.memo(in: old?.body ?? ""), in: body)
         try library.save(minutes, byAI: true)
+        try model.lessons.save(thinking: draft?.thinking ?? "", for: id)
         try model.lessons.update(id) { $0.stage = .summarized }
     }
-}
 
-private extension GenerationProgress {
-    var ratio: Double? {
-        switch self {
-        case .loading, .writing: nil
-        case .reading(let ratio), .thinking(let ratio): ratio
+    private func wrote(_ progress: GenerationProgress, of id: String, _ names: NameBook) {
+        guard activity?.lessonID == id else { return }
+        show(id, progress.label, progress.ratio)
+        switch progress {
+        case .loading, .reading: break
+        case .thinking(let text, _): draft?.thinking = names.unmask(text)
+        case .writing(let text): draft?.minutes = names.unmask(text)
         }
     }
 }
