@@ -50,6 +50,16 @@ crashes() {
     | cut -c1-1500 | tail -20
 }
 
+# アプリが固まったら、その間に何をしているかを screens に残す。固まった後では止められないことがあるので、試験と並べて動かす。
+watch_hangs() {
+  until grep -qs "idle notification not received" screens.log; do sleep 5; done
+  local pid
+  pid=$(pgrep -f "/$(basename "$app")/" | head -1)
+  { uptime; ps -axo pid,stat,%cpu,time,command -r | cut -c1-160 | head -20; vm_stat; iostat -d -w 1 -c 3; sudo sample "$pid" 5 -mayDie; } > screens/hang.txt 2>&1
+  # カーネルの中で待っている時は、sample では分からない
+  sudo spindump "$pid" 5 -noBinary -file "$PWD/screens/hang-spindump.txt" > /dev/null 2>&1
+}
+
 xcrun simctl bootstatus "$UDID"
 install
 python3 Tests/demo.py "$(data)"
@@ -68,6 +78,8 @@ afconvert -f m4af -d aac "$RUNNER_TEMP/memo.aiff" "$shared/memo-recording.m4a"
 
 mkdir -p screens
 export TEST_RUNNER_SCREENS="$PWD/screens"
+watch_hangs &
+watcher=$!
 failed=0
 case $part in
   main)
@@ -94,4 +106,9 @@ case $part in
     ;;
 esac
 crashes || true
+kill $watcher 2> /dev/null || true
+if [ -f screens/hang.txt ]; then
+  echo "----- アプリが固まった -----"
+  cut -c1-220 screens/hang.txt | head -260
+fi
 exit $failed

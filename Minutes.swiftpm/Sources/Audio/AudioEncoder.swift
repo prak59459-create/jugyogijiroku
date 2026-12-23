@@ -21,7 +21,7 @@ enum AudioEncoder {
     }
 
     /// 圧縮した後の 1 秒あたりのビット数。32kbps では文字起こしの間違いが 2 割ほど増えるので、使える中で 64kbps に近いものにする。
-    private static func bitRate(for input: AVAudioFormat) -> Int {
+    static func bitRate(for input: AVAudioFormat) -> Int {
         let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: input.sampleRate, AVNumberOfChannelsKey: 1]
         let rates = AVAudioFormat(settings: settings).flatMap { AVAudioConverter(from: input, to: $0)?.applicableEncodeBitRates } ?? []
         return rates.map(\.intValue).filter { $0 <= 64_000 }.max() ?? 32_000

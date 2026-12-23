@@ -189,6 +189,14 @@ struct HaasFileTests {
         try read(as: RecordingFile.format) { try recording.append($0) }
         try recording.finish()
         try AudioEncoder.encode(folder.url.appending(path: "a.caf"), to: audio)
+        let size = try #require(audio.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+        print("圧縮: 選んだのは \(AudioEncoder.bitRate(for: RecordingFile.format))、できたのは \(Double(size * 8) / recording.seconds)")
+        for rate in [16_000.0, 24_000, 32_000, 48_000] {
+            let input = try #require(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: rate, channels: 1, interleaved: true))
+            let output = AVAudioFormat(settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1])
+            let converter = output.flatMap { AVAudioConverter(from: input, to: $0) }
+            print("圧縮: \(rate)Hz", converter?.applicableEncodeBitRates ?? [], converter?.availableEncodeBitRates ?? [])
+        }
         try await check(audio)
     }
 
