@@ -98,6 +98,9 @@ mkdir -p "$shared"
 say -o "$RUNNER_TEMP/memo.aiff" "This is a recording of a lesson."
 afconvert -f m4af -d aac "$RUNNER_TEMP/memo.aiff" "$shared/memo-recording.m4a"
 
+# Mac が手一杯だと試験が時間切れになるので、始める前の忙しさを残す
+{ uptime; ps -Aceo %cpu,time,comm -r | head -12; } || true
+
 mkdir -p screens
 export TEST_RUNNER_SCREENS="$PWD/screens"
 watch_trouble &
