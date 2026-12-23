@@ -131,7 +131,7 @@ import Testing
 /// モデルに読ませる短い授業
 private struct LightLesson {
     let headings = SubjectTemplate.headings(for: "理科", in: SubjectTemplate.standard)
-    let lesson = Lesson(date: day("2027-04-12"), period: 2, subject: "理科", startedAt: Date(), marks: [165])
+    let lesson = Lesson(date: day("2027-04-12"), period: 2, subject: "理科", startedAt: Date(), marks: [Mark(165)])
     let nextLesson = day("2027-04-15")
     let transcript: Transcript
 

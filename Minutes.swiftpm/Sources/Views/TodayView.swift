@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -7,6 +8,7 @@ struct TodayView: View {
     @State private var width: CGFloat = 0
 
     var body: some View {
+        @Bindable var model = model
         NavigationStack {
             TimelineView(.everyMinute) { context in
                 let today = Day(context.date)
@@ -26,7 +28,10 @@ struct TodayView: View {
             }
             .background(Paper.page)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            // ボイスメモなどを横に並べて、録音をここへ運んでも取り込める
+            .dropDestination(for: PickedFile.self, isEnabled: !model.recorder.isActive) { files, _ in model.readImports(files) }
         }
+        .sheet(isPresented: $model.isImporting, onDismiss: model.discardImports) { ImportView() }
     }
 }
 
@@ -112,29 +117,33 @@ private struct SlotRow: View {
     }
 }
 
-/// 画面を消して録れる「ボイスメモ」の録音を取り込む
+/// 画面を消して録れる「ボイスメモ」の録音や、授業の動画を取り込む
 private struct ImportButton: View {
     @Environment(AppModel.self) private var model
     @State private var isPicking = false
-    @State private var isImporting = false
+    @State private var videos: [PhotosPickerItem] = []
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             Button("ボイスメモの録音を取り込む", systemImage: "square.and.arrow.down") { isPicking = true }
                 .buttonStyle(.borderedProminent)
+            PhotosPicker(selection: $videos, maxSelectionCount: 6, matching: .videos) {
+                Label("「写真」の動画から取り込む", systemImage: "video")
+            }
+            .buttonStyle(.bordered)
             Text("画面を消して録る時は、ボイスメモを使います。授業の後に、共有 >「ファイル」に保存 をしてから取り込みます。")
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Button("取り込みを 1 回のタップにする方法") { model.show(.shortcut) }.buttonStyle(.bordered)
         }
         .padding(16)
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.audio, .movie], allowsMultipleSelection: true) { result in
-            model.attempt {
-                let files = try result.get()
-                guard !files.isEmpty else { return }
-                model.readImports(files)
-                isImporting = true
-            }
+            model.attempt { try model.readImports(result.get()) }
         }
-        .sheet(isPresented: $isImporting, onDismiss: model.discardImports) { ImportView() }
+        .onChange(of: videos) {
+            guard !videos.isEmpty else { return }
+            model.readImports(videos)
+            videos = []
+        }
     }
 }
 
@@ -162,6 +171,12 @@ private struct Notices: View {
             Notice(icon: "exclamationmark.arrow.circlepath", title: "\(lesson.subject)の録音が途中で止まりました", message: "そこまでの音声は残っています。") {
                 Button("続きから録音する") { model.start(lesson) }.buttonStyle(.borderedProminent).tint(.red)
                 Button("ここまでで終える") { model.finish(lesson) }.buttonStyle(.bordered)
+            }
+        }
+        CollectorNotice()
+        if let slot = model.bell.waiting {
+            Notice(icon: "bell", title: "\(Timetable.time(slot.period.start)) に、\(slot.subject)の録音を自動で始めます", message: "この画面を開いたままにしてください。触らないと暗くなります。") {
+                Button("今回はしない") { model.bell.skip() }.buttonStyle(.bordered)
             }
         }
         ForEach(model.deleteRequests) { minutes in
@@ -211,6 +226,34 @@ private extension Notices {
         let changes = update.changes.map { "・\($0)" }.joined(separator: "\n")
         return "\(changes)\n取った zip を「ファイル」で開き、中の Minutes.swiftpm を Swift Playground で開きます。同じ保存先を選ぶと、前のデータが戻ります。"
     }
+}
+
+/// 「取り込み」のフォルダにあった録音について知らせる
+private struct CollectorNotice: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let collector: Collector = model.collector
+        if !collector.added.isEmpty {
+            Notice(icon: "tray.and.arrow.down", title: "録音を取り込みました", message: collector.added.map(name).joined(separator: "、")) {
+                if let lesson = collector.added.last { Button("開く") { model.open(lesson.id) }.buttonStyle(.borderedProminent) }
+                Button("閉じる") { collector.dismiss() }.buttonStyle(.bordered)
+            }
+        }
+        if !collector.unsure.isEmpty {
+            Notice(icon: "questionmark.folder", title: "どの授業か分からない録音があります", message: collector.unsure.map(\.name).joined(separator: "、")) {
+                Button("授業を選ぶ") { model.readImports(collector.unsure) }.buttonStyle(.borderedProminent)
+                Button("後で") { collector.postpone() }.buttonStyle(.bordered)
+            }
+        }
+        if let problem = collector.problem {
+            Notice(icon: "exclamationmark.triangle", title: "取り込めない録音があります", message: problem) {
+                Button("閉じる") { collector.dismiss() }.buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private func name(_ lesson: Lesson) -> String { "\(lesson.date.label) \(periodLabel(lesson.period)) \(lesson.subject)" }
 }
 
 /// この iPad では最後まで動かなかったので、軽いやり方に変えたことを知らせる
@@ -268,7 +311,10 @@ struct FolderButton: View {
     var body: some View {
         Button(title) { isPicking = true }
             .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
-                model.attempt { try model.backup.choose(result.get()) }
+                model.attempt {
+                    try model.backup.choose(result.get())
+                    model.collector.collect()
+                }
             }
     }
 }

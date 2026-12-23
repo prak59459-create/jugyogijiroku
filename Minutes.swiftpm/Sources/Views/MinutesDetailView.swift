@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct MinutesDetailView: View {
     enum Page: String, CaseIterable {
@@ -13,6 +14,8 @@ struct MinutesDetailView: View {
     @State private var editing: Minutes?
     @State private var confirmsDelete = false
     @State private var confirmsAudioDelete = false
+    @State private var isTrimming = false
+    @State private var isJoining = false
 
     var body: some View {
         let minutes = model.library.minutes[id]
@@ -45,6 +48,10 @@ struct MinutesDetailView: View {
             }
         }
         .sheet(item: $editing) { MinutesEditor(item: $0) }
+        .sheet(isPresented: $isTrimming) { TrimView(id: id) }
+        .fileImporter(isPresented: $isJoining, allowedContentTypes: [.audio, .movie]) { result in
+            model.attempt { try model.join(result.get(), to: id) }
+        }
         .confirmationDialog("議事録と録音を消しますか？", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("消す", role: .destructive) { model.delete(id) }
         } message: {
@@ -62,7 +69,13 @@ struct MinutesDetailView: View {
 
     /// 処理中か失敗した時だけ出す
     @ViewBuilder private var status: some View {
-        if let activity = model.processor.activity, activity.lessonID == id {
+        if let label = model.editor.working[id] {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text(label)
+            }
+            .font(.subheadline).padding(12).frame(maxWidth: .infinity).background(.bar)
+        } else if let activity = model.processor.activity, activity.lessonID == id {
             ActivityLabel(activity: activity).padding(12).frame(maxWidth: .infinity).background(.bar)
         } else if model.library.minutes[id] != nil, let failure = model.lessons.lessons[id]?.failure {
             HStack(spacing: 12) {
@@ -78,7 +91,12 @@ struct MinutesDetailView: View {
             WriteMenu(id: id, title: model.library.minutes[id] == nil ? "議事録を作る" : "議事録を作り直す")
             if model.lessons.audioURL(id) != nil {
                 Button("文字起こしをやり直す", systemImage: "waveform") { model.processor.request(.transcribe, for: id) }
-                Button("音声だけを消す", systemImage: "speaker.slash", role: .destructive) { confirmsAudioDelete = true }
+                Group {
+                    Button("始めと終わりを切り取る", systemImage: "scissors") { isTrimming = true }
+                    Button("ほかの録音と合わせる", systemImage: "arrow.trianglehead.merge") { isJoining = true }
+                    Button("音声だけを消す", systemImage: "speaker.slash", role: .destructive) { confirmsAudioDelete = true }
+                }
+                .disabled(model.editor.working[id] != nil)
             }
         }
         Button("消す", systemImage: "trash", role: .destructive) { confirmsDelete = true }
@@ -164,13 +182,18 @@ struct PlayerBar: View {
                 in: 0...max(duration, 1))
                 .accessibilityLabel("再生位置")
             Text(Clock.text(duration)).monospacedDigit()
+            Toggle(isOn: Binding(get: { player.isClear }, set: { player.isClear = $0 })) {
+                Label("声を聞きやすくする", systemImage: "person.wave.2").labelStyle(.iconOnly).frame(width: 36, height: 36)
+            }
+            .toggleStyle(.button)
+            .accessibilityHint("雑音を弱め、小さい声を大きくします")
             Menu("\(player.rate.formatted())倍") {
                 ForEach([Float(1), 1.25, 1.5, 2], id: \.self) { rate in
                     Button("\(rate.formatted())倍") { player.rate = rate }
                 }
             }
         }
-        .disabled(model.recorder.isActive)
+        .disabled(model.recorder.isActive || model.editor.working[id] != nil)
         .padding(.horizontal, 20).padding(.vertical, 8)
         .background(.bar)
     }
@@ -184,13 +207,18 @@ private struct TranscriptView: View {
     @State private var transcript: Transcript?
     /// 再生している発言
     @State private var current: UUID?
+    /// 授業と関係ない会話も見せる
+    @State private var showsAsides = false
     @ScaledMetric private var timeWidth: CGFloat = 64
 
     var body: some View {
         let isHearing = model.processor.hearing == id
         // 文字にしている間は、できた所から順に出す
         let new = isHearing ? model.processor.draft?.utterances ?? [] : []
-        let utterances = new.isEmpty ? transcript?.utterances ?? [] : new
+        let all = new.isEmpty ? transcript?.utterances ?? [] : new
+        let utterances = showsAsides ? all : all.filter { $0.aside != true }
+        let asides = all.filter { $0.aside == true }.count
+        let found = marks(in: utterances)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if !new.isEmpty {
@@ -198,7 +226,11 @@ private struct TranscriptView: View {
                 } else if transcript?.complete == false {
                     Text("録音中の途中結果です。").foregroundStyle(.secondary).padding(12)
                 }
-                ForEach(utterances) { row($0) }
+                if asides > 0 {
+                    Button(showsAsides ? "授業と関係ない会話を隠す" : "授業と関係ない会話（\(asides)件）も見る", systemImage: showsAsides ? "eye.slash" : "eye") { showsAsides.toggle() }
+                        .font(.subheadline).padding(12)
+                }
+                ForEach(utterances) { row($0, marks: found[$0.id] ?? []) }
             }
             .frame(maxWidth: 820).frame(maxWidth: .infinity)
             .padding(.vertical, 16)
@@ -212,26 +244,59 @@ private struct TranscriptView: View {
         .task(id: isHearing ? nil : model.lessons.lessons[id]?.stage) { transcript = model.lessons.transcript(id) }
     }
 
-    private func row(_ utterance: Utterance) -> some View {
+    /// 録音中に付けた印を、その時の発言に付ける
+    private func marks(in utterances: [Utterance]) -> [UUID: [Mark.Kind]] {
+        var found: [UUID: [Mark.Kind]] = [:]
+        for mark in model.lessons.lessons[id]?.marks ?? [] {
+            guard let utterance = utterances.last(where: { $0.start <= mark.time }) ?? utterances.first else { continue }
+            if found[utterance.id]?.contains(mark.kind) != true { found[utterance.id, default: []].append(mark.kind) }
+        }
+        return found
+    }
+
+    private func row(_ utterance: Utterance, marks: [Mark.Kind]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Button(Clock.text(utterance.start)) { model.play(id, from: utterance.start) }.monospacedDigit().frame(width: timeWidth, alignment: .trailing)
                 .accessibilityLabel("\(Clock.text(utterance.start)) から再生")
-            Button(utterance.speaker.label) { toggleSpeaker(utterance) }
+            Button(utterance.speaker.label) { change(utterance) { $0.speaker = utterance.speaker.other } }
                 .tint(utterance.speaker == .teacher ? Color.secondary : .green)
                 .accessibilityHint("話した人を切り替えます")
-            Text(model.settings.omitsFillers ? utterance.text : utterance.full ?? utterance.text)
-                .foregroundStyle(Paper.ink).textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 6) {
+                if !marks.isEmpty {
+                    HStack(spacing: 8) { ForEach(marks, id: \.self) { MarkLabel(kind: $0) } }
+                }
+                Text(model.settings.omitsFillers ? utterance.text : utterance.full ?? utterance.text)
+                    .foregroundStyle(utterance.aside == true ? Color.secondary : Paper.ink).textSelection(.enabled)
+            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
         .background(utterance.id == current ? Color.yellow.opacity(0.2) : .clear)
+        .contextMenu {
+            Button(
+                utterance.aside == true ? "授業の会話に戻す" : "授業と関係ない会話にする",
+                systemImage: utterance.aside == true ? "eye" : "eye.slash"
+            ) { change(utterance) { $0.aside = utterance.aside == true ? nil : true } }
+        }
     }
 
-    private func toggleSpeaker(_ utterance: Utterance) {
+    private func change(_ utterance: Utterance, _ edit: (inout Utterance) -> Void) {
         guard var changed = transcript, let index = changed.utterances.firstIndex(where: { $0.id == utterance.id }) else { return }
-        changed.utterances[index].speaker = utterance.speaker.other
+        edit(&changed.utterances[index])
         transcript = changed
         model.attempt { try model.lessons.save(changed, for: id) }
+    }
+}
+
+/// 録音中に付けた印
+struct MarkLabel: View {
+    var kind: Mark.Kind
+
+    var body: some View {
+        Label(kind.label, systemImage: kind.icon)
+            .font(.caption.bold()).foregroundStyle(.white)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(kind.color, in: .capsule)
     }
 }
 

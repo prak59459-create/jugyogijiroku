@@ -179,7 +179,7 @@ enum PromptBuilder {
         var parts = text(source)
         if !source.schedule.isEmpty { parts.append("\(schedule):\n" + source.schedule.joined(separator: "\n")) }
         parts.append("見出し:\n" + headings.map { "## \($0)" }.joined(separator: "\n"))
-        parts.append("この授業の議事録を1回だけ書いてください。見出しごとの書き方は次のとおりです。\n" + ways.joined(separator: "\n"))
+        parts.append("この授業の議事録を1回だけ書いてください。見出しごとの書き方は次のとおりです。\n" + (ways + requests(for: source.lines)).joined(separator: "\n"))
         return Prompt(system: guidedSystem, user: parts.joined(separator: "\n\n"))
     }
 
@@ -223,18 +223,24 @@ enum PromptBuilder {
         var speaker: Speaker
         /// 「来週の月曜日」などの後ろに日付を書き足してある
         var text: String
+        /// 録音中に付けた印
+        var marks: Set<Mark.Kind> = []
     }
 
     static func passages(lesson: Lesson, transcript: Transcript, nextLesson: Day?) -> [Passage] {
-        let utterances = transcript.utterances.filter { !$0.text.isEmpty }
-        let marked = Set(lesson.marks.compactMap { mark in utterances.last { $0.start <= mark }?.id })
+        let utterances = transcript.spoken.filter { !$0.text.isEmpty }
+        var marked: [UUID: Set<Mark.Kind>] = [:]
+        for mark in lesson.marks {
+            if let id = utterances.last(where: { $0.start <= mark.time })?.id { marked[id, default: []].insert(mark.kind) }
+        }
         var passages: [Passage] = []
         for utterance in utterances {
-            let star = marked.contains(utterance.id)
-            if let last = passages.last, last.speaker == utterance.speaker, !star, utterance.start - last.start < 60 {
+            let marks = marked[utterance.id] ?? []
+            if let last = passages.last, last.speaker == utterance.speaker, marks.isEmpty, utterance.start - last.start < 60 {
                 passages[passages.count - 1].text += utterance.text
             } else {
-                passages.append(Passage(start: utterance.start, speaker: utterance.speaker, text: (star ? "★" : "") + utterance.text))
+                let text = (marks.isEmpty ? "" : "★") + utterance.text
+                passages.append(Passage(start: utterance.start, speaker: utterance.speaker, text: text, marks: marks))
             }
         }
         return passages.map { passage in
@@ -247,7 +253,23 @@ enum PromptBuilder {
     /// 話す人を切り替えていない授業では、生徒の声も「先生」になっているので、話した人を書かない。
     static func lines(lesson: Lesson, transcript: Transcript, nextLesson: Day?) -> [String] {
         passages(lesson: lesson, transcript: transcript, nextLesson: nextLesson).map { passage in
-            "[\(Clock.text(passage.start))] \(transcript.hasStudent ? "\(passage.speaker.label): " : "")\(passage.text)"
+            let kinds = Mark.Kind.allCases.filter { $0 != .important && passage.marks.contains($0) }.map(\.label)
+            let text = kinds.isEmpty ? passage.text : passage.text.replacingOccurrences(of: "★", with: "★（\(kinds.joined(separator: "、"))）")
+            return "[\(Clock.text(passage.start))] \(transcript.hasStudent ? "\(passage.speaker.label): " : "")\(text)"
+        }
+    }
+
+    /// 印の種類ごとの、書いてほしいこと
+    private static func requests(for lines: [String]) -> [String] {
+        let ways: [Mark.Kind: String] = [
+            .exam: "テストに出ると先生が言った所です。要点と、テスト範囲の両方に入れてください。",
+            .homework: "先生が宿題を出した所です。宿題に入れてください。",
+            .unclear: "生徒が聞いて分からなかった所です。AIの補足で、やさしい言葉で説明し直してください。",
+        ]
+        let marked = lines.compactMap { line in line.firstMatch(of: #/★（([^）]*)）/#).map { String($0.1) } }
+        return Mark.Kind.allCases.compactMap { kind -> String? in
+            guard let way = ways[kind], marked.contains(where: { $0.contains(kind.label) }) else { return nil }
+            return "- 「★（\(kind.label)）」が付いた発言は、\(way)"
         }
     }
 }

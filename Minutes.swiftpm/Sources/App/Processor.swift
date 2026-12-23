@@ -160,6 +160,13 @@ final class Processor {
         task?.cancel()
     }
 
+    /// この授業の処理をしていたら、止まるまで待つ。録音のファイルを直す前に呼ぶ。
+    func leave(_ id: String) async {
+        guard draft?.lessonID == id else { return }
+        interrupt()
+        while draft?.lessonID == id { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+
     /// 起動した時に、前回が処理の途中で終わっていないかを確かめる。
     /// Swift Playground の停止ボタンで止めただけのことが多いので、1 回目は続きからやり直す。
     /// 続けて落ちた時は、メモリ不足の恐れがあるので、軽いやり方に変える。
@@ -247,9 +254,11 @@ final class Processor {
     private func canStart(_ work: Work) -> Bool { work != .transcribe || !model.transcriber.isInstalling }
 
     private func next() -> (String, Work)? {
-        if let request = requests.first(where: { canStart($0.work) }) { return (request.id, request.work) }
+        // 録音を切り取ったり合わせたりしている授業は、終わるまで待つ
+        let editing = model.editor.working
+        if let request = requests.first(where: { canStart($0.work) && editing[$0.id] == nil }) { return (request.id, request.work) }
         guard waitReason == nil else { return nil }
-        for lesson in model.lessons.lessons.values.sorted(by: { $0.startedAt < $1.startedAt }) where lesson.failure == nil {
+        for lesson in model.lessons.lessons.values.sorted(by: { $0.startedAt < $1.startedAt }) where lesson.failure == nil && editing[lesson.id] == nil {
             for work in [Work.transcribe, .summarize(model.settings.engine)] where canStart(work) && isAutomatic(lesson.id, work) {
                 return (lesson.id, work)
             }
@@ -386,20 +395,31 @@ final class Processor {
     private func tryHearing(_ store: ModelStore) async throws {
         let sample = try await SpeechSample.make("今日は、光の反射について勉強します。鏡に当たった光は、同じ角度で跳ね返ります。")
         defer { try? FileManager.default.removeItem(at: sample.file) }
+        let text = try await hear(sample.file, seconds: sample.seconds, with: store, as: DeviceRecord.Run.trial)
+        // 声を作れない iPad では、音だけの録音で動くことを確かめる
+        if sample.isSpeech, !text.contains("光") { throw Failure.wrong }
+    }
+
+    /// 短い録音を、授業の処理より先に文字にする
+    func hear(_ file: URL, seconds: Double) async throws -> String {
+        if let store = model.readyTranscriber { return try await hear(file, seconds: seconds, with: store, as: DeviceRecord.Run.asked) }
+        return try await FileTranscriber.transcribe(file, words: []) { _, _ in }.map(\.text).joined()
+    }
+
+    private func hear(_ file: URL, seconds: Double, with store: ModelStore, as purpose: String) async throws -> String {
         try await inTurn {
             let control = GenerationControl()
             self.control = control
-            device.begin(.init(lessonID: DeviceRecord.Run.trial, kind: .hearing, engine: store.model.name, length: sample.seconds))
+            device.begin(.init(lessonID: purpose, kind: .hearing, engine: store.model.name, length: seconds))
             let report: SpeechEngine.Progress = { [weak self] ratio, _ in
                 Task { @MainActor [weak self] in if ratio > 0 { self?.device.move(to: .hearing) } }
             }
             do {
                 let pieces = try await LocalTranscriber.transcribe(
-                    sample.file, weights: store.weights, options: .init(group: device.record.clips), control: control, progress: report)
+                    file, weights: store.weights, options: .init(group: device.record.clips), control: control, progress: report)
                 let text = pieces.map(\.text).joined()
                 device.finish(.done, written: text.count)
-                // 声を作れない iPad では、音だけの録音で動くことを確かめる
-                if sample.isSpeech, !text.contains("光") { throw Failure.wrong }
+                return text
             } catch {
                 endAsking(error)
                 throw error
@@ -454,9 +474,9 @@ final class Processor {
             pieces = try await FileTranscriber.transcribe(url, words: glossary.words(for: lesson.subject), progress: report)
         }
         // 待っている間に、科目が変わっていることがある
-        let utterances = pieces.map(Processor.corrector(glossary, for: model.lessons.lessons[id] ?? lesson))
+        let latest = model.lessons.lessons[id] ?? lesson, utterances = pieces.map(Processor.corrector(glossary, for: latest))
         guard !utterances.isEmpty else { throw Failure.noTranscript }
-        try model.lessons.save(Transcript(utterances: utterances, complete: true), for: id)
+        try model.lessons.save(Transcript(utterances: markingBreaks(utterances, of: latest), complete: true), for: id)
         model.lessons.discard(model.lessons.hearingURL(id))
         try model.lessons.update(id) { $0.stage = model.library.minutes[id] == nil ? .transcribed : .summarized }
     }
@@ -473,6 +493,13 @@ final class Processor {
                 start: piece.start, end: piece.end, speaker: lesson.speaker(at: piece.start), text: text,
                 full: full == text ? nil : full, doubts: doubts.isEmpty ? nil : doubts)
         }
+    }
+
+    /// 録音の初めと終わりに入った、休み時間の会話に印を付ける
+    private func markingBreaks(_ utterances: [Utterance], of lesson: Lesson) -> [Utterance] {
+        guard model.settings.omitsBreaks else { return utterances }
+        let length = max(lesson.duration, utterances.last?.end ?? 0)
+        return ClassTime.mark(utterances, length: length, scheduled: model.scheduled(lesson), marks: lesson.marks.map(\.time))
     }
 
     private func heard(_ utterances: [Utterance], _ ratio: Double, of id: String) {

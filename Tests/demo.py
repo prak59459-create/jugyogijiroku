@@ -131,7 +131,8 @@ def recording(name, lesson, lines, seconds):
     (folder / "audio.caf").write_bytes(header + b"data" + struct.pack(">qI", -1, 0) + samples)
 
 
-recording("science", {"id": "science1", "date": str(today), "period": 2, "subject": "理科", "stage": "summarized"}, utterances, 60)
+recording("science", {"id": "science1", "date": str(today), "period": 2, "subject": "理科", "stage": "summarized",
+                      "marks": [160, {"time": 2710, "kind": "exam"}]}, utterances, 60)
 write(documents / "Recordings/science/thinking.txt", """1. 宿題と期限（1件ずつ。なければ「なし」）
 - ワークの24ページから26ページ。来週の授業まで。
 - 実験レポート。明日まで。

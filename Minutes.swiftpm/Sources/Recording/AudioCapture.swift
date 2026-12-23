@@ -30,11 +30,22 @@ final class AudioCapture: @unchecked Sendable {
         var buffer: AVAudioPCMBuffer
         /// 録音の先頭からのフレーム数
         var start: Int64
-        /// 0 から 1
+        /// 画面に出す大きさ。0 から 1。
         var level: Float
+        /// 声が入っているかを調べるための大きさ（dB）
+        var decibels: Float
+        /// 休んでいる間の音は、ファイルに書いていない
+        var isWritten: Bool
+        /// 休んでいる間に取っておいた音を、後から書いた時は false
+        var isNew: Bool
 
+        /// 秒数
+        var length: Double { Double(buffer.frameLength) / RecordingFile.format.sampleRate }
         var end: Double { Double(start + Int64(buffer.frameLength)) / RecordingFile.format.sampleRate }
     }
+
+    /// 休んでいる間に、どれだけ前の音まで取っておくか（秒）
+    private static let memory = 8.0
 
     /// 始めるたびに作り直す。止めている間にマイクの形式が変わると、前のエンジンのままでは始める時に落ちることがある。
     private(set) var engine: AVAudioEngine?
@@ -44,6 +55,9 @@ final class AudioCapture: @unchecked Sendable {
     private let onFailure: @Sendable (Error) -> Void
     /// マイクの音を受け取るスレッドだけが使う
     private var converter: BufferConverter?
+    /// 休んでいるかどうかと、その間に取っておいた音。queue の中だけで使う。
+    private var isResting = false
+    private var kept: [AVAudioPCMBuffer] = []
 
     init(url: URL, onChunk: @escaping @Sendable (Chunk) -> Void, onFailure: @escaping @Sendable (Error) -> Void) throws {
         file = try RecordingFile(url: url)
@@ -91,17 +105,51 @@ final class AudioCapture: @unchecked Sendable {
             if converter?.input != buffer.format { converter = try BufferConverter(from: buffer.format, to: RecordingFile.format) }
             guard let converted = try converter?.convert(buffer), converted.frameLength > 0 else { return }
             queue.async { [self] in
-                let start = file.frames
-                do {
-                    try file.append(converted)
-                    onChunk(Chunk(buffer: converted, start: start, level: AudioCapture.level(of: converted)))
-                } catch {
-                    onFailure(error)
-                }
+                if isResting { keep(converted) } else { write(converted) }
             }
         } catch {
             onFailure(error)
         }
+    }
+
+    private func write(_ buffer: AVAudioPCMBuffer, isNew: Bool = true) {
+        let start = file.frames
+        do {
+            try file.append(buffer)
+            onChunk(chunk(buffer, start: start, isWritten: true, isNew: isNew))
+        } catch {
+            onFailure(error)
+        }
+    }
+
+    private func chunk(_ buffer: AVAudioPCMBuffer, start: Int64, isWritten: Bool, isNew: Bool) -> Chunk {
+        Chunk(
+            buffer: buffer, start: start, level: AudioCapture.level(of: buffer), decibels: SoundLevel.decibels(of: buffer),
+            isWritten: isWritten, isNew: isNew)
+    }
+
+    // MARK: 休む
+
+    /// 書くのを休む。音は聞き続ける。
+    func rest() {
+        queue.async { [self] in isResting = true }
+    }
+
+    /// 続きを書く。writesKept なら、取っておいた少し前の音から書く。
+    func wake(writesKept: Bool) {
+        queue.async { [self] in
+            isResting = false
+            let old = kept
+            kept = []
+            if writesKept { for buffer in old { write(buffer, isNew: false) } }
+        }
+    }
+
+    private func keep(_ buffer: AVAudioPCMBuffer) {
+        kept.append(buffer)
+        let limit = Int(AudioCapture.memory * RecordingFile.format.sampleRate)
+        while let first = kept.first, kept.reduce(0, { $0 + Int($1.frameLength) }) - Int(first.frameLength) >= limit { kept.removeFirst() }
+        onChunk(chunk(buffer, start: file.frames, isWritten: false, isNew: true))
     }
 
     /// 音の大きさ。-50dB を 0、0dB を 1 とする。

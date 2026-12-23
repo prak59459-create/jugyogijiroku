@@ -9,10 +9,14 @@ final class Dimmer {
     private var timer: Timer?
     private var lastTouch = Date()
     private var isDimmed = false
+    /// 暗い画面に 1 回触った後、続けてもう 1 回触るかを待っている
+    private var secondTouch: Task<Void, Never>?
+    /// 暗い画面に、少しの間だけ出す文
+    private var message: (text: String, until: Date)?
 
     init(model: AppModel) {
         self.model = model
-        watcher.onTouch = { [weak self] in self?.touched() }
+        watcher.onTouch = { [weak self] in self?.touchedScreen() }
         KeepAwake.onChange = { [weak self] in self?.update() }
         // 外付けのキーボードで打っている時は、画面に触らない
         for name in [UITextView.textDidChangeNotification, UITextField.textDidChangeNotification] {
@@ -28,6 +32,24 @@ final class Dimmer {
     private func touched() {
         lastTouch = Date()
         brighten()
+    }
+
+    /// 録音中の暗い画面では、続けて 2 回触ると、画面を明るくせずに大事な所の印を付ける。1 回なら明るくする。
+    private func touchedScreen() {
+        guard isDimmed, model.recorder.state == .recording else { return touched() }
+        lastTouch = Date()
+        if let secondTouch {
+            secondTouch.cancel()
+            self.secondTouch = nil
+            model.recorder.mark()
+            message = ("大事な所の印を付けました（\(model.recorder.count(of: .important))）", Date().addingTimeInterval(2))
+            tick()
+        } else {
+            secondTouch = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(350))
+                if !Task.isCancelled { self?.brighten() }
+            }
+        }
     }
 
     func becameActive() {
@@ -53,7 +75,7 @@ final class Dimmer {
         }
     }
 
-    /// 処理の間は議事録を読んでいるかもしれないので、長めに待つ
+    /// 処理の間は議事録を読んでいるかもしれないので、長めに待つ。声が小さい時の知らせは、暗い画面にも出す。
     private var delay: TimeInterval { model.recorder.isActive ? 60 : 180 }
 
     private func check() {
@@ -91,8 +113,11 @@ final class Dimmer {
 
     /// 元に戻す。アプリが前面でなくなる時にも呼ぶ。
     func brighten() {
+        secondTouch?.cancel()
+        secondTouch = nil
         guard isDimmed else { return }
         isDimmed = false
+        message = nil
         cover.removeFromSuperview()
         restoreBrightness()
         model.recorder.setDimmed(false)
@@ -109,9 +134,14 @@ final class Dimmer {
     }
 
     private var status: String {
+        if let message, message.until > Date() { return message.text }
         let recorder = model.recorder
-        if recorder.isActive { return "\(recorder.state.label) \(Clock.text(recorder.seconds))" }
+        if recorder.isActive {
+            let lines = ["\(recorder.label) \(Clock.text(recorder.seconds))", recorder.problem ?? recorder.warning].compactMap { $0 }
+            return (lines + ["2 回続けて触ると、大事な所の印を付けます"]).joined(separator: "\n")
+        }
         if let activity = model.processor.activity { return activity.label }
+        if let slot = model.bell.waiting { return "\(Timetable.time(slot.period.start)) からの\(slot.subject)を待っています" }
         return KeepAwake.isOn ? "処理しています" : "終わりました"
     }
 }
@@ -150,7 +180,7 @@ private final class DimCover: UIView {
         super.init(frame: .zero)
         backgroundColor = .black
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        label.font = .monospacedDigitSystemFont(ofSize: 28, weight: .regular)
+        label.font = .monospacedDigitSystemFont(ofSize: 26, weight: .regular)
         label.textColor = .lightGray
         label.textAlignment = .center
         label.numberOfLines = 0
@@ -164,7 +194,7 @@ private final class DimCover: UIView {
 
     func show(in window: UIWindow) {
         frame = window.bounds
-        label.frame = bounds
+        label.frame = bounds.insetBy(dx: 40, dy: 40)
         window.addSubview(self)
         alpha = 0
         UIView.animate(withDuration: 0.5) { self.alpha = 1 }

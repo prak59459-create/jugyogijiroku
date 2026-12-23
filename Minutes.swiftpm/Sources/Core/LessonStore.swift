@@ -104,6 +104,15 @@ final class LessonStore {
         onChange()
     }
 
+    /// 切り取ったり合わせたりしてできた m4a に置き換える
+    func replaceAudio(_ id: String, with file: URL) throws {
+        guard let encoded = encodedURL(id) else { return }
+        if exists(encoded) { try FileManager.default.removeItem(at: encoded) }
+        try FileManager.default.moveItem(at: file, to: encoded)
+        discard(recordingURL(id))
+        onChange()
+    }
+
     // MARK: 文字起こし
 
     func transcriptURL(_ id: String) -> URL? { folders[id]?.appending(path: Name.transcript) }

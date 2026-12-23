@@ -49,6 +49,8 @@ struct Utterance: Codable, Hashable, Identifiable {
     var full: String?
     /// text の中で、聞き取りに自信がない言葉
     var doubts: [String]?
+    /// 休み時間の会話など、授業ではない所
+    var aside: Bool?
 }
 
 struct Transcript: Codable, Equatable {
@@ -57,6 +59,8 @@ struct Transcript: Codable, Equatable {
     var complete = false
 
     var isEmpty: Bool { utterances.allSatisfy { $0.text.isEmpty } }
+    /// 休み時間の会話などを除いた、授業の中の発言
+    var spoken: [Utterance] { utterances.filter { $0.aside != true } }
     /// 話す人を「生徒」に切り替えた所がある
     var hasStudent: Bool { utterances.contains { $0.speaker == .student } }
 }
@@ -87,13 +91,15 @@ struct Lesson: Codable, Identifiable, Equatable {
     var endedAt: Date?
     var autoStopAt: Date?
     var duration: Double = 0
-    var marks: [Double] = []
+    var marks: [Mark] = []
     var speakerChanges: [SpeakerChange] = []
     var stage: Stage = .recording
     /// 最後の処理が失敗した理由。成功したら消す。
     var failure: String?
     /// 失敗した後に、次にすること
     var step: NextStep?
+    /// 「取り込み」のフォルダから入れた時の、元のファイルの目印
+    var source: String?
 
     mutating func fail(_ trouble: Trouble?) {
         failure = trouble?.message

@@ -130,6 +130,15 @@ final class Library {
         onChange()
     }
 
+    /// 時刻などの書き方だけを、1 行ずつ直す。AI が書いた行の記録もそろえる。
+    func rewrite(_ id: String, _ change: (String) -> String) throws {
+        guard var item = minutes[id] else { return }
+        item.body = item.body.components(separatedBy: "\n").map(change).joined(separator: "\n")
+        guard item != minutes[id] else { return }
+        if let lines = aiLines(id) { try writeAILines(Set(lines.map { MinutesText.lineKey(change($0)) }), id: id) }
+        try save(item)
+    }
+
     func save(_ item: Homework) throws {
         guard homework[item.id] != item else { return }
         try markDirty(.homework, item.id)

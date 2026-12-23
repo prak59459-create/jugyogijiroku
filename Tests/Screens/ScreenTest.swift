@@ -112,10 +112,16 @@ class ScreenTest: XCTestCase {
 
     // MARK: 操作
 
-    func open(_ tab: String) {
+    /// 遅いシミュレーターでは、押したことが伝わらないことがある。切り替わらなければ、もう一度押す。
+    func open(_ tab: String, line: UInt = #line) {
         let button = app.tabBars.buttons[tab].exists ? app.tabBars.buttons[tab] : app.buttons[tab].firstMatch
-        waitFor(button)
-        button.tap()
+        waitFor(button, line: line)
+        for _ in 0..<3 {
+            button.tap()
+            for _ in 0..<10 where !button.isSelected { sleep(1) }
+            if button.isSelected { return }
+        }
+        XCTFail("「\(tab)」に切り替わらない", line: line)
     }
 
     /// 設定の項目を開く
@@ -145,7 +151,7 @@ class ScreenTest: XCTestCase {
 
     /// 見える所まで下へ送る
     func scroll(to element: XCUIElement) {
-        for _ in 0..<6 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
+        for _ in 0..<10 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
         waitFor(element)
     }
 

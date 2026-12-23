@@ -148,6 +148,21 @@ final class Screens: ScreenTest {
         }
     }
 
+    /// 録音のしかた、置き場所テスト、ショートカットの作り方
+    func testRecordingSettings() {
+        open("設定")
+        openSettings("録音のしかた", title: "録音のしかた")
+        waitFor(app.staticTexts["授業が始まる時"])
+        photo("recording-settings")
+        openSettings("置き場所テスト", title: "置き場所テスト")
+        waitFor(app.buttons["試す"].firstMatch)
+        photo("placement")
+        app.navigationBars["置き場所テスト"].buttons.firstMatch.tap()
+        waitFor(app.navigationBars["録音のしかた"])
+        openSettings("ショートカットで取り込む", title: "ショートカットで取り込む")
+        photo("shortcut")
+    }
+
     /// シミュレーターをダークモードにしてから、これだけを動かす
     func testDarkMode() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["DARK"] != nil)
@@ -166,6 +181,9 @@ final class Screens: ScreenTest {
         photo("recording")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH '大事な所'")).firstMatch.tap()
         waitFor(app.buttons["大事な所 1"])
+        app.buttons["テスト 0"].tap()
+        waitFor(app.buttons["テスト 1"])
+        photo("recording-marks")
         app.buttons["一時停止"].tap()
         waitFor(app.staticTexts["一時停止中"])
         app.buttons["再開"].tap()

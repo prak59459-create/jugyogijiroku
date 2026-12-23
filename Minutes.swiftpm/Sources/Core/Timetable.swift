@@ -55,7 +55,8 @@ struct Timetable: Codable, Equatable {
 
     /// 録音の日時と長さから、どの授業かを推測する。
     /// 日時は録り始めのことも録り終わりのこともあるので、授業と長く重なる方を採る。
-    func guess(recordedAt date: Date, seconds: Double) -> (slot: Slot, start: Date)? {
+    /// isSure は、録音か授業の半分より長く重なる時。
+    func guess(recordedAt date: Date, seconds: Double) -> (slot: Slot, start: Date, isSure: Bool)? {
         var best: (slot: Slot, start: Date, overlap: Double)?
         for start in [date, date.addingTimeInterval(-seconds)] {
             let from = Double(Timetable.minutes(of: start)), to = from + seconds / 60
@@ -64,7 +65,10 @@ struct Timetable: Codable, Equatable {
                 if overlap > max(best?.overlap ?? 0, 0) { best = (slot, start, overlap) }
             }
         }
-        return best.map { ($0.slot, $0.start) }
+        return best.map { best in
+            let length = min(seconds / 60, Double(best.slot.period.end - best.slot.period.start))
+            return (slot: best.slot, start: best.start, isSure: best.overlap * 2 > length)
+        }
     }
 
     /// その日より後で、同じ科目がある最初の日
@@ -72,9 +76,29 @@ struct Timetable: Codable, Equatable {
         (1...14).lazy.map { day.adding($0) }.first { next in slots(on: next).contains { $0.subject == subject } }
     }
 
-    func end(of period: Int, on day: Day) -> Date? {
-        guard let end = periods.first(where: { $0.number == period })?.end else { return nil }
-        return Day.calendar.date(bySettingHour: end / 60, minute: end % 60, second: 0, of: day.date)
+    /// その日のその時限の、始まりと終わり
+    func range(of period: Int, on day: Day) -> ClosedRange<Date>? {
+        guard let period = periods.first(where: { $0.number == period }), period.start <= period.end,
+              let start = Timetable.date(period.start, on: day), let end = Timetable.date(period.end, on: day) else { return nil }
+        return start...max(start, end)
+    }
+
+    func end(of period: Int, on day: Day) -> Date? { range(of: period, on: day)?.upperBound }
+
+    private static func date(_ minutes: Int, on day: Day) -> Date? {
+        Day.calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day.date)
+    }
+
+    /// 始まる 1 分前から、始まって 10 分後までの授業
+    func starting(at date: Date) -> Slot? {
+        let now = Timetable.minutes(of: date)
+        return slots(on: Day(date)).last { $0.period.start - 1 <= now && now < min($0.period.start + 10, $0.period.end) }
+    }
+
+    /// この後、limit 分以内に始まる授業
+    func next(from date: Date, within limit: Int) -> Slot? {
+        let now = Timetable.minutes(of: date)
+        return slots(on: Day(date)).first { $0.period.start - 1 > now && $0.period.start - now <= limit }
     }
 }
 

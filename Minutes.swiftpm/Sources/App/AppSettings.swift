@@ -43,6 +43,12 @@ struct AppSettings: Codable, Equatable {
     var omitsFillers = true
     /// 授業が終わってから録音を止めるまでの分
     var stopMargin = 3
+    /// 時間割の授業が始まる時刻にすること
+    var bell = Bell.Mode.ask
+    /// 授業が早く終わったようなら、声がするまで録音を休む
+    var restsWhenQuiet = true
+    /// 録音の初めと終わりに入った、休み時間の会話を外す
+    var omitsBreaks = true
 
     /// 録音が終わったら議事録まで自動で作る
     var autoSummary = true
@@ -84,6 +90,9 @@ extension AppSettings {
         try read(.liveTranscription, &liveTranscription)
         try read(.omitsFillers, &omitsFillers)
         try read(.stopMargin, &stopMargin)
+        try read(.bell, &bell)
+        try read(.restsWhenQuiet, &restsWhenQuiet)
+        try read(.omitsBreaks, &omitsBreaks)
         try read(.autoSummary, &autoSummary)
         try read(.engine, &engine)
         try read(.writer, &writer)
@@ -112,6 +121,9 @@ extension AppSettings {
         take(\.liveTranscription)
         take(\.omitsFillers)
         take(\.stopMargin)
+        take(\.bell)
+        take(\.restsWhenQuiet)
+        take(\.omitsBreaks)
         take(\.autoSummary)
         take(\.engine)
         take(\.writer)

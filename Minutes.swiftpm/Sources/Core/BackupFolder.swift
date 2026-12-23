@@ -346,7 +346,7 @@ struct BackupFolder: Sendable {
         path.hasSuffix(BackupSource.recording) ? String(path.dropLast(BackupSource.recording.count)) + BackupSource.encoded : nil
     }
 
-    private static func timestamp(_ date: Date = Date()) -> String {
+    static func timestamp(_ date: Date = Date()) -> String {
         let parts = Day.calendar.dateComponents([.hour, .minute, .second], from: date)
         return "\(Day(date)) " + String(format: "%02d.%02d.%02d", parts.hour ?? 0, parts.minute ?? 0, parts.second ?? 0)
     }

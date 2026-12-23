@@ -155,7 +155,7 @@ enum MinutesText {
             // 「- - [ ] 宿題」「### ## 要点」のように、行頭の記号が重なることがある
             var line = line.replacing(#/^(\s*)[-*]\s+(?=[-*]\s)/#) { String($0.1) }.replacing(#/^(?:#+\s+)+(?=##\s)/#, with: "")
             // 「★」は大事な所を AI に伝える印。まねして、関係のない行にも付けることがある。
-            line = line.replacing(#/\s*★\s*/#, with: " ").replacing(#/\s+$/#, with: "")
+            line = line.replacing(#/\s*★(?:（[^）]{0,20}）)?\s*/#, with: " ").replacing(#/\s+$/#, with: "")
             if let heading = heading(line) {
                 let isAfterTitle = headings.count > 3 && same(headings[headings.count - 1], SubjectTemplate.title)
                 if isAfterTitle || first.map({ same(heading, $0) }) == true {

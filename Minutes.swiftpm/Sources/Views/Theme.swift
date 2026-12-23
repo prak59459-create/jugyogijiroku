@@ -23,6 +23,18 @@ enum Paper {
     }
 }
 
+extension Mark.Kind {
+    /// 白い文字を載せても読める濃さの色
+    var color: Color {
+        switch self {
+        case .important: Color(red: 0.70, green: 0.33, blue: 0.04)
+        case .exam: Color(red: 0.73, green: 0.11, blue: 0.11)
+        case .homework: Color(red: 0.11, green: 0.31, blue: 0.85)
+        case .unclear: Color(red: 0.49, green: 0.13, blue: 0.81)
+        }
+    }
+}
+
 struct SubjectLabel: View {
     var subject: String
     @Environment(AppModel.self) private var model

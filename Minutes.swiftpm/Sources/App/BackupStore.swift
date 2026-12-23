@@ -121,6 +121,15 @@ final class BackupStore {
         schedule()
     }
 
+    /// 保存先の「取り込み」のフォルダを使う。保存先を選んでいなければ nil。
+    func inbox<T: Sendable>(_ work: @escaping @Sendable (Inbox) throws -> T) async throws -> T? {
+        guard let place = memory.place else { return nil }
+        return try await aside {
+            var place = place
+            return try place.use { try work(Inbox(folder: $0)) }
+        }
+    }
+
     // MARK: 保存する時
 
     /// 変更があった時に呼ぶ。続けて変わった分をまとめるため、少し待ってから写す。

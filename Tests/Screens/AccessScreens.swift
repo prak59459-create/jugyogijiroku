@@ -29,7 +29,7 @@ final class AccessScreens: ScreenTest {
         XCTAssert(issues.isEmpty, "困る所が \(issues.count) 個ある:\n\(issues.joined(separator: "\n"))")
     }
 
-    /// 1 回の検査にかけられる時間は決まっていて、CI の Mac は遅い。種類ごとに分けて行い、終わらなければやり直す。
+    /// 1 回の検査にかけられる時間は決まっていて、CI の Mac は遅い。種類ごとに分けて行い、終わらなければ、少し待ってやり直す。
     private func audit(_ page: String) throws {
         let kinds: [XCUIAccessibilityAuditType] = [.dynamicType, .elementDetection, .hitRegion, .sufficientElementDescription, .textClipped, .trait]
         for kind in kinds {
@@ -38,19 +38,26 @@ final class AccessScreens: ScreenTest {
                     try audit(page, for: kind)
                     break
                 } catch {
-                    if turn == 4 { throw error }
+                    if turn == 5 { throw error }
+                    sleep(10)
                 }
             }
         }
     }
 
     private func audit(_ page: String, for kind: XCUIAccessibilityAuditType) throws {
-        try app.performAccessibilityAudit(for: kind) { [self] issue in
+        var found: [XCUIAccessibilityAuditIssue] = []
+        // 見つけた所の名前を調べるには時間がかかり、検査が時間切れになるので、検査が終わってから調べる
+        try app.performAccessibilityAudit(for: kind) { issue in
+            found.append(issue)
+            return true
+        }
+        for issue in found.prefix(12) {
             let element = issue.element.map { "\($0.elementType.rawValue)「\($0.label)」\($0.frame)" } ?? "-"
             let line = "\(page): \(issue.compactDescription) \(element)"
             if !issues.contains(line) { issues.append(line) }
-            return true
         }
+        if found.count > 12 { issues.append("\(page): \(found.first?.compactDescription ?? "") などが、ほかに \(found.count - 12) 個") }
     }
 
     /// 文字をいちばん大きくしても、大事なボタンが押せる

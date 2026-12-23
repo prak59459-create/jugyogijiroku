@@ -13,13 +13,11 @@ struct SettingsView: View {
                     NavigationLink("科目と議事録の項目", value: SettingsPage.templates)
                     NavigationLink("専門用語の辞書", value: SettingsPage.glossary)
                 }
-                Section {
-                    Toggle("録音中に文字起こしを表示", isOn: $model.settings.liveTranscription)
-                    Stepper("授業の終わりの\(model.settings.stopMargin)分後に止める", value: $model.settings.stopMargin, in: 0...30)
-                } header: {
-                    Text("録音")
-                } footer: {
-                    Text("時間割にない録音は90分で止まります。")
+                Section("録音") {
+                    NavigationLink(value: SettingsPage.recording) {
+                        LabeledContent("録音のしかた", value: model.settings.bell.label)
+                    }
+                    NavigationLink("置き場所テスト", value: SettingsPage.placement)
                 }
                 Section {
                     Toggle("触らない時は画面を暗くする", isOn: $model.settings.dimsWhenIdle)
@@ -72,6 +70,9 @@ struct SettingsView: View {
                 case .timetable: TimetableEditor()
                 case .templates: TemplateList()
                 case .glossary: GlossaryEditor()
+                case .recording: RecordingSettings()
+                case .placement: PlacementPage()
+                case .shortcut: ShortcutGuide()
                 case .models: ModelsPage()
                 case .openAI: CloudSettings(engine: .openAI)
                 case .groq: CloudSettings(engine: .groq)
@@ -137,6 +138,159 @@ private struct BackupSection: View {
         Task {
             do { try await model.backup.rehearse() } catch { model.report(error) }
         }
+    }
+}
+
+// MARK: 録音
+
+private struct RecordingSettings: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                Picker("授業が始まる時", selection: $model.settings.bell) {
+                    ForEach(Bell.Mode.allCases) { Text($0.label).tag($0) }
+                }
+            } footer: {
+                Text("時間割の授業が始まる時刻に、録音するかを聞くか、自動で録音を始めます。アプリを開いている間だけ働きます。自動で始める時は、アプリを開いたまま置いておくと、画面を暗くして待ちます。")
+            }
+            Section {
+                Toggle("録音中に文字起こしを表示", isOn: $model.settings.liveTranscription)
+                Stepper("授業の終わりの\(model.settings.stopMargin)分後に止める", value: $model.settings.stopMargin, in: 0...30)
+                Toggle("授業が早く終わったら、書くのを休む", isOn: $model.settings.restsWhenQuiet)
+            } footer: {
+                Text("時間割にない録音は90分で止まります。授業の終わりが近いのに5分以上声がしない時は、録音を書くのを休み、電池と容量を節約します。また声がしたら、その8秒前から続きを書きます。")
+            }
+            Section {
+                Toggle("休み時間の会話を外す", isOn: $model.settings.omitsBreaks)
+            } footer: {
+                Text("授業が始まる前と終わった後の会話を、議事録に使いません。文字起こしの画面では、隠しておき、見ることもできます。")
+            }
+            Section {
+                NavigationLink("置き場所テスト", value: SettingsPage.placement)
+                NavigationLink("ショートカットで取り込む", value: SettingsPage.shortcut)
+            } footer: {
+                Text("2 台の iPad で録った時は、議事録の画面の「その他」>「ほかの録音と合わせる」で、よく聞こえる方の声を使えます。")
+            }
+        }
+        .navigationTitle("録音のしかた")
+    }
+}
+
+/// 置く場所ごとに 10 秒ずつ録って、声の聞こえ方を比べる
+private struct PlacementPage: View {
+    @Environment(AppModel.self) private var model
+    @State private var delay = 10
+
+    var body: some View {
+        let test: PlacementTest = model.placement
+        Form {
+            Section {
+                Text(PlacementScore.sentence).font(.title3)
+            } header: {
+                Text("試し方")
+            } footer: {
+                Text("場所を選ぶと、待ってから「ポン」と鳴って、\(PlacementTest.seconds)秒録ります。その間に iPad を置き、先生の立つ所から、上の文をふつうの声で読んでください。もう一度鳴ったら終わりです。授業中なら、読まずに先生の声を録っても点数が出ます。")
+            }
+            Section {
+                Picker("録り始めるまで", selection: $delay) {
+                    Text("すぐ").tag(0)
+                    Text("10秒後").tag(10)
+                    Text("20秒後").tag(20)
+                }
+                ForEach(PlacementTest.places, id: \.self) { place in
+                    PlacementRow(place: place, test: test, delay: delay)
+                }
+                if let problem = test.problem { Text(problem).foregroundStyle(.red) }
+            } footer: {
+                Text("点数は、声と、いつも鳴っている音との差と、読んだ文がどれだけ正しく文字になったかで決めます。60点より低い所では、聞き間違いが目立って増えます。")
+            }
+        }
+        .navigationTitle("置き場所テスト")
+        .onDisappear { test.stop() }
+    }
+}
+
+private struct PlacementRow: View {
+    var place: String
+    var test: PlacementTest
+    var delay: Int
+
+    var body: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(place).font(.headline)
+                    if test.best == place { Label("いちばんよく聞こえます", systemImage: "star.fill").font(.caption).foregroundStyle(.orange) }
+                }
+                if test.place == place {
+                    Text(progress).foregroundStyle(.red)
+                } else if let score = test.score(of: place) {
+                    Text("\(score.points)点　\(score.advice)").foregroundStyle(.secondary)
+                    if let reading = score.reading { Text("読んだ文の \(Int(reading * 100))% が正しく文字になりました。").font(.footnote).foregroundStyle(.secondary) }
+                }
+            }
+            Spacer(minLength: 0)
+            if test.place == place {
+                Button("やめる") { test.stop() }.buttonStyle(.bordered)
+            } else {
+                Button(test.score(of: place) == nil ? "試す" : "もう一度") { test.start(place, after: delay) }
+                    .buttonStyle(.bordered).disabled(test.state != .idle)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var progress: String {
+        switch test.state {
+        case .waiting(let left): "\(left)秒後に録り始めます"
+        case .recording(let left): "録っています（あと\(left)秒）"
+        case .measuring: "点数を出しています"
+        case .idle: ""
+        }
+    }
+}
+
+/// ボイスメモの共有ボタンから、1 回のタップで取り込めるようにする
+private struct ShortcutGuide: View {
+    @Environment(AppModel.self) private var model
+
+    private let steps = [
+        "下のボタンで「ショートカット」アプリを開き、新しいショートカットを作ります。名前は「授業に入れる」にします。",
+        "上の「i」から「共有シートに表示」をオンにし、受け取るものを「メディア」と「ファイル」にします。",
+        "アクション「ファイルを保存」を足し、「保存先を尋ねる」をオフにします。",
+        "保存先に、「ファイル」の「授業議事録」の中の「取り込み」フォルダを選びます。",
+        "ボイスメモで録音を開き、共有ボタンから「授業に入れる」を押します。",
+    ]
+
+    var body: some View {
+        Form {
+            if model.backup.place == nil {
+                Section {
+                    FolderButton(title: "保存先を選ぶ")
+                } footer: {
+                    Text("先にデータの保存先を選ぶと、その中に「取り込み」フォルダができます。")
+                }
+            }
+            Section {
+                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text("\(index + 1)").font(.headline).monospacedDigit()
+                        Text(step)
+                    }
+                }
+                if let url = URL(string: "shortcuts://create-shortcut") {
+                    Link(destination: url) { Label("「ショートカット」で作る", systemImage: "square.2.layers.3d") }
+                }
+            } header: {
+                Text("作り方（初めの 1 回だけ）")
+            } footer: {
+                Text("「取り込み」フォルダに入れた録音や動画は、このアプリを開いた時に自動で取り込みます。時間割でどの授業か分からない時だけ、選んでもらいます。取り込んだ後のファイルは、保存先の「ゴミ箱」に移します。")
+            }
+        }
+        .navigationTitle("ショートカットで取り込む")
     }
 }
 

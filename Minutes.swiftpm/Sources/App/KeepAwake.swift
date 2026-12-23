@@ -11,6 +11,10 @@ import WebKit
 enum KeepAwake {
     enum Reason: Hashable {
         case recording, processing
+        /// 自動で録音を始める授業を待っている
+        case waiting
+        /// 録音を切り取ったり合わせたりしている
+        case editing
         /// 利用者が、AI の答えを待っている
         case asking
         /// 画面が消えないかを試している

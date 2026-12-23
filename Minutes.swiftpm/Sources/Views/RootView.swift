@@ -12,7 +12,7 @@ struct RootView: View {
             Tab("設定", systemImage: "gearshape", value: AppModel.Screen.settings) { SettingsView() }
         }
         .safeAreaInset(edge: .bottom) {
-            if model.recorder.isActive { RecordingBar() }
+            if model.recorder.isActive { RecordingBar() } else if let slot = model.bell.asking { BellBar(slot: slot) }
         }
         .fullScreenCover(isPresented: $model.showsRecorder) { RecordingView() }
         .alert("できませんでした", isPresented: Binding(get: { model.trouble != nil }, set: { if !$0 { model.trouble = nil } }), presenting: model.trouble) { trouble in

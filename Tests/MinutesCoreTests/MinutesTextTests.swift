@@ -290,7 +290,7 @@ import Testing
     }
 
     @Test func groupsUtterancesAndMarks() {
-        let lesson = Lesson(date: day("2027-04-12"), period: 2, subject: "理科", startedAt: Date(), marks: [70, 71])
+        let lesson = Lesson(date: day("2027-04-12"), period: 2, subject: "理科", startedAt: Date(), marks: [Mark(70), Mark(71)])
         let transcript = Transcript(utterances: [
             Utterance(start: 0, end: 5, text: "始めます。"), Utterance(start: 10, end: 20, text: "光の話です。"),
             Utterance(start: 65, end: 75, text: "ここは大事。"), Utterance(start: 80, end: 85, speaker: .student, text: "質問です。"),

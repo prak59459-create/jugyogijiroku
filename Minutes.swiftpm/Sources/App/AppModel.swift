@@ -1,4 +1,5 @@
 import Observation
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -23,6 +24,10 @@ final class AppModel {
     @ObservationIgnored private(set) var processor: Processor!
     @ObservationIgnored private(set) var backup: BackupStore!
     @ObservationIgnored private(set) var dimmer: Dimmer!
+    @ObservationIgnored private(set) var bell: Bell!
+    @ObservationIgnored private(set) var collector: Collector!
+    @ObservationIgnored private(set) var editor: AudioEditor!
+    @ObservationIgnored private(set) var placement: PlacementTest!
 
     var settings: AppSettings {
         didSet {
@@ -31,6 +36,7 @@ final class AppModel {
             AppKeyboard.shared.isEnabled = settings.appKeyboard
             backup.schedule()
             dimmer.update()
+            bell.check()
             processor.kick()
         }
     }
@@ -43,6 +49,7 @@ final class AppModel {
     var showsRecorder = false
     /// 取り込む前の録音。授業を確かめてから保存する。
     var imports: [ImportedRecording] = []
+    var isImporting = false
     private(set) var importProblems: [String] = []
     private(set) var isReadingImports = false
     @ObservationIgnored private var importTask: Task<Void, Never>?
@@ -79,6 +86,10 @@ final class AppModel {
         processor = Processor(model: self, device: device)
         backup = BackupStore(model: self, source: BackupSource(documents: documents, data: data), lost: Set(lost))
         dimmer = Dimmer(model: self)
+        bell = Bell(model: self)
+        collector = Collector(model: self)
+        editor = AudioEditor(model: self)
+        placement = PlacementTest(model: self)
 
         library.onChange = { [weak self] in
             self?.scheduleSync()
@@ -176,13 +187,18 @@ final class AppModel {
             backup.becameActive()
             KeepAwake.refresh()
             dimmer.becameActive()
+            bell.start()
+            collector.collect()
             scheduleSync(after: .zero)
             checkVersionDaily()
             deleteOldAudio()
         case .inactive:
+            bell.stop()
             processor.leftForeground()
             dimmer.brighten()
         case .background:
+            bell.stop()
+            placement.stop()
             wakeTest.left(idle: dimmer.idle)
             recorder.enteredBackground(idle: dimmer.idle)
             processor.leftForeground()
@@ -212,15 +228,14 @@ final class AppModel {
     }
 
     func start(_ lesson: Lesson) {
+        placement.stop()
         player.unload()
         processor.hold()
         backup.hold()
-        let glossary = settings.glossary
+        let options = recordingOptions(for: lesson)
         Task {
             do {
-                try await recorder.start(
-                    lesson, transcribe: settings.liveTranscription, words: glossary.words(for: lesson.subject),
-                    correct: { glossary.correct($0, subject: lesson.subject) })
+                try await recorder.start(lesson, options: options)
                 showsRecorder = true
                 SplitTranscriber.askPermission()
             } catch {
@@ -230,11 +245,26 @@ final class AppModel {
         }
     }
 
+    private func recordingOptions(for lesson: Lesson) -> Recorder.Options {
+        let glossary = settings.glossary, subject = lesson.subject
+        var options = Recorder.Options()
+        options.transcribes = settings.liveTranscription
+        options.rests = settings.restsWhenQuiet
+        if let period = lesson.period, let end = settings.timetable.end(of: period, on: lesson.date), end > Date() { options.classEnd = end }
+        options.words = glossary.words(for: subject)
+        options.correct = { glossary.correct($0, subject: subject) }
+        return options
+    }
+
     private func finished(_ lesson: Lesson) {
         showsRecorder = false
+        bell.check()
         Task {
             await processor.compress(lesson.id)
-            if !recorder.isActive { releaseAll() }
+            if !recorder.isActive {
+                releaseAll()
+                collector.collect()
+            }
         }
     }
 
@@ -246,9 +276,20 @@ final class AppModel {
 
     /// 録音中か圧縮中で、まだファイルが変わっている授業のフォルダ
     var busyFolders: Set<String> {
-        var ids = processor.encoding
+        var ids = processor.encoding.union(editor.working.keys)
         if let id = recorder.lesson?.id { ids.insert(id) }
         return Set(ids.compactMap { lessons.folderName($0) })
+    }
+
+    /// 時間割の授業の始まりと終わり（録音の始めからの秒数）
+    func scheduled(_ lesson: Lesson) -> ClosedRange<Double>? {
+        guard let period = lesson.period, let range = settings.timetable.range(of: period, on: lesson.date) else { return nil }
+        return range.lowerBound.timeIntervalSince(lesson.startedAt)...range.upperBound.timeIntervalSince(lesson.startedAt)
+    }
+
+    /// 休み時間を除いた、授業の始まりと終わりの見当
+    func classRange(of lesson: Lesson, in transcript: Transcript) -> ClosedRange<Double> {
+        ClassTime.range(in: transcript.utterances, length: lesson.duration, scheduled: scheduled(lesson))
     }
 
     /// 録音中に落ちた授業を、そこまでの録音で終える
@@ -280,51 +321,138 @@ final class AppModel {
 
     // MARK: 取り込み
 
-    /// ボイスメモなどで録った音声を読み、どの授業かを時間割から推測する
+    /// 取り込む前の録音の、名前と読み方
+    private struct ImportSource {
+        var name: String
+        var read: @MainActor () async throws -> ImportedRecording
+    }
+
+    /// ボイスメモなどで録った音声や動画を読み、どの授業かを時間割から推測する
     func readImports(_ files: [URL]) {
+        gather(files.map { file in ImportSource(name: file.lastPathComponent) { try await ImportedRecording.read(file) } })
+    }
+
+    /// 「取り込み」のフォルダにあって、どの授業か分からなかった録音
+    func readImports(_ items: [Inbox.Item]) {
+        let collector: Collector = self.collector
+        gather(items.map { item in ImportSource(name: item.name) { try await collector.open(item) } })
+    }
+
+    /// 運んできたファイル
+    func readImports(_ files: [PickedFile]) {
+        gather(files.map { file in ImportSource(name: file.copy.name) { try await ImportedRecording.read(file.copy) } })
+    }
+
+    /// 「写真」で選んだ動画
+    func readImports(_ videos: [PhotosPickerItem]) {
+        gather(videos.map { video in
+            ImportSource(name: "動画") {
+                guard let file = try await video.loadTransferable(type: PickedFile.self) else { throw ImportedRecording.Failure.unreadable }
+                return try await ImportedRecording.read(file.copy)
+            }
+        })
+    }
+
+    private func gather(_ sources: [ImportSource]) {
+        guard !sources.isEmpty else { return }
         discardImports()
+        isImporting = true
         isReadingImports = true
         importTask = Task {
-            for file in files {
+            for source in sources {
                 do {
-                    var recording = try await ImportedRecording.read(file)
+                    var recording = try await source.read()
                     // 読んでいる間にやめた
                     if Task.isCancelled { return recording.discard() }
-                    if let guess = settings.timetable.guess(recordedAt: recording.startedAt, seconds: recording.seconds) {
-                        recording.startedAt = guess.start
-                        recording.period = guess.slot.period.number
-                        recording.subject = guess.slot.subject
-                    }
+                    guessLesson(for: &recording)
+                    recording.joins = partner(of: recording) != nil
                     imports.append(recording)
                 } catch {
                     if Task.isCancelled { return }
-                    importProblems.append("\(file.lastPathComponent): \(error.localizedDescription)")
+                    importProblems.append("\(source.name): \(error.localizedDescription)")
                 }
             }
             isReadingImports = false
         }
     }
 
+    /// 時間割から、どの授業かを推測する。確かな時は true。
+    @discardableResult
+    func guessLesson(for recording: inout ImportedRecording) -> Bool {
+        guard let guess = settings.timetable.guess(recordedAt: recording.startedAt, seconds: recording.seconds) else { return false }
+        recording.startedAt = guess.start
+        recording.period = guess.slot.period.number
+        recording.subject = guess.slot.subject
+        return guess.isSure
+    }
+
+    /// 同じ時間の授業が、もうあるか
+    func hasLesson(like recording: ImportedRecording) -> Bool {
+        let day = Day(recording.startedAt)
+        if let current = recorder.lesson, current.date == day, current.period == recording.period { return true }
+        return entries.contains { $0.date == day && $0.period == recording.period }
+    }
+
+    /// 同じ時間に録った録音。2 つを合わせると、片方で聞こえない所を補える。
+    func partner(of recording: ImportedRecording) -> Lesson? {
+        guard let period = recording.period else { return nil }
+        let day = Day(recording.startedAt)
+        return lessons.lessons.values.first { $0.date == day && $0.period == period && $0.stage != .recording && lessons.audioURL($0.id) != nil }
+    }
+
+    /// ほかの iPad で録った録音を、この授業の録音と合わせる
+    func join(_ file: URL, to id: String) {
+        Task {
+            do {
+                var recording = try await ImportedRecording.read(file)
+                if let lesson = lessons.lessons[id] {
+                    // 合わせられなかった時に、同じ授業の別の録音として残す
+                    recording.startedAt = lesson.startedAt
+                    recording.period = lesson.period
+                    recording.subject = lesson.subject
+                }
+                try editor.join(recording, to: id)
+            } catch {
+                report(error)
+            }
+        }
+    }
+
     func saveImports() {
         for recording in imports {
-            let lesson = Lesson(
-                date: Day(recording.startedAt), period: recording.period, subject: recording.subject, startedAt: recording.startedAt,
-                endedAt: recording.startedAt.addingTimeInterval(recording.seconds), duration: recording.seconds)
             attempt {
-                try lessons.save(lesson)
-                do {
-                    guard let audio = lessons.encodedURL(lesson.id) else { throw CocoaError(.fileNoSuchFile) }
-                    try FileManager.default.moveItem(at: recording.audio, to: audio)
-                    try lessons.update(lesson.id) { $0.stage = .recorded }
-                } catch {
-                    try lessons.delete(lesson.id)
-                    throw error
+                if recording.joins, let partner = partner(of: recording) {
+                    try editor.join(recording, to: partner.id)
+                } else {
+                    try save(recording)
                 }
+                if let item = recording.item { Task { try? await collector.clear(item) } }
             }
         }
         discardImports()
+    }
+
+    /// 取り込む録音を、授業として保存する
+    @discardableResult
+    func save(_ recording: ImportedRecording) throws -> Lesson {
+        var lesson = Lesson(
+            date: Day(recording.startedAt), period: recording.period, subject: recording.subject, startedAt: recording.startedAt,
+            endedAt: recording.startedAt.addingTimeInterval(recording.seconds), duration: recording.seconds)
+        lesson.source = recording.item?.key
+        try lessons.save(lesson)
+        do {
+            guard let audio = lessons.encodedURL(lesson.id) else { throw CocoaError(.fileNoSuchFile) }
+            try FileManager.default.moveItem(at: recording.audio, to: audio)
+            try lessons.update(lesson.id) { $0.stage = .recorded }
+        } catch {
+            try lessons.delete(lesson.id)
+            throw error
+        }
+        // 一時的に置いた場所
+        recording.discard()
         SplitTranscriber.askPermission()
         processor.kick()
+        return lessons.lessons[lesson.id] ?? lesson
     }
 
     func discardImports() {
