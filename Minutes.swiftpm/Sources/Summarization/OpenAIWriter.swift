@@ -66,8 +66,8 @@ enum OpenAIWriter {
     static func text(from data: Data) throws -> String {
         let response = try JSONDecoder().decode(Response.self, from: data)
         if let reason = response.incomplete_details?.reason { throw failure(.unfinished(reason)) }
-        return response.output.filter { $0.type == "message" }.flatMap { $0.content ?? [] }
-            .filter { $0.type == "output_text" }.compactMap(\.text).joined()
+        let parts = response.output.filter { $0.type == "message" }.flatMap { $0.content ?? [] }
+        return parts.filter { $0.type == "output_text" }.compactMap(\.text).joined()
     }
 
     private struct Reply: CloudReply {
