@@ -134,6 +134,7 @@ private struct ImportButton: View {
             Text("画面を消して録る時は、ボイスメモを使います。授業の後に、共有 >「ファイル」に保存 をしてから取り込みます。")
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button("取り込みを 1 回のタップにする方法") { model.show(.shortcut) }.buttonStyle(.bordered)
+            PackageImportButton()
         }
         .padding(16)
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.audio, .movie], allowsMultipleSelection: true) { result in

@@ -71,7 +71,9 @@ final class AppModel {
     // 同期
     private(set) var isSyncing = false
     private(set) var lastSync: Date?
-    private(set) var syncProblem: String?
+    /// サーバーの版。まだ確かめていなければ nil。
+    var serverVersion: Int?
+    var syncProblem: String?
     private(set) var isPaired = Keychain.read(.syncToken) != nil
 
     @ObservationIgnored private let settingsFile: URL
@@ -741,6 +743,7 @@ final class AppModel {
                 } while syncAgain
                 lastSync = Date()
                 syncProblem = nil
+                await syncExtras(client)
             } catch {
                 syncProblem = error.localizedDescription
             }

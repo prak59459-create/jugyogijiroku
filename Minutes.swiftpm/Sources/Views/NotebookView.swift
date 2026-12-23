@@ -12,6 +12,8 @@ struct NotebookView: View {
     @State private var aiLines: Set<String>?
     @State private var thinking: String?
     @State private var transcript: Transcript?
+    /// AI が MCP で直す前の本文
+    @State private var revision: AIRevision?
     /// 書き直させている見出し
     @State private var rewriting: String?
     /// 元の発言を見ている行
@@ -31,12 +33,20 @@ struct NotebookView: View {
         let marks = Dictionary((model.extras[minutes.id].marks ?? []).map { ($0.line, $0.color) }) { _, last in last }
         let context = NotebookContext(
             id: minutes.id, isMath: minutes.subject.contains("数学"), aiLines: aiLines, utterances: transcript?.utterances,
-            hidden: hidden, marks: marks, rewrite: { rewriting = $0 }, trace: { tracing = $0 }, explain: { explaining = ($0, $1) },
+            hidden: hidden, marks: marks, changed: revision?.changed ?? [],
+            rewrite: { rewriting = $0 }, trace: { tracing = $0 }, explain: { explaining = ($0, $1) },
             mark: { line, color in mark(line, color) })
         let hasInk = isInking || model.attachments.drawing(for: minutes.id) != nil
         ScrollView {
             NotebookPage {
                 header
+                if let revision {
+                    AIRevisionBanner(revision: revision) { undo in
+                        model.attempt { try undo ? model.library.undoAIRevision(minutes.id) : model.library.keepAIRevision(minutes.id) }
+                        self.revision = nil
+                    }
+                    .padding(.leading, margin + 16).padding(.trailing, 24).padding(.bottom, 12)
+                }
                 if !emphasis.isEmpty { EmphasisList(id: minutes.id, items: emphasis).padding(.leading, margin + 16).padding(.trailing, 24) }
                 ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
                     SectionView(section: section, context: context)
@@ -62,6 +72,7 @@ struct NotebookView: View {
             aiLines = model.library.aiLines(minutes.id)
             thinking = model.lessons.thinking(minutes.id)
             transcript = model.lessons.transcript(minutes.id)
+            revision = model.library.aiRevision(minutes.id)
         }
         .sheet(item: Binding(get: { rewriting.map { Named(name: $0) } }, set: { rewriting = $0?.name })) { heading in
             RewriteSheet(id: minutes.id, heading: heading.name)
@@ -119,6 +130,8 @@ struct NotebookContext {
     var hidden: Set<String> = []
     /// 線を引いた行（MinutesText.lineKey）と色
     var marks: [String: LineMark.Color] = [:]
+    /// AI が MCP で直した行
+    var changed: Set<String> = []
     var rewrite: (String) -> Void = { _ in }
     var trace: (String) -> Void = { _ in }
     var explain: (String, Bool) -> Void = { _, _ in }
@@ -309,6 +322,7 @@ private struct LineView: View {
         .foregroundStyle(isOwn ? Paper.pen : Paper.ink)
         .padding(.vertical, 7)
         .background(isDoubtful ? Color.orange.opacity(0.08) : .clear)
+        .background(context.changed.contains(MinutesText.lineKey(line)) ? Color.purple.opacity(0.12) : .clear)
         .background(alignment: .leading) {
             if let color = context.marks[MinutesText.lineKey(line)] { color.tint.opacity(0.3).padding(.leading, margin + 8) }
         }
@@ -523,5 +537,27 @@ private struct MemoEditor: View {
         guard memo != MinutesText.memo(in: latest.body) else { return }
         latest.body = MinutesText.settingMemo(memo, in: latest.body)
         model.attempt { try model.library.save(latest) }
+    }
+}
+
+/// AI が MCP で議事録を直した時に出す。元に戻すか、そのまま使うかを選ぶ。
+private struct AIRevisionBanner: View {
+    let revision: AIRevision
+    var decide: (Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("AI が \(revision.at.formatted(date: .abbreviated, time: .shortened)) にこの議事録を直しました。紫の行が直した所です。", systemImage: "sparkles")
+                .font(.subheadline)
+            HStack {
+                Button("元に戻す", systemImage: "arrow.uturn.backward") { decide(true) }
+                    .buttonStyle(.bordered)
+                Button("このまま使う", systemImage: "checkmark") { decide(false) }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.purple.opacity(0.08), in: .rect(cornerRadius: 12))
     }
 }

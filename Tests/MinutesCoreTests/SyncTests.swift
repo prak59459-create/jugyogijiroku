@@ -175,3 +175,106 @@ struct SyncTests {
         #expect(library.sync.minutes["m1"]?.deleteRequested != true)
     }
 }
+
+/// AI が MCP で直した議事録を、元に戻すか、そのまま使う
+@MainActor @Suite struct AIRevisionTests {
+    private struct Server: SyncAPI {
+        var page: ChangePage
+        func changes(since cursor: Int) async throws -> ChangePage {
+            cursor < page.cursor ? page : ChangePage(changes: [], cursor: cursor, hasMore: false)
+        }
+        func save<T: Encodable & Sendable>(_ kind: RecordKind, id: String, baseVersion: Int, data: T) async throws -> SaveResult {
+            SaveResult(id: id, version: baseVersion + 1, conflict: false)
+        }
+        func delete(_ kind: RecordKind, id: String, baseVersion: Int) async throws -> Bool { true }
+        func decideDelete(_ kind: RecordKind, id: String, approve: Bool, baseVersion: Int) async throws -> Bool { true }
+    }
+
+    /// サーバーから届く 1 件。byAI が nil なら、古いサーバーと同じく書かない。
+    private func receive(_ library: Library, seq: Int, version: Int, body: String, byAI: Bool?) async throws {
+        var change: [String: Any] = [
+            "id": "m1", "kind": "minutes", "version": version, "seq": seq, "deleteRequested": false, "deleted": false,
+            "data": ["date": "2027-04-12", "subject": "理科", "title": "光", "body": body],
+        ]
+        if let byAI { change["byAI"] = byAI }
+        let json = try JSONSerialization.data(withJSONObject: ["changes": [change], "cursor": seq, "hasMore": false])
+        let page = try JSONDecoder().decode(ChangePage.self, from: json)
+        try await SyncEngine(library: library, api: Server(page: page)).run()
+    }
+
+    private func makeLibrary() throws -> (TemporaryFolder, Library) {
+        let folder = try TemporaryFolder()
+        return (folder, try Library(documents: folder.url, data: folder.url.appending(path: "Data")))
+    }
+
+    @Test func undoesAIEditButKeepsMemo() async throws {
+        let (folder, library) = try makeLibrary()
+        try await receive(library, seq: 1, version: 1, body: "## 要点\n- 屈折", byAI: nil)
+        #expect(library.aiRevision("m1") == nil)
+        try await receive(library, seq: 2, version: 2, body: "## 要点\n- 屈折\n- 入射角", byAI: true)
+        try await receive(library, seq: 3, version: 3, body: "## 要点\n- 屈折\n- 入射角\n- 焦点", byAI: true)
+        // 続けて直されても、最初の本文に戻せる
+        let revision = try #require(library.aiRevision("m1"))
+        #expect(revision.body == "## 要点\n- 屈折" && revision.changed == ["- 入射角", "- 焦点"])
+        #expect(library.aiLines("m1")?.isSuperset(of: ["- 入射角", "- 焦点"]) == true)
+
+        var mine = try #require(library.minutes["m1"])
+        mine.body = MinutesText.settingMemo("- 先生に聞く", in: mine.body)
+        try library.save(mine)
+        try library.undoAIRevision("m1")
+        let undone = try #require(library.minutes["m1"])
+        #expect(undone.body == "## 要点\n\n- 屈折\n\n## 自分のメモ\n\n- 先生に聞く")
+        #expect(library.aiRevision("m1") == nil && library.sync.minutes["m1"]?.dirty == true)
+        #expect(library.aiLines("m1")?.contains("- 入射角") != true)
+        withExtendedLifetime(folder) {}
+    }
+
+    @Test func keepsAIEdit() async throws {
+        let (folder, library) = try makeLibrary()
+        try await receive(library, seq: 1, version: 1, body: "## 要点\n- 屈折", byAI: false)
+        try await receive(library, seq: 2, version: 2, body: "## 要点\n- 屈折する", byAI: true)
+        #expect(library.aiRevision("m1")?.changed == ["- 屈折する"])
+        library.keepAIRevision("m1")
+        #expect(library.aiRevision("m1") == nil && library.minutes["m1"]?.body == "## 要点\n- 屈折する")
+        withExtendedLifetime(folder) {}
+    }
+
+    @Test func newMinutesFromAIHaveNothingToUndo() async throws {
+        let (folder, library) = try makeLibrary()
+        try await receive(library, seq: 1, version: 1, body: "## 要点\n- 屈折", byAI: true)
+        #expect(library.minutes["m1"] != nil && library.aiRevision("m1") == nil)
+        withExtendedLifetime(folder) {}
+    }
+}
+
+/// クラスに見せるページ、AI が読む文字起こしと時間割、AI からの届け物（手元のサーバーで）
+struct ServerExtrasSyncTests {
+    @Test func usesServerExtras() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        let url = try #require(SyncClient.address(environment["MINUTES_SERVER"] ?? ""))
+        let pairing = try await SyncClient.pair(url, password: environment["MINUTES_PASSWORD"] ?? "", name: "試験")
+        let client = SyncClient(baseURL: url, token: pairing.token)
+        let version = try await client.version()
+        #expect(version == ServerFeatures.version)
+
+        let page = try await client.share(title: "4月12日 理科「光」", body: "## 要点\n- 屈折", password: "abcd12", days: 7)
+        #expect(page.path().hasPrefix("/s/") && page.lastPathComponent.count == 32)
+        let id = page.lastPathComponent
+        let shares = try await client.shares()
+        let shared = try #require(shares.first { $0.id == id })
+        #expect(shared.title == "4月12日 理科「光」" && shared.expiresAt > Date().timeIntervalSince1970 * 1000)
+        // 合言葉なしでは、本文は見えない
+        let (form, _) = try await URLSession.shared.data(from: page)
+        #expect(!String(decoding: form, as: UTF8.self).contains("屈折"))
+        try await client.removeShare(id)
+        let left = try await client.shares()
+        #expect(!left.contains { $0.id == id })
+
+        try await client.saveTranscript("lesson-1", date: day("2027-04-12"), subject: "理科", text: "[00:05] 先生: 光は曲がる")
+        try await client.removeTranscript("lesson-1")
+        var timetable = Timetable()
+        timetable[2, 1] = "理科"
+        try await client.saveProfile(timetable: ProfileSnapshot.table(timetable), glossary: [ProfileSnapshot.Term(term: "屈折", readings: ["くっせつ"])])
+        _ = try await client.inbox()
+    }
+}

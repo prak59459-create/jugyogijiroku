@@ -674,6 +674,7 @@ private struct SyncSettings: View {
         Form {
             if model.isPaired { paired } else { pairing }
             if let failure { Text(failure).foregroundStyle(.red) }
+            ExternalServersSection()
         }
         .disabled(isBusy)
         .overlay { if isBusy { ProgressView() } }
@@ -697,11 +698,19 @@ private struct SyncSettings: View {
             }
             .disabled(address.isEmpty || password.isEmpty)
         } footer: {
-            Text("server フォルダを Cloudflare に置いてからつなぎます。議事録と宿題は、名前を伏せてサーバーにも保存されます。録音と文字起こしは送りません。")
+            Text("server フォルダを Cloudflare に置いてからつなぎます。議事録と宿題、文字起こしは、名前を伏せてサーバーにも保存されます。録音は送りません。")
         }
     }
 
     @ViewBuilder private var paired: some View {
+        if model.isServerOutdated {
+            Section {
+                Label("サーバーが古いため、クラスに見せるページ、AI が文字起こしを読む機能、AI からのカードや時間割の直しが使えません。", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            } footer: {
+                Text("サーバーを新しくするには、リポジトリの server フォルダを、Cloudflare にもう一度公開します（server フォルダの README の「サーバーを新しくする」）。議事録はそのまま残ります。")
+            }
+        }
         Section {
             LabeledContent("AI に登録する URL") { Text(mcpURL).textSelection(.enabled) }
             Button("URL をコピー", systemImage: "doc.on.doc") { UIPasteboard.general.string = mcpURL }
@@ -721,6 +730,12 @@ private struct SyncSettings: View {
             }
             Button("今すぐ同期") { run { await model.sync() } }
         }
+        Section {
+            Toggle("文字起こしも AI に読ませる", isOn: Binding(get: { model.settings.sendsTranscripts }, set: { model.settings.sendsTranscripts = $0 }))
+        } footer: {
+            Text("名前を伏せた文字起こしをサーバーに送り、AI が授業の全文を読めるようにします。切ると、サーバーからも消します。")
+        }
+        SharedPages()
         Section("つながっている AI") {
             if grants.isEmpty { Text("ありません").foregroundStyle(.secondary) }
             ForEach(grants) { grant in
@@ -761,5 +776,39 @@ private struct SyncSettings: View {
             do { try await action() } catch { failure = error.localizedDescription }
             isBusy = false
         }
+    }
+}
+
+/// 作った「クラスに見せるページ」と、その取り消し
+private struct SharedPages: View {
+    @Environment(AppModel.self) private var model
+    @State private var shares: [SyncClient.Share] = []
+
+    var body: some View {
+        Section("クラスに見せているページ") {
+            if shares.isEmpty { Text("ありません").foregroundStyle(.secondary) }
+            ForEach(shares) { share in
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(share.title)
+                        Text("\(Date(timeIntervalSince1970: share.expiresAt / 1000).formatted(date: .abbreviated, time: .omitted)) まで")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("やめる", role: .destructive) {
+                        Task {
+                            try? await model.client?.removeShare(share.id)
+                            await load()
+                        }
+                    }
+                }
+            }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        guard let client = model.client, !model.isServerOutdated else { return shares = [] }
+        shares = (try? await client.shares()) ?? []
     }
 }

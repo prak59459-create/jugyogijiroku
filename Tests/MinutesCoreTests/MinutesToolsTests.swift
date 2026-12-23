@@ -83,7 +83,7 @@ import Testing
     @Test func readsGeminiStream() throws {
         var reply = GeminiWriter.Reply()
         try reply.add(Data(#"{"candidates":[{"content":{"parts":[{"text":"考えています","thought":true}]}}]}"#.utf8))
-        try reply.add(Data(#"{"candidates":[{"content":{"parts":[{"text":"## 要点\n"}]}}]}"#.utf8))
+        try reply.add(Data(##"{"candidates":[{"content":{"parts":[{"text":"## 要点\n"}]}}]}"##.utf8))
         #expect(reply.thinking == "考えています" && reply.answer == "## 要点\n" && !reply.isFinished)
         try reply.add(Data(#"{"candidates":[{"content":{"parts":[{"text":"- 反射"}]},"finishReason":"STOP"}]}"#.utf8))
         #expect(reply.isFinished && reply.answer == "## 要点\n- 反射")

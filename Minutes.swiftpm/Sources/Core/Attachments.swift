@@ -75,6 +75,19 @@ final class AttachmentStore {
         if items.removeValue(forKey: id) != nil { onChange() }
     }
 
+    /// ほかの iPad から受け取ったものを、読み取った文字や時刻ごと入れる
+    @discardableResult
+    func adopt(_ item: Attachment, data: Data, to id: String) throws -> Attachment {
+        try FileManager.default.createDirectory(at: folder(id), withIntermediateDirectories: true)
+        var copy = item
+        copy.id = UUID().uuidString.lowercased()
+        let suffix = (item.file as NSString).pathExtension
+        copy.file = suffix.isEmpty ? copy.id : "\(copy.id).\(suffix)"
+        try data.write(to: url(copy, in: id), options: .atomic)
+        try save((items[id] ?? []) + [copy], for: id)
+        return copy
+    }
+
     /// 手書き。1 つの授業に 1 つ。
     func drawing(for id: String) -> Attachment? { items[id]?.first { $0.kind == .drawing } }
 

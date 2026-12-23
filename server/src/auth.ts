@@ -8,7 +8,7 @@ export const MIN_PASSWORD_LENGTH = 12;
 export type PasswordCheck = 'ok' | 'wrong' | 'locked' | 'unconfigured';
 
 /** IPv6 は1人で大量に使えるので、上位 64 ビットが同じものを1つに数える。 */
-function network(ip: string): string {
+export function network(ip: string): string {
   if (!ip.includes(':')) return ip;
   const [head, tail] = ip.split('::').map((part) => part.split(':'));
   const zeros = tail ? Array(Math.max(0, 8 - head.length - tail.length)).fill('0') : [];

@@ -2,6 +2,7 @@ import { AuthorizationError, OAuthProvider, type OAuthResourceContext } from '@c
 import { api } from './api';
 import { authorize } from './consent';
 import type { Env } from './env';
+import { sharePage } from './extra';
 import { mcp } from './mcp';
 
 const SCOPES = ['minutes:read', 'minutes:write'];
@@ -16,6 +17,7 @@ const provider = (origin: string) =>
       async fetch(request, env) {
         const { pathname } = new URL(request.url);
         if (pathname.startsWith('/api/')) return api(request, env);
+        if (pathname.startsWith('/s/')) return sharePage(request, env);
         if (pathname !== '/authorize') return new Response('not found', { status: 404 });
         try {
           return await authorize(request, env);

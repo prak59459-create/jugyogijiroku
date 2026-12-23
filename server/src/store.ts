@@ -19,6 +19,7 @@ interface Row {
   seq: number;
   delete_requested: number;
   deleted: number;
+  by_ai?: number;
 }
 
 const NEXT_SEQ = '(SELECT IFNULL(MAX(seq), 0) + 1 FROM records)';
@@ -121,10 +122,14 @@ export async function setDeleteRequested(env: Env, kind: Kind, id: string, reque
 }
 
 export async function changes(env: Env, since: number, limit = 20) {
-  const { results } = await env.DB.prepare('SELECT * FROM records WHERE seq > ? ORDER BY seq LIMIT ?')
+  // AI が MCP で書いた版には印を付ける。アプリはその変更を色で見せ、元に戻せるようにする。
+  const { results } = await env.DB.prepare(
+    `SELECT r.*, EXISTS (SELECT 1 FROM ai_edits a WHERE a.id = r.id AND a.version = r.version) AS by_ai
+     FROM records r WHERE r.seq > ? ORDER BY r.seq LIMIT ?`,
+  )
     .bind(since, limit + 1)
     .all<Row>();
-  const page = results.slice(0, limit).map(toRecord);
+  const page = results.slice(0, limit).map((row) => ({ ...toRecord(row), byAI: row.by_ai === 1 }));
   return { changes: page, cursor: page.at(-1)?.seq ?? since, hasMore: results.length > limit };
 }
 

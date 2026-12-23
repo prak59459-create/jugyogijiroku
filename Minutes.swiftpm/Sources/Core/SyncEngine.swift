@@ -13,9 +13,11 @@ struct RemoteChange: Decodable, Sendable {
     var seq: Int
     var deleteRequested: Bool
     var content: Content
+    /// AI が MCP で書いた版
+    var byAI = false
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, data, version, seq, deleteRequested, deleted
+        case id, kind, data, version, seq, deleteRequested, deleted, byAI
     }
 
     init(from decoder: Decoder) throws {
@@ -25,6 +27,7 @@ struct RemoteChange: Decodable, Sendable {
         version = try fields.decode(Int.self, forKey: .version)
         seq = try fields.decode(Int.self, forKey: .seq)
         deleteRequested = try fields.decode(Bool.self, forKey: .deleteRequested)
+        byAI = try fields.decodeIfPresent(Bool.self, forKey: .byAI) ?? false
         if try fields.decode(Bool.self, forKey: .deleted) {
             content = .deleted
         } else if kind == .minutes {
@@ -166,7 +169,7 @@ struct SyncEngine {
             state[change.kind, change.id] = nil
             return
         case .minutes(let item):
-            if isNew { try library.apply(item.unmasked(by: library.names)) }
+            if isNew { try library.apply(item.unmasked(by: library.names), byAI: change.byAI) }
         case .homework(let item):
             if isNew { try library.apply(item.unmasked(by: library.names)) }
         }

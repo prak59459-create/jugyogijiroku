@@ -23,6 +23,8 @@ struct MinutesDetailView: View {
     @State private var hidesTerms = false
     /// 議事録の上に手書きする
     @State private var isInking = false
+    @State private var isSharing = false
+    @State private var usesTools = false
     @AppStorage("fingerDraws") private var fingerDraws = false
 
     var body: some View {
@@ -90,6 +92,7 @@ struct MinutesDetailView: View {
                         }
                     }
                 }
+                Button("渡す・印刷する", systemImage: "square.and.arrow.up") { isSharing = true }
                 Menu("その他", systemImage: "ellipsis.circle") { menu(lesson) }
             }
         }
@@ -98,6 +101,8 @@ struct MinutesDetailView: View {
         .sheet(isPresented: $isComparing) { CompareMinutes(id: id) }
         .sheet(isPresented: $isAsking) { AskSheet(id: id) }
         .sheet(isPresented: $editsExtra) { ExtraEditor(id: id) }
+        .sheet(isPresented: $isSharing) { ShareSheet(id: id) }
+        .sheet(isPresented: $usesTools) { ToolRunner(id: id) }
         .fileImporter(isPresented: $isJoining, allowedContentTypes: [.audio, .movie]) { result in
             model.attempt { try model.join(result.get(), to: id) }
         }
@@ -152,6 +157,7 @@ struct MinutesDetailView: View {
         if let lesson {
             WriteMenu(id: id, title: model.library.minutes[id] == nil ? "議事録を作る" : "議事録を作り直す")
             Button("単元とタグ", systemImage: "tag") { editsExtra = true }
+            Button("ほかの MCP の道具を使う", systemImage: "wrench.and.screwdriver") { usesTools = true }
             Menu("この授業の議事録の長さ", systemImage: "text.alignleft") {
                 Picker("長さ", selection: Binding(get: { lesson.length }, set: { length in model.attempt { try model.lessons.update(id) { $0.length = length } } })) {
                     Text("設定のとおり（\(model.settings.minutesLength.label)）").tag(MinutesLength?.none)

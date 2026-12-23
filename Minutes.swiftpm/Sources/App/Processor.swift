@@ -681,7 +681,7 @@ final class Processor {
         minutes.body = MinutesText.settingMemo(MinutesText.memo(in: old?.body ?? ""), in: body)
         try library.save(minutes, byAI: true)
         // 重要語句と質疑応答から、復習のカードを作る
-        try? model.study.add(CardMaker.cards(from: minutes))
+        _ = try? model.study.add(CardMaker.cards(from: minutes))
         try model.lessons.save(thinking: draft?.thinking ?? "", for: id)
         try model.lessons.update(id) { $0.stage = .summarized }
     }

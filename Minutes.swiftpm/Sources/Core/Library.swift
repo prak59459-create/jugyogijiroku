@@ -228,14 +228,46 @@ final class Library {
         if kind == .homework { try writeHomework() }
     }
 
-    /// サーバーから届いた内容をそのまま反映する
-    func apply(_ item: Minutes) throws {
+    /// サーバーから届いた内容をそのまま反映する。byAI なら、前の本文を残して元に戻せるようにする。
+    func apply(_ item: Minutes, byAI: Bool = false) throws {
         // 届いた変更は AI が書いたもの。手で書いた行はそのまま残る。
-        let old = MinutesText.lineKeys(minutes[item.id]?.body ?? "")
+        let before = minutes[item.id]
+        let old = MinutesText.lineKeys(before?.body ?? "")
         let memo = MinutesText.lineKeys(MinutesText.memo(in: item.body))
         let new = MinutesText.lineKeys(item.body).subtracting(old).subtracting(memo)
         if !new.isEmpty { try writeAILines(new.union(aiLines(item.id) ?? []), id: item.id) }
+        if byAI, let before, before.body != item.body || before.title != item.title {
+            // 続けて直された時は、最初の本文に戻せるようにする
+            let first = aiRevision(item.id)
+            let revision = AIRevision(title: first?.title ?? before.title, body: first?.body ?? before.body, at: Date(), changed: new.union(first?.changed ?? []))
+            try JSONFile.write(revision, to: revisionFile(item.id))
+        }
         try write(item)
+    }
+
+    // MARK: AI が直す前の本文
+
+    private func revisionFile(_ id: String) -> URL { aiFolder.appending(path: "\(id).before.json") }
+
+    /// AI が MCP で直す前の本文。直されていなければ nil。
+    func aiRevision(_ id: String) -> AIRevision? { try? JSONFile.read(AIRevision.self, at: revisionFile(id)) }
+
+    /// AI が直す前に戻す。戻した本文はサーバーにも送る。
+    func undoAIRevision(_ id: String) throws {
+        guard let revision = aiRevision(id), var item = minutes[id] else { return }
+        // 戻す間に自分で書いたメモは残す
+        item.body = MinutesText.settingMemo(MinutesText.memo(in: item.body), in: revision.body)
+        item.title = revision.title
+        try save(item)
+        try writeAILines((aiLines(id) ?? []).subtracting(revision.changed), id: id)
+        try? FileManager.default.removeItem(at: revisionFile(id))
+        onChange()
+    }
+
+    /// AI の直しをそのまま使う
+    func keepAIRevision(_ id: String) {
+        try? FileManager.default.removeItem(at: revisionFile(id))
+        onChange()
     }
 
     func apply(_ item: Homework) throws {
@@ -249,6 +281,7 @@ final class Library {
         case .minutes:
             if let url = files[id], FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
             try? FileManager.default.removeItem(at: aiFile(id))
+            try? FileManager.default.removeItem(at: revisionFile(id))
             files[id] = nil
             minutes[id] = nil
         case .homework:
@@ -349,4 +382,13 @@ enum JSONFile {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         try encoder.encode(value).write(to: url, options: .atomic)
     }
+}
+
+/// AI が MCP で直す前の本文と、直された行
+struct AIRevision: Codable, Equatable {
+    var title: String
+    var body: String
+    var at: Date
+    /// 直された行（MinutesText.lineKey）
+    var changed: Set<String>
 }

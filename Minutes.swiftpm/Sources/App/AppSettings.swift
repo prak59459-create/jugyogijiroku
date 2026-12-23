@@ -73,6 +73,16 @@ struct AppSettings: Codable, Equatable {
     var notifiesDeadlines = false
     /// 学年が始まる月。前の学年の議事録は、一覧でしまっておく。
     var schoolYearMonth = 4
+    /// ノートの紙の線。画面と印刷の両方。
+    var ruling = Ruling.lines
+    /// 印刷と PDF の紙
+    var paper = PaperSize.a4
+    /// ルーズリーフの穴の分、左を空けて印刷する
+    var leavesHoles = false
+    /// 名前を伏せた文字起こしをサーバーに送り、AI が全文を読めるようにする
+    var sendsTranscripts = true
+    /// アプリから使う、ほかの MCP サーバー
+    var mcpServers: [ExternalServer] = []
 
     /// iPad のキーボードの代わりに、アプリの中のキーボードで打つ
     var appKeyboard = true
@@ -119,6 +129,11 @@ extension AppSettings {
         try read(.linksPrevious, &linksPrevious)
         try read(.notifiesDeadlines, &notifiesDeadlines)
         try read(.schoolYearMonth, &schoolYearMonth)
+        try read(.ruling, &ruling)
+        try read(.paper, &paper)
+        try read(.leavesHoles, &leavesHoles)
+        try read(.sendsTranscripts, &sendsTranscripts)
+        try read(.mcpServers, &mcpServers)
         try read(.appKeyboard, &appKeyboard)
         try read(.dimsWhenIdle, &dimsWhenIdle)
         try read(.onlyWhileCharging, &onlyWhileCharging)
@@ -156,6 +171,11 @@ extension AppSettings {
         take(\.linksPrevious)
         take(\.notifiesDeadlines)
         take(\.schoolYearMonth)
+        take(\.ruling)
+        take(\.paper)
+        take(\.leavesHoles)
+        take(\.sendsTranscripts)
+        take(\.mcpServers)
         take(\.appKeyboard)
         take(\.dimsWhenIdle)
         take(\.onlyWhileCharging)
@@ -172,6 +192,8 @@ enum Keychain {
         case groqKey = "groq-key"
         case geminiKey = "gemini-key"
         case syncToken = "sync-token"
+        /// ほかの MCP サーバーの鍵（JSON）
+        case mcpTokens = "mcp-tokens"
     }
 
     private static func attributes(_ item: Item) -> [CFString: Any] {
