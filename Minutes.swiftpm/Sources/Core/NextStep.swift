@@ -6,14 +6,14 @@ enum NextStep: String, Codable, CaseIterable, Sendable {
     case again
     /// 軽くしたやり方を元に戻して、もう一度
     case forgive
-    case models, openAIKey, groqKey, engine, storage, permission, folder, server
+    case models, openAIKey, groqKey, geminiKey, engine, storage, permission, folder, server
 
     var label: String {
         switch self {
         case .again: "もう一度"
         case .forgive: "元のやり方で試す"
         case .models: "モデルを見る"
-        case .openAIKey, .groqKey: "API キーを入れる"
+        case .openAIKey, .groqKey, .geminiKey: "API キーを入れる"
         case .engine: "ほかの AI で作る"
         case .storage: "空きを増やす"
         case .permission: "iPad の設定を開く"

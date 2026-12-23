@@ -16,6 +16,7 @@ struct MinutesDetailView: View {
     @State private var confirmsAudioDelete = false
     @State private var isTrimming = false
     @State private var isJoining = false
+    @State private var isComparing = false
 
     var body: some View {
         let minutes = model.library.minutes[id]
@@ -49,6 +50,7 @@ struct MinutesDetailView: View {
         }
         .sheet(item: $editing) { MinutesEditor(item: $0) }
         .sheet(isPresented: $isTrimming) { TrimView(id: id) }
+        .sheet(isPresented: $isComparing) { CompareMinutes(id: id) }
         .fileImporter(isPresented: $isJoining, allowedContentTypes: [.audio, .movie]) { result in
             model.attempt { try model.join(result.get(), to: id) }
         }
@@ -87,8 +89,23 @@ struct MinutesDetailView: View {
     }
 
     @ViewBuilder private func menu(_ lesson: Lesson?) -> some View {
-        if lesson != nil {
+        if let lesson {
             WriteMenu(id: id, title: model.library.minutes[id] == nil ? "議事録を作る" : "議事録を作り直す")
+            Menu("この授業の議事録の長さ", systemImage: "text.alignleft") {
+                Picker("長さ", selection: Binding(get: { lesson.length }, set: { length in model.attempt { try model.lessons.update(id) { $0.length = length } } })) {
+                    Text("設定のとおり（\(model.settings.minutesLength.label)）").tag(MinutesLength?.none)
+                    ForEach(MinutesLength.allCases) { Text($0.label).tag(MinutesLength?.some($0)) }
+                }
+            }
+            if model.library.minutes[id] != nil {
+                Menu("もう 1 つ書かせて比べる", systemImage: "square.split.2x1") {
+                    ForEach(SummaryEngine.allCases.filter { model.canSummarize(with: $0) }) { engine in
+                        Button(engine.label) { model.processor.request(.alternative(engine), for: id) }
+                    }
+                }
+                .disabled(lesson.stage != .summarized)
+                if model.lessons.alternative(id) != nil { Button("書き比べを見る", systemImage: "rectangle.split.2x1") { isComparing = true } }
+            }
             if model.lessons.audioURL(id) != nil {
                 Button("文字起こしをやり直す", systemImage: "waveform") { model.processor.request(.transcribe, for: id) }
                 Group {

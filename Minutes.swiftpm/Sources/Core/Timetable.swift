@@ -106,6 +106,8 @@ struct Timetable: Codable, Equatable {
 struct SubjectTemplate: Codable, Equatable, Identifiable {
     var subject: String
     var sections: [String]
+    /// この科目の議事録を書く AI への頼み方
+    var request: String?
     var id: String { subject }
 
     static let standard: [SubjectTemplate] = [
@@ -124,6 +126,8 @@ struct SubjectTemplate: Codable, Equatable, Identifiable {
     static let exam = "テスト範囲"
     static let next = "次回"
     static let supplement = "AIの補足"
+    /// 前回の議事録とのつながり。書いた後に足す。
+    static let connection = "前回とのつながり"
     static let memo = "自分のメモ"
     /// AI に最後に書かせる。議事録の見出しにはしない。
     static let title = "題名"

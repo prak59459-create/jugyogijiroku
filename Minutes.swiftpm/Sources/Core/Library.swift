@@ -130,6 +130,16 @@ final class Library {
         onChange()
     }
 
+    /// 一部だけを AI が書き直した時。書き直した行を、AI が書いた行に足す。
+    func save(_ item: Minutes, addingAILines added: Set<String>) throws {
+        guard minutes[item.id] != item else { return }
+        try markDirty(.minutes, item.id)
+        try writeAILines((aiLines(item.id) ?? []).union(added), id: item.id)
+        try write(item)
+        try reconcileHomework(with: item)
+        onChange()
+    }
+
     /// 時刻などの書き方だけを、1 行ずつ直す。AI が書いた行の記録もそろえる。
     func rewrite(_ id: String, _ change: (String) -> String) throws {
         guard var item = minutes[id] else { return }

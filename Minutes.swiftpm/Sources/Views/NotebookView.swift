@@ -6,6 +6,11 @@ struct NotebookView: View {
     @Environment(AppModel.self) private var model
     @State private var aiLines: Set<String>?
     @State private var thinking: String?
+    @State private var transcript: Transcript?
+    /// 書き直させている見出し
+    @State private var rewriting: String?
+    /// 元の発言を見ている行
+    @State private var tracing: String?
     @ScaledMetric(relativeTo: .footnote) private var margin = NotebookView.marginWidth
 
     /// 左の余白の幅。文字を大きくすると、時刻が入るように広がる。
@@ -13,11 +18,17 @@ struct NotebookView: View {
 
     var body: some View {
         let sections = MinutesText.sections(of: minutes.body).filter { $0.heading != SubjectTemplate.memo }
+        let lesson = model.lessons.lessons[minutes.id]
+        let emphasis = transcript.map { EmphasisFinder.find(in: $0, marks: lesson?.marks ?? []) } ?? []
+        let context = NotebookContext(
+            id: minutes.id, isMath: minutes.subject.contains("数学"), aiLines: aiLines, utterances: transcript?.utterances,
+            rewrite: { rewriting = $0 }, trace: { tracing = $0 })
         ScrollView {
             NotebookPage {
                 header
+                if !emphasis.isEmpty { EmphasisList(id: minutes.id, items: emphasis).padding(.leading, margin + 16).padding(.trailing, 24) }
                 ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
-                    SectionView(id: minutes.id, section: section, aiLines: aiLines)
+                    SectionView(section: section, context: context)
                 }
                 MemoEditor(minutes: minutes)
                 if let thinking {
@@ -31,6 +42,13 @@ struct NotebookView: View {
         .task(id: minutes) {
             aiLines = model.library.aiLines(minutes.id)
             thinking = model.lessons.thinking(minutes.id)
+            transcript = model.lessons.transcript(minutes.id)
+        }
+        .sheet(item: Binding(get: { rewriting.map { Named(name: $0) } }, set: { rewriting = $0?.name })) { heading in
+            RewriteSheet(id: minutes.id, heading: heading.name)
+        }
+        .sheet(item: Binding(get: { tracing.map { Named(name: $0) } }, set: { tracing = $0?.name })) { line in
+            SourcesSheet(id: minutes.id, line: line.name, utterances: transcript?.utterances ?? [])
         }
     }
 
@@ -47,6 +65,24 @@ struct NotebookView: View {
         .padding(.leading, margin + 16).padding(.trailing, 24)
         .padding(.top, 28).padding(.bottom, 12)
     }
+}
+
+/// シートに渡すための名前
+struct Named: Identifiable {
+    var name: String
+    var id: String { name }
+}
+
+/// 行の表示に使う、議事録全体のこと
+struct NotebookContext {
+    var id: String
+    /// 数式を教科書のように出す
+    var isMath = false
+    var aiLines: Set<String>?
+    /// 授業にない内容を見つけるための、文字起こし。書いている途中は nil。
+    var utterances: [Utterance]?
+    var rewrite: (String) -> Void = { _ in }
+    var trace: (String) -> Void = { _ in }
 }
 
 /// 左に余白の線を引いたページ
@@ -83,7 +119,7 @@ struct DraftView: View {
                     .padding(.leading, margin + 16).padding(.trailing, 24).padding(.top, 28)
                 }
                 ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
-                    SectionView(id: draft.lessonID, section: section, aiLines: nil)
+                    SectionView(section: section, context: NotebookContext(id: draft.lessonID))
                 }
                 Color.clear.frame(height: 40)
             }
@@ -122,9 +158,8 @@ private extension Text {
 }
 
 private struct SectionView: View {
-    let id: String
     var section: MinutesText.Section
-    var aiLines: Set<String>?
+    var context: NotebookContext
     @ScaledMetric(relativeTo: .footnote) private var margin = NotebookView.marginWidth
 
     var body: some View {
@@ -134,13 +169,24 @@ private struct SectionView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(section.heading).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                     if isSupplement { Text("授業では話されていない内容").font(.caption).foregroundStyle(.secondary) }
+                    Spacer(minLength: 0)
+                    if context.utterances != nil {
+                        Menu("この所を直させる", systemImage: "wand.and.sparkles") {
+                            Button("書き直させる…", systemImage: "pencil.and.outline") { context.rewrite(section.heading) }
+                        }
+                        .labelStyle(.iconOnly).foregroundStyle(.secondary).frame(minWidth: 44, minHeight: 44)
+                    }
                 }
-                .padding(.leading, margin + 16)
+                .padding(.leading, margin + 16).padding(.trailing, 24)
                 .padding(.top, 22).padding(.bottom, 6)
             }
-            ForEach(Array(section.lines.enumerated()), id: \.offset) { _, line in
-                if !line.trimmingCharacters(in: .whitespaces).isEmpty {
-                    LineView(id: id, line: line, isHomework: section.heading == SubjectTemplate.homework, isOwn: isOwn(line))
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                switch block {
+                case .table(let rows): TableBlock(rows: rows).padding(.leading, margin + 16).padding(.trailing, 24).padding(.vertical, 8)
+                case .line(let line):
+                    LineView(
+                        line: line, context: context, heading: section.heading, isHomework: section.heading == SubjectTemplate.homework,
+                        isOwn: isOwn(line), isDoubtful: isDoubtful(line, isSupplement: isSupplement))
                 }
             }
         }
@@ -148,18 +194,51 @@ private struct SectionView: View {
         .background { if isSupplement { Paper.supplement.padding(.leading, margin + 2) } }
     }
 
+    private enum Block {
+        case line(String)
+        case table([[String]])
+    }
+
+    /// 続いた表の行は、1 つの表にまとめる
+    private var blocks: [Block] {
+        var blocks: [Block] = []
+        for line in section.lines where !line.trimmingCharacters(in: .whitespaces).isEmpty {
+            if MinutesText.isTableRow(line) {
+                let cells = MinutesText.tableCells(line)
+                if case .table(var rows) = blocks.last {
+                    if let cells { rows.append(cells) }
+                    blocks[blocks.count - 1] = .table(rows)
+                } else {
+                    blocks.append(.table(cells.map { [$0] } ?? []))
+                }
+            } else {
+                blocks.append(.line(line))
+            }
+        }
+        return blocks
+    }
+
     private func isOwn(_ line: String) -> Bool {
-        guard let aiLines else { return false }
+        guard let aiLines = context.aiLines else { return false }
         return !aiLines.contains(MinutesText.lineKey(line))
+    }
+
+    /// AI が書いた行のうち、授業の中に言葉が見つからないもの
+    private func isDoubtful(_ line: String, isSupplement: Bool) -> Bool {
+        guard !isSupplement, section.heading != SubjectTemplate.connection, let utterances = context.utterances, !isOwn(line) else { return false }
+        return SourceFinder.support(of: line, in: utterances) < 0.3
     }
 }
 
 private struct LineView: View {
-    let id: String
     var line: String
+    var context: NotebookContext
+    var heading: String
     var isHomework: Bool
     /// 自分で書いた行は、ペンで書いたような青にする
     var isOwn: Bool
+    /// 授業の中に見つからない内容
+    var isDoubtful: Bool
     @Environment(AppModel.self) private var model
     @ScaledMetric(relativeTo: .footnote) private var margin = NotebookView.marginWidth
 
@@ -168,7 +247,7 @@ private struct LineView: View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             VStack(alignment: .trailing, spacing: 2) {
                 ForEach(Array(note.times.prefix(3).enumerated()), id: \.offset) { _, time in
-                    Button(Clock.text(time)) { model.play(id, from: time) }
+                    Button(Clock.text(time)) { model.play(context.id, from: time) }
                         .font(.footnote.monospacedDigit())
                         .accessibilityLabel("\(Clock.text(time)) から再生")
                 }
@@ -178,6 +257,9 @@ private struct LineView: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 marker(note)
+                if isDoubtful {
+                    Image(systemName: "questionmark.circle").foregroundStyle(.orange).accessibilityLabel("授業の中に見つかりません")
+                }
                 text(note)
             }
             .padding(.leading, CGFloat(note.indent) * 22)
@@ -185,7 +267,14 @@ private struct LineView: View {
         }
         .foregroundStyle(isOwn ? Paper.pen : Paper.ink)
         .padding(.vertical, 7)
+        .background(isDoubtful ? Color.orange.opacity(0.08) : .clear)
         .overlay(alignment: .bottom) { Rectangle().fill(Paper.rule).frame(height: 1) }
+        .contextMenu {
+            if context.utterances != nil {
+                Button("元の発言を見る", systemImage: "quote.bubble") { context.trace(line) }
+                if !heading.isEmpty { Button("この所を書き直させる", systemImage: "wand.and.sparkles") { context.rewrite(heading) } }
+            }
+        }
     }
 
     @ViewBuilder private func marker(_ note: NoteLine) -> some View {
@@ -202,14 +291,98 @@ private struct LineView: View {
     }
 
     @ViewBuilder private func text(_ note: NoteLine) -> some View {
-        Text(markdown: note.text)
-            .font(note.kind == .heading ? .headline : .body)
-            .lineSpacing(4)
-            .textSelection(.enabled)
+        if let steps = MinutesText.flow(line) {
+            FlowLine(steps: steps)
+        } else if context.isMath, MathText.hasMath(note.text) {
+            MathText(text: note.text)
+        } else {
+            Text(markdown: note.text)
+                .font(note.kind == .heading ? .headline : .body)
+                .lineSpacing(4)
+                .textSelection(.enabled)
+        }
     }
 
     private var homework: Homework? {
-        HomeworkExtractor.item(line).flatMap { model.library.homework[HomeworkExtractor.id(minutesId: id, text: $0.text)] }
+        HomeworkExtractor.item(line).flatMap { model.library.homework[HomeworkExtractor.id(minutesId: context.id, text: $0.text)] }
+    }
+}
+
+/// Markdown の表。1 行目を見出しにする。
+private struct TableBlock: View {
+    var rows: [[String]]
+
+    var body: some View {
+        let columns = rows.map(\.count).max() ?? 0
+        ScrollView(.horizontal) {
+            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    GridRow {
+                        ForEach(0..<columns, id: \.self) { column in
+                            Text(markdown: column < row.count ? row[column] : "")
+                                .font(index == 0 ? .subheadline.bold() : .subheadline)
+                                .padding(8)
+                                .frame(minWidth: 80, alignment: .leading)
+                                .background(index == 0 ? Paper.rule.opacity(0.5) : .clear)
+                                .border(Paper.rule)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 「A → B → C」を、矢印でつないだ箱にする
+private struct FlowLine: View {
+    var steps: [String]
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                    if index > 0 { Image(systemName: "arrow.right").foregroundStyle(.secondary).accessibilityHidden(true) }
+                    Text(markdown: step).padding(.horizontal, 10).padding(.vertical, 6).background(Paper.rule.opacity(0.4), in: .rect(cornerRadius: 8))
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 分数とルートを、教科書のように縦に並べて出す
+struct MathText: View {
+    var text: String
+
+    static func hasMath(_ text: String) -> Bool { MathLayout.hasMath(text) }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 1) {
+            ForEach(Array(MathLayout.pieces(text).enumerated()), id: \.offset) { _, piece in
+                switch piece {
+                case .text(let words): Text(words)
+                case .fraction(let top, let bottom):
+                    VStack(spacing: 1) {
+                        Text(top).font(.callout)
+                        Rectangle().frame(height: 1)
+                        Text(bottom).font(.callout)
+                    }
+                    .fixedSize()
+                    .padding(.horizontal, 2)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(bottom)分の\(top)")
+                case .root(let inside):
+                    HStack(spacing: 0) {
+                        Text("√")
+                        Text(inside).padding(.top, 2).overlay(alignment: .top) { Rectangle().frame(height: 1) }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("ルート\(inside)")
+                }
+            }
+        }
+        .textSelection(.enabled)
     }
 }
 

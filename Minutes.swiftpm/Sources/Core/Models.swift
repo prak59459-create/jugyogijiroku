@@ -108,6 +108,8 @@ struct Lesson: Codable, Identifiable, Equatable {
     var step: NextStep?
     /// 「取り込み」のフォルダから入れた時の、元のファイルの目印
     var source: String?
+    /// この授業だけの議事録の長さ。nil なら設定のとおり。
+    var length: MinutesLength?
 
     mutating func fail(_ trouble: Trouble?) {
         failure = trouble?.message

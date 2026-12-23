@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 enum SummaryEngine: String, Codable, CaseIterable, Identifiable {
-    case local, openAI, groq
+    case local, openAI, groq, gemini
     var id: String { rawValue }
 
     var label: String {
@@ -10,6 +10,7 @@ enum SummaryEngine: String, Codable, CaseIterable, Identifiable {
         case .local: "端末内"
         case .openAI: "OpenAI"
         case .groq: "Groq"
+        case .gemini: "Gemini"
         }
     }
 
@@ -19,6 +20,7 @@ enum SummaryEngine: String, Codable, CaseIterable, Identifiable {
         case .local: nil
         case .openAI: .openAIKey
         case .groq: .groqKey
+        case .gemini: .geminiKey
         }
     }
 
@@ -28,6 +30,7 @@ enum SummaryEngine: String, Codable, CaseIterable, Identifiable {
         case .local: .models
         case .openAI: .openAIKey
         case .groq: .groqKey
+        case .gemini: .geminiKey
         }
     }
 }
@@ -59,6 +62,13 @@ struct AppSettings: Codable, Equatable {
     var thinks = true
     var openAIModel = OpenAIWriter.defaultModel
     var groqModel = GroqWriter.defaultModel
+    var geminiModel = GeminiWriter.defaultModel
+    /// 議事録の長さ。授業ごとにも変えられる。
+    var minutesLength = MinutesLength.normal
+    /// 議事録を書く AI への、自分の頼み方
+    var minutesRequest = ""
+    /// 同じ科目の前回の議事録とのつながりを書く
+    var linksPrevious = true
 
     /// iPad のキーボードの代わりに、アプリの中のキーボードで打つ
     var appKeyboard = true
@@ -99,6 +109,10 @@ extension AppSettings {
         try read(.thinks, &thinks)
         try read(.openAIModel, &openAIModel)
         try read(.groqModel, &groqModel)
+        try read(.geminiModel, &geminiModel)
+        try read(.minutesLength, &minutesLength)
+        try read(.minutesRequest, &minutesRequest)
+        try read(.linksPrevious, &linksPrevious)
         try read(.appKeyboard, &appKeyboard)
         try read(.dimsWhenIdle, &dimsWhenIdle)
         try read(.onlyWhileCharging, &onlyWhileCharging)
@@ -130,6 +144,10 @@ extension AppSettings {
         take(\.thinks)
         take(\.openAIModel)
         take(\.groqModel)
+        take(\.geminiModel)
+        take(\.minutesLength)
+        take(\.minutesRequest)
+        take(\.linksPrevious)
         take(\.appKeyboard)
         take(\.dimsWhenIdle)
         take(\.onlyWhileCharging)
@@ -144,6 +162,7 @@ enum Keychain {
     enum Item: String {
         case openAIKey = "openai-key"
         case groqKey = "groq-key"
+        case geminiKey = "gemini-key"
         case syncToken = "sync-token"
     }
 

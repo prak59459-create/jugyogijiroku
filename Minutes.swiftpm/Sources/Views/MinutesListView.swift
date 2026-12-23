@@ -7,6 +7,8 @@ struct MinutesListView: View {
     /// 検索していない時は nil
     @State private var hits: [String: Search.Hit]?
     @FocusState private var isTyping: Bool
+    @State private var digest: DigestSheet.Kind?
+    @State private var showsEmphasis = false
 
     var body: some View {
         @Bindable var model = model
@@ -31,6 +33,17 @@ struct MinutesListView: View {
                 Picker("科目", selection: $subject) {
                     Text("全科目").tag("")
                     ForEach(model.settings.subjects, id: \.self) { Text($0).tag($0) }
+                }
+                Menu("まとめ", systemImage: "rectangle.stack") {
+                    Button("テストに出る所", systemImage: "exclamationmark.bubble") { showsEmphasis = true }
+                    Button("単元のまとめを作る", systemImage: "books.vertical") { digest = .unit }
+                    Button("今週のまとめを作る", systemImage: "calendar") { digest = .week }
+                }
+            }
+            .sheet(item: Binding(get: { digest.map { DigestChoice(kind: $0) } }, set: { digest = $0?.kind })) { DigestSheet(kind: $0.kind) }
+            .sheet(isPresented: $showsEmphasis) {
+                NavigationStack {
+                    EmphasisPage().toolbar { ToolbarItem(placement: .confirmationAction) { Button("閉じる") { showsEmphasis = false } } }
                 }
             }
         } detail: {
@@ -78,6 +91,12 @@ struct MinutesListView: View {
         }
         return found
     }
+}
+
+/// シートに渡すための、まとめの種類
+private struct DigestChoice: Identifiable {
+    var kind: DigestSheet.Kind
+    var id: String { kind == .unit ? "unit" : "week" }
 }
 
 /// 検索欄。.searchable の欄は、何も打っていない時に欄の外を押すと検索をやめてしまい、アプリのキーボードでは 1 文字も打てない。

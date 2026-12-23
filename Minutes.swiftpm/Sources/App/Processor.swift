@@ -31,6 +31,8 @@ final class Processor {
         case fix(SummaryEngine)
         /// もう 1 つのやり方でも聞いて、違う所を見せる
         case compare
+        /// 比べるために、議事録をもう 1 つ書く
+        case alternative(SummaryEngine)
     }
 
     enum Failure: Guided {
@@ -113,7 +115,7 @@ final class Processor {
             switch work {
             case .transcribe: model.lessons.discard(model.lessons.hearingURL(id))
             case .summarize: model.lessons.discard(model.lessons.writingURL(id))
-            case .fix, .compare: break
+            case .fix, .compare, .alternative: break
             }
         }
         requests.removeAll { $0.id == id && $0.work == work }
@@ -288,7 +290,7 @@ final class Processor {
         case .summarize(let engine):
             return lesson.stage == .transcribed && model.settings.autoSummary && engine == model.settings.engine
                 && model.canSummarize(with: engine) && model.library.minutes[id] == nil
-        case .fix, .compare:
+        case .fix, .compare, .alternative:
             return false
         }
     }
@@ -299,6 +301,7 @@ final class Processor {
         case .summarize(let engine): try await summarize(id, engine: engine)
         case .fix(let engine): try await fix(id, engine: engine)
         case .compare: try await compare(id)
+        case .alternative(let engine): try await summarize(id, engine: engine, alternative: true)
         }
     }
 
@@ -335,6 +338,8 @@ final class Processor {
         let output: String
         if engine == .groq {
             output = try await GroqWriter(model: settings.groqModel, key: key, progress: report).answer(masked)
+        } else if engine == .gemini {
+            output = try await GeminiWriter.generate(prompt: masked, model: settings.geminiModel, key: key, progress: report)
         } else {
             output = try await OpenAIWriter.generate(prompt: masked, model: settings.openAIModel, key: key, progress: report)
         }
@@ -601,7 +606,8 @@ final class Processor {
 
     // MARK: 議事録
 
-    private func summarize(_ id: String, engine: SummaryEngine) async throws {
+    /// alternative なら、今の議事録は変えずに、比べるための議事録を書く
+    private func summarize(_ id: String, engine: SummaryEngine, alternative: Bool = false) async throws {
         guard let lesson = model.lessons.lessons[id] else { return }
         guard let transcript = model.lessons.transcript(id), !transcript.isEmpty else { throw Failure.noTranscript }
         let settings = model.settings
@@ -610,13 +616,17 @@ final class Processor {
 
         let headings = SubjectTemplate.headings(for: lesson.subject, in: settings.templates)
         let nextLesson = settings.timetable.nextDay(of: lesson.subject, after: lesson.date)
-        let source = PromptBuilder.source(
+        var source = PromptBuilder.source(
             lesson: lesson, transcript: transcript, headings: headings, words: settings.glossary.words(for: lesson.subject), nextLesson: nextLesson)
+        source.length = lesson.length ?? settings.minutesLength
+        source.request = [settings.templates.first { $0.subject == lesson.subject }?.request ?? "", settings.minutesRequest]
+            .filter { !$0.isEmpty }.joined(separator: " ")
         let names = library.names
         let report: @Sendable (GenerationProgress) -> Void = { [weak self] progress in
             Task { @MainActor [weak self] in self?.wrote(progress, of: id, names) }
         }
-        let output: String, saved = model.lessons.writingURL(id)
+        // 比べるための議事録は、続きからは書かない
+        let output: String, saved = alternative ? nil : model.lessons.writingURL(id)
         func begin(_ name: String) {
             let length = source.lines.reduce(0) { $0 + $1.count }
             device.begin(.init(lessonID: id, kind: .writing, engine: name, length: Double(length), isContinued: model.lessons.exists(saved)))
@@ -633,7 +643,7 @@ final class Processor {
             output = try await LocalWriter.generate(
                 model: writer.model, in: writer.folder, prompt: PromptBuilder.build(source, for: chat), options: options, saved: saved,
                 control: control, progress: report)
-        case .openAI, .groq:
+        case .openAI, .groq, .gemini:
             guard let key = engine.key.flatMap(Keychain.read) else { throw Failure.noKey(engine) }
             begin(engine.label)
             show(id, "\(engine.label) で議事録を書いています")
@@ -641,6 +651,9 @@ final class Processor {
             if engine == .groq {
                 let writer = GroqWriter(model: settings.groqModel, key: key, saved: saved, progress: report)
                 output = names.unmask(try await writer.write(masked))
+            } else if engine == .gemini {
+                let prompt = PromptBuilder.build(masked)
+                output = names.unmask(try await GeminiWriter.generate(prompt: prompt, model: settings.geminiModel, key: key, progress: report))
             } else {
                 let prompt = PromptBuilder.build(masked)
                 output = names.unmask(try await OpenAIWriter.generate(prompt: prompt, model: settings.openAIModel, key: key, progress: report))
@@ -652,7 +665,14 @@ final class Processor {
 
         let result = try MinutesText.parse(output, headings: headings, subject: lesson.subject)
         let passages = PromptBuilder.passages(lesson: lesson, transcript: transcript, nextLesson: nextLesson)
-        let body = ScheduleCheck.correct(result.body, passages: passages, on: lesson.date)
+        var body = ScheduleCheck.correct(result.body, passages: passages, on: lesson.date)
+        if alternative {
+            try model.lessons.save(alternative: MinutesText.Generated(title: result.title, body: body), for: id)
+            return
+        }
+        if settings.linksPrevious, let line = await connection(of: lesson, body: body, engine: engine) {
+            body = MinutesText.replacing(SubjectTemplate.connection, with: [line], in: body, after: SubjectTemplate.keyPoints)
+        }
         // 作っている間に書かれたメモも残す
         let old = library.minutes[id]
         var minutes = old ?? Minutes(id: id, date: lesson.date, period: lesson.period, subject: lesson.subject, title: "", body: "")
@@ -661,6 +681,19 @@ final class Processor {
         try library.save(minutes, byAI: true)
         try model.lessons.save(thinking: draft?.thinking ?? "", for: id)
         try model.lessons.update(id) { $0.stage = .summarized }
+    }
+
+    /// 同じ科目の前回の議事録と、今日の要点から、つながりを 1、2 文で書く。書けなければ nil。
+    private func connection(of lesson: Lesson, body: String, engine: SummaryEngine) async -> String? {
+        let previous = model.library.minutes.values
+            .filter { $0.subject == lesson.subject && $0.date < lesson.date && $0.id != lesson.id && !MinutesDigest.isDigest($0.id) }
+            .max { $0.date < $1.date }
+        guard let previous, let points = MinutesText.sections(of: body).first(where: { $0.heading == SubjectTemplate.keyPoints }) else { return nil }
+        show(lesson.id, "前回とのつながりを書いています")
+        let prompt = MinutesDigest.connectionPrompt(previous: previous, current: points.lines.joined(separator: "\n"), subject: lesson.subject)
+        guard let output = try? await write(prompt, engine: engine, limit: 200) else { return nil }
+        let line = output.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty && !$0.hasPrefix("#") }
+        return line.map { "前回（\(previous.date.label)「\(previous.title)」）から: " + $0 }
     }
 
     private func wrote(_ progress: GenerationProgress, of id: String, _ names: NameBook) {

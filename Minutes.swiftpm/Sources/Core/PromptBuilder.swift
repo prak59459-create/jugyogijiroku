@@ -20,12 +20,23 @@ struct MinutesSource: Equatable {
     /// 日付が決まっている宿題とテスト
     var schedule: [String]
     var headings: [String]
+    var length = MinutesLength.normal
+    /// 利用者の頼み方
+    var request = ""
 
     /// 名前を伏せる時などに、文章をすべて置き換える
     func map(_ change: (String) -> String) -> MinutesSource {
         MinutesSource(
             lesson: change(lesson), title: title, lines: lines.map(change), words: words.map(change),
-            schedule: schedule.map(change), headings: headings.map(change))
+            schedule: schedule.map(change), headings: headings.map(change), length: length, request: change(request))
+    }
+
+    /// 長さと、利用者の頼み方
+    var wishes: [String] {
+        var wishes: [String] = []
+        if let line = length.request { wishes.append(line) }
+        if !request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { wishes.append("書き方の希望: \(request)") }
+        return wishes
     }
 
     /// 順番のまま、どれも同じくらいの長さで、length 字を超えないように分ける
@@ -114,6 +125,7 @@ enum PromptBuilder {
         if !source.schedule.isEmpty { parts.append("\(schedule):\n" + source.schedule.joined(separator: "\n")) }
         parts.append("見出し:\n" + (source.headings + [SubjectTemplate.title]).map { "## \($0)" }.joined(separator: "\n"))
         parts.append(request(hasSchedule: !source.schedule.isEmpty))
+        parts += source.wishes
         return Prompt(system: system, user: parts.joined(separator: "\n\n"), thinking: thinking)
     }
 
@@ -179,7 +191,7 @@ enum PromptBuilder {
         var parts = text(source)
         if !source.schedule.isEmpty { parts.append("\(schedule):\n" + source.schedule.joined(separator: "\n")) }
         parts.append("見出し:\n" + headings.map { "## \($0)" }.joined(separator: "\n"))
-        parts.append("この授業の議事録を1回だけ書いてください。見出しごとの書き方は次のとおりです。\n" + (ways + requests(for: source.lines)).joined(separator: "\n"))
+        parts.append("この授業の議事録を1回だけ書いてください。見出しごとの書き方は次のとおりです。\n" + (ways + requests(for: source.lines) + source.wishes.map { "- " + $0 }).joined(separator: "\n"))
         return Prompt(system: guidedSystem, user: parts.joined(separator: "\n\n"))
     }
 

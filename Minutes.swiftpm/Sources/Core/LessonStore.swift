@@ -39,6 +39,7 @@ final class LessonStore {
         static let thinking = "thinking.txt"
         static let hearing = "hearing.json"
         static let writing = "writing.json"
+        static let alternative = "alternative.json"
         static let recording = "audio.caf"
         static let encoded = "audio.m4a"
     }
@@ -139,6 +140,18 @@ final class LessonStore {
     /// 最後までできたか、最初からやり直す時に消す
     func discard(_ file: URL?) {
         if let file, exists(file) { try? FileManager.default.removeItem(at: file) }
+    }
+
+    // MARK: 比べるための議事録
+
+    private func alternativeURL(_ id: String) -> URL? { folders[id]?.appending(path: Name.alternative) }
+
+    func alternative(_ id: String) -> MinutesText.Generated? { alternativeURL(id).flatMap { try? JSONFile.read(MinutesText.Generated.self, at: $0) } }
+
+    func save(alternative: MinutesText.Generated?, for id: String) throws {
+        guard let url = alternativeURL(id) else { return }
+        if let alternative { try JSONFile.write(alternative, to: url) } else { discard(url) }
+        onChange()
     }
 
     // MARK: AI が考えたこと

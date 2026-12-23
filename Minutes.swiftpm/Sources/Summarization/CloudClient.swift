@@ -31,7 +31,7 @@ struct CloudFailure: Guided, Equatable {
 
     var step: NextStep? {
         switch reason {
-        case .key: service == GroqWriter.service ? .groqKey : .openAIKey
+        case .key: service == GroqWriter.service ? .groqKey : service == GeminiWriter.service ? .geminiKey : .openAIKey
         case .quota: .engine
         case .server, .stopped, .unfinished: .again
         }
@@ -83,11 +83,14 @@ struct CloudClient {
     var key: String
     var session: URLSession
     var interval: Double
+    /// API キーを送る見出しと、キーの前に付ける言葉
+    var header = "Authorization"
+    var prefix = "Bearer "
 
     func send(_ body: some Encodable) async throws -> URLSession.AsyncBytes {
         var request = URLRequest(url: url, timeoutInterval: 600)
         request.httpMethod = "POST"
-        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        request.setValue(prefix + key, forHTTPHeaderField: header)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(body)
         let (bytes, response) = try await session.bytes(for: request)

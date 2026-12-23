@@ -53,7 +53,7 @@ enum MinutesText {
 
     // MARK: AI の出力
 
-    struct Generated: Equatable {
+    struct Generated: Codable, Equatable {
         var title: String
         var body: String
     }

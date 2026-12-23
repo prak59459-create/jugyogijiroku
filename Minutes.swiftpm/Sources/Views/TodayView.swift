@@ -164,9 +164,16 @@ private struct EntryLink: View {
 /// 利用者の返事や操作を待っているもの
 private struct Notices: View {
     @Environment(AppModel.self) private var model
+    @State private var makesWeek = false
 
     var body: some View {
         BackupNotice()
+        if isWeekEnd, !model.hasWeekSummary() {
+            Notice(icon: "calendar.badge.checkmark", title: "今週のまとめを作れます", message: "今週の議事録を、科目ごとに短くまとめます。") {
+                Button("作る") { makesWeek = true }.buttonStyle(.borderedProminent)
+            }
+            .sheet(isPresented: $makesWeek) { DigestSheet(kind: .week) }
+        }
         if let lesson = model.resumable {
             Notice(icon: "exclamationmark.arrow.circlepath", title: "\(lesson.subject)の録音が途中で止まりました", message: "そこまでの音声は残っています。") {
                 Button("続きから録音する") { model.start(lesson) }.buttonStyle(.borderedProminent).tint(.red)
@@ -222,6 +229,12 @@ private struct Notices: View {
 }
 
 private extension Notices {
+    /// 金曜から日曜で、今週の議事録がある
+    var isWeekEnd: Bool {
+        let today = Day(), monday = today.adding(-((today.weekday + 5) % 7))
+        return [6, 7, 1].contains(today.weekday) && model.library.minutes.values.contains { $0.date >= monday && !MinutesDigest.isDigest($0.id) }
+    }
+
     func news(_ update: AppVersion) -> String {
         let changes = update.changes.map { "・\($0)" }.joined(separator: "\n")
         return "\(changes)\n取った zip を「ファイル」で開き、中の Minutes.swiftpm を Swift Playground で開きます。同じ保存先を選ぶと、前のデータが戻ります。"

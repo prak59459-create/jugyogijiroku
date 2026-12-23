@@ -136,6 +136,7 @@ final class AppModel {
         case .models: show(.models)
         case .openAIKey: show(.openAI)
         case .groqKey: show(.groq)
+        case .geminiKey: show(.gemini)
         case .storage: show(.storage)
         case .server: show(.mcp)
         case .engine, .folder:

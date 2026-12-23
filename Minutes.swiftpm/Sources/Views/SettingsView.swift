@@ -32,6 +32,9 @@ struct SettingsView: View {
                         ForEach(SummaryEngine.allCases) { Text($0.label).tag($0) }
                     }
                     Toggle("録音の後に自動で作る", isOn: $model.settings.autoSummary)
+                    NavigationLink(value: SettingsPage.writing) {
+                        LabeledContent("議事録の書き方", value: model.settings.minutesLength.label)
+                    }
                     NavigationLink(value: SettingsPage.models) {
                         LabeledContent("端末内の AI のモデル", value: installed)
                     }
@@ -43,6 +46,7 @@ struct SettingsView: View {
                 Section("外の AI") {
                     NavigationLink("OpenAI", value: SettingsPage.openAI)
                     NavigationLink("Groq", value: SettingsPage.groq)
+                    NavigationLink("Gemini", value: SettingsPage.gemini)
                     NavigationLink("ChatGPT、Claude、Manus から読む (MCP)", value: SettingsPage.mcp)
                     NavigationLink("伏せる名前", value: SettingsPage.names)
                 }
@@ -76,6 +80,8 @@ struct SettingsView: View {
                 case .models: ModelsPage()
                 case .openAI: CloudSettings(engine: .openAI)
                 case .groq: CloudSettings(engine: .groq)
+                case .gemini: CloudSettings(engine: .gemini)
+                case .writing: WritingSettings()
                 case .mcp: SyncSettings()
                 case .names: NamesEditor()
                 case .storage: StoragePage()
@@ -436,6 +442,11 @@ private struct TemplateEditor: View {
             } footer: {
                 Text("次に作る議事録から変わります。")
             }
+            Section {
+                TextField("例: 実験の手順を番号付きで書いて", text: Binding(get: { template.request ?? "" }, set: { template.request = $0.isEmpty ? nil : $0 }), axis: .vertical)
+            } header: {
+                Text("この科目の、AI への頼み方")
+            }
         }
         .navigationTitle(template.subject)
         .toolbar { EditButton() }
@@ -664,7 +675,7 @@ private struct CloudSettings: View {
 
     var body: some View {
         @Bindable var model = model
-        let name = engine == .groq ? $model.settings.groqModel : $model.settings.openAIModel
+        let name = engine == .groq ? $model.settings.groqModel : engine == .gemini ? $model.settings.geminiModel : $model.settings.openAIModel
         Form {
             Section {
                 if hasKey {
@@ -696,13 +707,19 @@ private struct CloudSettings: View {
     }
 
     private var page: URL? {
-        URL(string: engine == .groq ? "https://console.groq.com/keys" : "https://platform.openai.com/api-keys")
+        switch engine {
+        case .groq: URL(string: "https://console.groq.com/keys")
+        case .gemini: URL(string: "https://aistudio.google.com/apikey")
+        case .openAI, .local: URL(string: "https://platform.openai.com/api-keys")
+        }
     }
 
     private var cost: String {
-        engine == .groq
-            ? "無料の枠で使えます。1分に送れる長さが決まっているので、長い授業は分けて送り、数分かかります。Groq の規約で、使えるのは18歳以上です。"
-            : "使った分の料金が OpenAI からかかります。"
+        switch engine {
+        case .groq: "無料の枠で使えます。1分に送れる長さが決まっているので、長い授業は分けて送り、数分かかります。Groq の規約で、使えるのは18歳以上です。"
+        case .gemini: "無料の枠で使えます。無料の枠では、送った文が Google のサービスの改善に使われることがあります。Google の規約で、使えるのは18歳以上です。"
+        case .openAI, .local: "使った分の料金が OpenAI からかかります。"
+        }
     }
 
     private func save(_ value: String) {
