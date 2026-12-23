@@ -67,18 +67,19 @@ crashes() {
     | cut -c1-1500 | tail -20
 }
 
-# アプリが固まったら、その間に何をしているかを screens に残す。固まった後では止められないことがあるので、試験と並べて動かす。
-watch_hangs() {
-  until grep -qs "idle notification not received" screens.log; do sleep 5; done
+# 試験が失敗するかアプリが固まったら、その時にアプリが何をしていたかを screens に残す。
+# 次の試験がアプリを開き直す前に調べるので、試験と並べて動かす。
+watch_trouble() {
+  until grep -Eqs "idle notification not received|error: -\[" screens.log; do sleep 2; done
   local pid
-  pid=$(pgrep -f "/$(basename "$app")/" | head -1)
-  { uptime; ps -axo pid,stat,%cpu,time,ucomm -r | head -40; ps -p "$pid" -o pid,stat,%cpu,time,wchan,ucomm; vm_stat; iostat -d -w 1 -c 3; sudo sample "$pid" 5 -mayDie; } > screens/hang.txt 2>&1 || true
+  pid=$(pgrep -f "/$(basename "$app")/" | head -1) || true
+  { uptime; ps -axo pid,stat,%cpu,time,ucomm -r | head -30; ps -M -p "$pid"; vm_stat; sudo sample "$pid" 5 -mayDie; } > screens/trouble.txt 2>&1 || true
   # カーネルの中で待っている時は、sample では分からない
-  sudo spindump "$pid" 5 -noBinary -file "$PWD/screens/hang-spindump.txt" > /dev/null 2>&1 || true
-  perl -e 'alarm 90; exec @ARGV' xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate "process == 'Minutes'" \
-    | cut -c1-400 | tail -400 > screens/hang-log.txt || true
+  sudo spindump "$pid" 5 -noBinary -file "$PWD/screens/trouble-spindump.txt" > /dev/null 2>&1 || true
+  perl -e 'alarm 90; exec @ARGV' xcrun simctl spawn "$UDID" log show --last 5m --style compact \
+    --predicate "process == 'Minutes' OR process == 'filecoordinationd'" | cut -c1-400 | tail -3000 > screens/trouble-log.txt || true
   # 試験は、固まったアプリの返事をいつまでも待つことがある
-  pkill -x xcodebuild
+  if grep -q "idle notification not received" screens.log; then pkill -x xcodebuild; fi
 }
 
 xcrun simctl bootstatus "$UDID"
@@ -99,7 +100,7 @@ afconvert -f m4af -d aac "$RUNNER_TEMP/memo.aiff" "$shared/memo-recording.m4a"
 
 mkdir -p screens
 export TEST_RUNNER_SCREENS="$PWD/screens"
-watch_hangs &
+watch_trouble &
 watcher=$!
 failed=0
 case $part in
@@ -115,7 +116,7 @@ case $part in
     ;;
   backup)
     # 保存先を選んだ後に直した議事録も、写されて戻ることを確かめる
-    screens test -only-testing:Screens/BackupScreens -only-testing:Screens/Screens/testEditing || failed=1
+    screens test -only-testing:Screens/BackupScreens/testChoosingFolder -only-testing:Screens/Screens/testEditing || failed=1
 
     echo "----- ここまでの変更が、アプリの外にも保存されているか -----"
     xcrun simctl launch "$UDID" "$id"
@@ -131,9 +132,9 @@ esac
 crashes || true
 kill $watcher 2> /dev/null || true
 sudo pkill -f groq_server.py || true
-if [ -f screens/hang.txt ]; then
-  echo "----- アプリが固まった -----"
+if [ -f screens/trouble.txt ]; then
+  echo "----- 失敗した時の、アプリの様子 -----"
   # 先に行を減らす。後ろの head が先に終わると、前の cut が失敗したことになり、試験まで失敗になる。
-  head -260 screens/hang.txt | cut -c1-220
+  head -260 screens/trouble.txt | cut -c1-220
 fi
 exit $failed

@@ -118,6 +118,26 @@ import Testing
         #expect(copies.contains("ゴミ箱/\(BackupFolderTests.lesson)/audio.m4a"))
     }
 
+    /// 写しを開いているアプリが固まって返事をしなくても、待ち続けずに写す
+    @Test func savesEvenIfAnotherAppIsStuck() throws {
+        var record = BackupFolder.Record(), seen: Set<String> = []
+        try save(&record)
+        let info = "\(BackupFolderTests.lesson)/lesson.json", asked = Log<String>()
+        try write(minutes("m1", "光の性質"), BackupFolderTests.light)
+        try write("{\"title\":\"光\"}", info)
+        let stuck = [BackupFolderTests.light, info].map { path in
+            StuckPresenter(backup.folder.appending(path: path)) { asked.add(path) }
+        }
+        for presenter in stuck { NSFileCoordinator.addFilePresenter(presenter) }
+        defer { for presenter in stuck { NSFileCoordinator.removeFilePresenter(presenter) } }
+        let impatient = BackupFolder(source: source, folder: backup.folder, turns: BackupFolder.Turns(patience: 1))
+        try impatient.save(&record, seen: &seen, checksCopies: false)
+        #expect(copy(BackupFolderTests.light) == minutes("m1", "光の性質"))
+        #expect(copy(info) == "{\"title\":\"光\"}")
+        // 一度返事がなければ、次のファイルからは待たない
+        #expect(asked.values == [BackupFolderTests.light])
+    }
+
     @Test func movesDeletedFilesToTheTrash() throws {
         var record = BackupFolder.Record()
         try save(&record)
@@ -211,6 +231,20 @@ import Testing
         try FileManager.default.removeItem(at: model)
         #expect(!backup.restoreModel(to: model))
     }
+}
+
+/// ファイルを開いたまま固まったアプリの代わり。順番を空けるように頼まれても、返事をしない。
+private final class StuckPresenter: NSObject, NSFilePresenter, @unchecked Sendable {
+    let presentedItemURL: URL?
+    let presentedItemOperationQueue = OperationQueue()
+    private let onAsk: @Sendable () -> Void
+
+    init(_ file: URL, onAsk: @escaping @Sendable () -> Void) {
+        presentedItemURL = file
+        self.onAsk = onAsk
+    }
+
+    func relinquishPresentedItem(toWriter writer: @escaping ((() -> Void)?) -> Void) { onAsk() }
 }
 
 @Suite struct BackupPlaceTests {
