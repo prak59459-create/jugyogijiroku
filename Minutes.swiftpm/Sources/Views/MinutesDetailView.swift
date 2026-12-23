@@ -21,6 +21,9 @@ struct MinutesDetailView: View {
     @State private var editsExtra = false
     /// 大事な言葉を隠して覚える
     @State private var hidesTerms = false
+    /// 議事録の上に手書きする
+    @State private var isInking = false
+    @AppStorage("fingerDraws") private var fingerDraws = false
 
     var body: some View {
         let minutes = model.library.minutes[id]
@@ -28,7 +31,7 @@ struct MinutesDetailView: View {
         let page = chosenPage ?? (model.processor.hearing == id ? .transcript : .minutes)
         Group {
             switch page {
-            case .minutes: MinutesPage(id: id, minutes: minutes, hidesTerms: hidesTerms)
+            case .minutes: MinutesPage(id: id, minutes: minutes, hidesTerms: hidesTerms, isInking: isInking, fingerDraws: fingerDraws)
             case .transcript: TranscriptView(id: id)
             }
         }
@@ -51,6 +54,17 @@ struct MinutesDetailView: View {
                 let isFavorite = model.extras[id].favorite
                 Button(isFavorite ? "お気に入りから外す" : "お気に入りにする", systemImage: isFavorite ? "star.fill" : "star") {
                     model.attempt { try model.extras.change(id) { $0.favorite.toggle() } }
+                }
+                if minutes != nil, page == .minutes {
+                    Menu {
+                        Toggle("議事録に手書きする", systemImage: "pencil.tip", isOn: $isInking)
+                        Toggle("指でも書く", systemImage: "hand.draw", isOn: $fingerDraws)
+                    } label: {
+                        Label("手書き", systemImage: isInking ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle")
+                    } primaryAction: {
+                        isInking.toggle()
+                    }
+                    .accessibilityLabel(isInking ? "手書きを終える" : "手書きする")
                 }
                 if let minutes {
                     Button("直す", systemImage: "pencil") { editing = minutes }
@@ -190,13 +204,15 @@ private struct MinutesPage: View {
     let id: String
     var minutes: Minutes?
     var hidesTerms = false
+    var isInking = false
+    var fingerDraws = false
     @Environment(AppModel.self) private var model
 
     var body: some View {
         if let draft = model.processor.draft, draft.lessonID == id, !(draft.thinking.isEmpty && draft.minutes.isEmpty) {
             DraftView(draft: draft)
         } else if let minutes {
-            NotebookView(minutes: minutes, hidesTerms: hidesTerms)
+            NotebookView(minutes: minutes, hidesTerms: hidesTerms, isInking: isInking, fingerDraws: fingerDraws)
         } else {
             Unwritten(id: id)
         }
@@ -270,6 +286,7 @@ private struct MinutesEditor: View {
     @State var item: Minutes
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var makesTable = false
 
     var body: some View {
         NavigationStack {
@@ -281,8 +298,20 @@ private struct MinutesEditor: View {
                     Text(periodLabel(nil)).tag(Int?.none)
                     ForEach(1...max(model.settings.timetable.periods.count, item.period ?? 1), id: \.self) { Text(periodLabel($0)).tag(Int?.some($0)) }
                 }
-                Section("本文（Markdown）") {
+                Section {
                     TextEditor(text: $item.body).font(.body.monospaced()).frame(minHeight: 420)
+                } header: {
+                    HStack {
+                        Text("本文（Markdown）")
+                        Spacer()
+                        Button("表を入れる", systemImage: "tablecells") { makesTable = true }.textCase(nil)
+                    }
+                }
+            }
+            .sheet(isPresented: $makesTable) {
+                TableMaker { table in
+                    let end = item.body.hasSuffix("\n") ? "" : "\n"
+                    item.body += end + "\n" + table + "\n"
                 }
             }
             .navigationTitle("議事録を直す")

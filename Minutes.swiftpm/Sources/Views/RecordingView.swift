@@ -19,6 +19,7 @@ struct RecordingView: View {
                         RecordingNote()
                         SpeakerPicker()
                         MicrophoneMenu()
+                        BoardCameraButton()
                         LiveTranscript().frame(height: 480)
                     }
                 }
@@ -56,6 +57,7 @@ struct RecordingView: View {
             HStack(spacing: 16) {
                 SpeakerPicker()
                 MicrophoneMenu()
+                BoardCameraButton()
             }
             StopButtons()
         }

@@ -23,17 +23,22 @@ struct MinutesSource: Equatable {
     var length = MinutesLength.normal
     /// 利用者の頼み方
     var request = ""
+    /// 板書やプリントの写真、手書きから読み取った文字
+    var board: [String] = []
 
     /// 名前を伏せる時などに、文章をすべて置き換える
     func map(_ change: (String) -> String) -> MinutesSource {
         MinutesSource(
             lesson: change(lesson), title: title, lines: lines.map(change), words: words.map(change),
-            schedule: schedule.map(change), headings: headings.map(change), length: length, request: change(request))
+            schedule: schedule.map(change), headings: headings.map(change), length: length, request: change(request), board: board.map(change))
     }
 
-    /// 長さと、利用者の頼み方
+    /// 長さと、利用者の頼み方。板書があれば、それも見せる。
     var wishes: [String] {
         var wishes: [String] = []
+        if !board.isEmpty {
+            wishes.append("板書・プリント・手書きのメモ（写真から読み取った文字。読み間違いがあります。授業の話と合わせて、要点や用語に使ってください）:\n" + board.joined(separator: "\n"))
+        }
         if let line = length.request { wishes.append(line) }
         if !request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { wishes.append("書き方の希望: \(request)") }
         return wishes

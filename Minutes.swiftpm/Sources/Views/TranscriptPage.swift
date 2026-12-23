@@ -25,6 +25,8 @@ struct TranscriptView: View {
         let topics = new.isEmpty ? transcript?.topics ?? [] : []
         let heads = headings(topics, in: utterances)
         let students = Set(utterances.compactMap(\.voice).filter { $0 > 0 }).count
+        // 板書の写真は、撮った時刻の所に出す
+        let photos = AttachmentText.place(model.attachments.items[id] ?? [], after: utterances)
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -37,6 +39,7 @@ struct TranscriptView: View {
                                 .id(topic)
                         }
                         row(utterance, marks: found[utterance.id] ?? [], students: students)
+                        if let shown = photos[utterance.id] { PhotoStrip(id: id, items: shown) }
                     }
                 }
                 .frame(maxWidth: 820).frame(maxWidth: .infinity)

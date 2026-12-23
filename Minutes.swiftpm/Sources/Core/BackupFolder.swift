@@ -39,6 +39,10 @@ struct BackupSource: Sendable {
         }
         for name in merged { add("\(others)/\(name)") }
         for name in contents(url("\(others)/AI")) where name.hasSuffix(".json") { add("\(others)/AI/\(name)") }
+        // 板書やプリントの写真、PDF、手書き
+        for lesson in contents(url("\(others)/Attachments")) {
+            for name in contents(url("\(others)/Attachments/\(lesson)")) { add("\(others)/Attachments/\(lesson)/\(name)") }
+        }
         return found
     }
 

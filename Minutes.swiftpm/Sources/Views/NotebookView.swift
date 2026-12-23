@@ -5,6 +5,9 @@ struct NotebookView: View {
     var minutes: Minutes
     /// 大事な言葉を隠して覚える（赤いシートの代わり）
     var hidesTerms = false
+    /// 議事録の上に手書きする
+    var isInking = false
+    var fingerDraws = false
     @Environment(AppModel.self) private var model
     @State private var aiLines: Set<String>?
     @State private var thinking: String?
@@ -25,9 +28,12 @@ struct NotebookView: View {
         let lesson = model.lessons.lessons[minutes.id]
         let emphasis = transcript.map { EmphasisFinder.find(in: $0, marks: lesson?.marks ?? []) } ?? []
         let hidden = hidesTerms ? Set(model.study.data.cards.values.filter { $0.minutesId == minutes.id }.map(\.front)) : []
+        let marks = Dictionary((model.extras[minutes.id].marks ?? []).map { ($0.line, $0.color) }) { _, last in last }
         let context = NotebookContext(
             id: minutes.id, isMath: minutes.subject.contains("数学"), aiLines: aiLines, utterances: transcript?.utterances,
-            hidden: hidden, rewrite: { rewriting = $0 }, trace: { tracing = $0 }, explain: { explaining = ($0, $1) })
+            hidden: hidden, marks: marks, rewrite: { rewriting = $0 }, trace: { tracing = $0 }, explain: { explaining = ($0, $1) },
+            mark: { line, color in mark(line, color) })
+        let hasInk = isInking || model.attachments.drawing(for: minutes.id) != nil
         ScrollView {
             NotebookPage {
                 header
@@ -35,12 +41,19 @@ struct NotebookView: View {
                 ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
                     SectionView(section: section, context: context)
                 }
+                AttachmentsSection(id: minutes.id)
                 MemoEditor(minutes: minutes)
                 RelatedList(minutes: minutes).padding(.leading, margin + 16).padding(.trailing, 24).padding(.bottom, 24)
                 if let thinking {
                     DisclosureGroup("AI が考えたこと") { ThinkingText(text: thinking).padding(.top, 10) }
                         .tint(Color.secondary)
                         .padding(.leading, margin + 16).padding(.trailing, 24).padding(.bottom, 40)
+                }
+            }
+            // 手書きは、ページの上に重ねる。書いている時だけ触れる。
+            .overlay {
+                if hasInk {
+                    InkLayer(id: minutes.id, isEditing: isInking, fingerDraws: fingerDraws).id(minutes.id).allowsHitTesting(isInking)
                 }
             }
         }
@@ -58,6 +71,18 @@ struct NotebookView: View {
         }
         .sheet(item: Binding(get: { explaining.map { Named(name: ($0.easier ? "1" : "0") + $0.line) } }, set: { if $0 == nil { explaining = nil } })) { item in
             ExplainSheet(line: String(item.name.dropFirst()), subject: minutes.subject, easier: item.name.hasPrefix("1"))
+        }
+    }
+
+    /// 線を引く。同じ行の線は 1 つだけ。
+    private func mark(_ line: String, _ color: LineMark.Color?) {
+        let key = MinutesText.lineKey(line)
+        model.attempt {
+            try model.extras.change(minutes.id) { extra in
+                var list = (extra.marks ?? []).filter { $0.line != key }
+                if let color { list.append(LineMark(line: key, color: color)) }
+                extra.marks = list.isEmpty ? nil : list
+            }
         }
     }
 
@@ -92,9 +117,12 @@ struct NotebookContext {
     var utterances: [Utterance]?
     /// 隠して覚える言葉
     var hidden: Set<String> = []
+    /// 線を引いた行（MinutesText.lineKey）と色
+    var marks: [String: LineMark.Color] = [:]
     var rewrite: (String) -> Void = { _ in }
     var trace: (String) -> Void = { _ in }
     var explain: (String, Bool) -> Void = { _, _ in }
+    var mark: (String, LineMark.Color?) -> Void = { _, _ in }
 }
 
 /// 左に余白の線を引いたページ
@@ -281,8 +309,17 @@ private struct LineView: View {
         .foregroundStyle(isOwn ? Paper.pen : Paper.ink)
         .padding(.vertical, 7)
         .background(isDoubtful ? Color.orange.opacity(0.08) : .clear)
+        .background(alignment: .leading) {
+            if let color = context.marks[MinutesText.lineKey(line)] { color.tint.opacity(0.3).padding(.leading, margin + 8) }
+        }
         .overlay(alignment: .bottom) { Rectangle().fill(Paper.rule).frame(height: 1) }
         .contextMenu {
+            Menu("マーカー", systemImage: "highlighter") {
+                ForEach(LineMark.Color.allCases, id: \.self) { color in
+                    Button(color.label) { context.mark(line, color) }
+                }
+                if context.marks[MinutesText.lineKey(line)] != nil { Button("線を消す", role: .destructive) { context.mark(line, nil) } }
+            }
             if context.utterances != nil {
                 Button("元の発言を見る", systemImage: "quote.bubble") { context.trace(line) }
                 if !heading.isEmpty { Button("この所を書き直させる", systemImage: "wand.and.sparkles") { context.rewrite(heading) } }
@@ -433,11 +470,33 @@ private struct MemoEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(SubjectTemplate.memo).font(.title3.bold()).accessibilityAddTraits(.isHeader).padding(.top, 22)
+            HStack {
+                Text(SubjectTemplate.memo).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Spacer()
+                // 録音か再生の今の時刻を、メモに付ける
+                if let now {
+                    Button("\(Clock.text(now)) を入れる", systemImage: "clock.badge") {
+                        let start = text.isEmpty || text.hasSuffix("\n") ? "" : "\n"
+                        text += start + "[\(Clock.text(now))] "
+                        isFocused = true
+                    }
+                    .font(.subheadline)
+                }
+            }
+            .padding(.top, 22)
             TextField("ここに書いた文は青い字で残ります", text: $text, axis: .vertical)
                 .lineLimit(4...).lineSpacing(4)
                 .foregroundStyle(Paper.pen)
                 .focused($isFocused)
+            // 時刻を付けた行は、押すとその所から聞ける
+            let timed = text.split(separator: "\n").map { NoteLine(String($0)) }.filter { !$0.times.isEmpty }
+            ForEach(Array(timed.enumerated()), id: \.offset) { _, note in
+                Button { model.play(minutes.id, from: note.times[0]) } label: {
+                    Label("\(Clock.text(note.times[0]))　\(note.text)", systemImage: "play.circle").lineLimit(1)
+                }
+                .font(.subheadline)
+                .disabled(model.lessons.audioURL(minutes.id) == nil)
+            }
         }
         .padding(.leading, margin + 16).padding(.trailing, 24).padding(.bottom, 40)
         .onAppear { text = MinutesText.memo(in: minutes.body) }
@@ -449,6 +508,13 @@ private struct MemoEditor: View {
             if !Task.isCancelled { save() }
         }
         .onDisappear(perform: save)
+    }
+
+    /// 再生か録音をしている時の、今の時刻
+    private var now: Double? {
+        if model.player.lessonID == minutes.id { return model.player.time }
+        if model.recorder.lesson?.id == minutes.id { return model.recorder.seconds }
+        return nil
     }
 
     private func save() {

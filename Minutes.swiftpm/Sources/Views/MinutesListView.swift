@@ -125,6 +125,13 @@ struct MinutesListView: View {
         try? await Task.sleep(for: .milliseconds(250))
         if Task.isCancelled { return }
         var found = model.library.minutes.compactMapValues { Search.find(terms, in: $0) }
+        // 板書やプリントの写真、PDF、手書きの文字
+        for (id, items) in model.attachments.items where found[id] == nil {
+            let text = AttachmentText.searchable(items)
+            if terms.allSatisfy({ text.range(of: $0, options: [.caseInsensitive, .widthInsensitive]) != nil }) {
+                found[id] = Search.Hit(snippet: "写真・プリント: " + Search.snippet(terms, in: text))
+            }
+        }
         hits = found
         // 言いかえでも見つかるように、意味の近い行も探す
         await model.meaning.update(Array(model.library.minutes.values))

@@ -619,6 +619,7 @@ final class Processor {
         var source = PromptBuilder.source(
             lesson: lesson, transcript: transcript, headings: headings, words: settings.glossary.words(for: lesson.subject), nextLesson: nextLesson)
         source.length = lesson.length ?? settings.minutesLength
+        source.board = model.attachments.boardLines(id)
         source.request = [settings.templates.first { $0.subject == lesson.subject }?.request ?? "", settings.minutesRequest]
             .filter { !$0.isEmpty }.joined(separator: " ")
         let names = library.names
