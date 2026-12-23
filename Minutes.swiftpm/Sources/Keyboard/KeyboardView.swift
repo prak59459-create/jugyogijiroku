@@ -35,16 +35,29 @@ final class KeyboardView: UIView {
 }
 
 /// 横に並べた候補。押すと、その番号を渡す。
-final class CandidateStrip: UIScrollView {
+/// UIScrollView で作ると、押した時に UIKit の中（_delayTouchesForEvent:inPhase:）で落ちたので、横に送るのも自分で行う。
+final class CandidateStrip: UIView {
+    private struct Finger {
+        var x: CGFloat
+        var time: TimeInterval
+        /// 横に送っている。この時は、離しても選ばない。
+        var isMoving: Bool
+        /// 1 秒に動く長さ
+        var speed: CGFloat = 0
+    }
+
     var onChoose: (Int) -> Void = { _ in }
     private var labels: [UILabel] = []
     private var count = 0
+    /// すべての候補を並べた長さ。見えている所は bounds.origin.x で決まる。
+    private var length: CGFloat = 0
+    private var finger: Finger?
+    /// 指を離した後に、しばらく流れる動き
+    private var flow: UIViewPropertyAnimator?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        showsHorizontalScrollIndicator = false
-        alwaysBounceHorizontal = true
-        contentInsetAdjustmentBehavior = .never
+        clipsToBounds = true
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) は使わない") }
@@ -66,11 +79,14 @@ final class CandidateStrip: UIScrollView {
             label.backgroundColor = index == selected ? UIColor.tintColor.withAlphaComponent(0.3) : UIColor.clear
             x = label.frame.maxX
         }
-        contentSize = CGSize(width: x, height: 1)
+        length = x
+        stopFlowing()
         if let selected, selected < items.count {
-            scrollRectToVisible(labels[selected].frame.insetBy(dx: -60, dy: 0), animated: false)
+            // 前後の候補も見えるようにする
+            let area = labels[selected].frame.insetBy(dx: -60, dy: 0)
+            bounds.origin.x = limited(min(max(bounds.minX, area.maxX - bounds.width), area.minX))
         } else if isNew {
-            contentOffset = .zero
+            bounds.origin.x = 0
         }
     }
 
@@ -87,10 +103,65 @@ final class CandidateStrip: UIScrollView {
         return label
     }
 
-    /// 横に送った時は touchesCancelled になるので、選ばれない
+    // MARK: 指
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let touch = touches.first else { return }
+        // 流れている途中に触ったら、止めるだけで選ばない
+        let wasFlowing = stopFlowing()
+        finger = Finger(x: place(of: touch), time: touch.timestamp, isMoving: wasFlowing)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let touch = touches.first, var finger else { return }
+        let x = place(of: touch), moved = x - finger.x
+        // 少しのずれは、押したものとする
+        guard finger.isMoving || abs(moved) > 10 else { return }
+        if finger.isMoving {
+            bounds.origin.x = limited(bounds.minX - moved)
+            finger.speed = 0.4 * finger.speed + 0.6 * moved / CGFloat(max(touch.timestamp - finger.time, 0.001))
+        }
+        finger.isMoving = true
+        finger.x = x
+        finger.time = touch.timestamp
+        self.finger = finger
+    }
+
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        super.touchesEnded(touches, with: event)
-        guard !isDragging, let x = touches.first?.location(in: self).x else { return }
+        guard let touch = touches.first, let finger else { return }
+        self.finger = nil
+        if finger.isMoving {
+            // 止めてから離した時は、流さない
+            if touch.timestamp - finger.time < 0.1 { startFlowing(finger.speed) }
+            return
+        }
+        let x = touch.location(in: self).x
         if let index = labels.prefix(count).firstIndex(where: { $0.frame.minX <= x && x < $0.frame.maxX }) { onChoose(index) }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { finger = nil }
+
+    /// 横に送っても変わらない、画面での位置
+    private func place(of touch: UITouch) -> CGFloat { touch.location(in: self).x - bounds.minX }
+
+    /// 両端より先には送らない
+    private func limited(_ x: CGFloat) -> CGFloat { min(max(x, 0), max(0, length - bounds.width)) }
+
+    private func startFlowing(_ speed: CGFloat) {
+        let end = limited(bounds.minX - speed * 0.3)
+        guard abs(end - bounds.minX) > 1 else { return }
+        let animator = UIViewPropertyAnimator(duration: 0.8, curve: .easeOut) { [weak self] in self?.bounds.origin.x = end }
+        animator.startAnimation()
+        flow = animator
+    }
+
+    /// 今見えている所で止める。まだ大きく動くところだったら true。
+    @discardableResult
+    private func stopFlowing() -> Bool {
+        guard let flow, flow.isRunning else { return false }
+        // 流れている間、bounds はもう終わりの位置になっている
+        let rest = abs(bounds.minX - (layer.presentation()?.bounds.minX ?? bounds.minX))
+        flow.stopAnimation(true)
+        return rest > 10
     }
 }

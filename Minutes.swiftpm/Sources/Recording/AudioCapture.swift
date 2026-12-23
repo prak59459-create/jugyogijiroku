@@ -28,7 +28,8 @@ final class AudioCapture: @unchecked Sendable {
         var end: Double { Double(start + Int64(buffer.frameLength)) / RecordingFile.format.sampleRate }
     }
 
-    private(set) var engine = AVAudioEngine()
+    /// 始めるたびに作り直す。止めている間にマイクの形式が変わると、前のエンジンのままでは始める時に落ちることがある。
+    private(set) var engine: AVAudioEngine?
     private let file: RecordingFile
     private let queue = DispatchQueue(label: "recording", qos: .userInitiated)
     private let onChunk: @Sendable (Chunk) -> Void
@@ -45,10 +46,10 @@ final class AudioCapture: @unchecked Sendable {
     var seconds: Double { queue.sync { file.seconds } }
 
     func start() throws {
+        let engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw RecorderError.noMicrophone }
-        input.removeTap(onBus: 0)
         converter = nil
         input.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in self?.receive(buffer) }
         engine.prepare()
@@ -58,16 +59,13 @@ final class AudioCapture: @unchecked Sendable {
             input.removeTap(onBus: 0)
             throw error
         }
+        self.engine = engine
     }
 
     func stop() {
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
-    }
-
-    /// 音声の仕組み全体が作り直された時は、古いエンジンは使えない
-    func rebuild() {
-        engine = AVAudioEngine()
+        engine?.inputNode.removeTap(onBus: 0)
+        engine?.stop()
+        engine = nil
     }
 
     /// 書き込みを終え、録音の長さを返す

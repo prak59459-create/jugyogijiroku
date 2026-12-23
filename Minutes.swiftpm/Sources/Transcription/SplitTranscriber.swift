@@ -42,6 +42,10 @@ enum SplitTranscriber {
         return pieces
     }
 
+    /// 録音や取り込みを始めた時に呼び、初めての時だけ許可を聞く。
+    /// 文字起こしの途中で聞くと、その時の操作の邪魔になり、誰も見ていなければ止まったままになる。
+    static func askPermission() { SFSpeechRecognizer.requestAuthorization { _ in } }
+
     private static func authorization() async -> SFSpeechRecognizerAuthorizationStatus {
         await withCheckedContinuation { continuation in
             SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }

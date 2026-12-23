@@ -46,7 +46,7 @@ crashes() {
   find ~/Library/Logs/DiagnosticReports "$found" -name 'Minutes*.ips' -exec cp {} screens/ \;
   if ls screens/*.ips; then python3 Tests/ci/crashes.py screens/*.ips; fi
   xcrun simctl spawn "$UDID" log show --last 1h --style compact --predicate \
-    "process == 'Minutes' AND (eventMessage CONTAINS 'Terminating app' OR eventMessage CONTAINS 'Fatal error' OR eventMessage CONTAINS 'Simultaneous accesses')" \
+    "process == 'Minutes' AND (eventMessage CONTAINS 'Terminating app' OR eventMessage CONTAINS 'Fatal error' OR eventMessage CONTAINS 'Simultaneous accesses' OR eventMessage CONTAINS 'required condition' OR eventMessage CONTAINS 'Aborting now')" \
     | cut -c1-1500 | tail -20
 }
 

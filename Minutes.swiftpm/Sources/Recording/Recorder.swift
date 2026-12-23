@@ -45,6 +45,8 @@ final class Recorder {
     @ObservationIgnored private var transcriber: LiveTranscriber?
     @ObservationIgnored private var liveTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// 再開できなかった時に、後でもう一度試す
+    @ObservationIgnored private var retry: Task<Void, Never>?
     /// 録音した長さ
     @ObservationIgnored private var time = 0.0 {
         didSet { if Int(time) != Int(seconds) { seconds = time } }
@@ -116,15 +118,23 @@ final class Recorder {
     }
 
     func resume() {
+        retry?.cancel()
+        retry = nil
         guard state == .paused || state == .interrupted else { return }
         do {
             try activateSession()
             try capture?.start()
             state = .recording
-            problem = nil
+            problem = leftAt.map { gap(since: $0) }
+            leftAt = nil
         } catch {
             state = .interrupted
             problem = "録音を再開できません。\(error.localizedDescription)"
+            // アプリに戻った直後や通話の直後は、まだマイクを使えないことがある。使えるようになるまで、時々試す。
+            retry = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                if !Task.isCancelled, UIApplication.shared.applicationState == .active { self?.resume() }
+            }
         }
     }
 
@@ -150,6 +160,8 @@ final class Recorder {
         try? store.save(Transcript(utterances: utterances), for: lesson.id)
         do { try store.save(lesson) } catch { problem = error.localizedDescription }
 
+        retry?.cancel()
+        retry = nil
         stopLive(.off)
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
@@ -183,13 +195,13 @@ final class Recorder {
     func becameActive() {
         stopIfOver()
         if state == .interrupted { resume() }
-        if state == .recording, let leftAt {
-            let length = Clock.text(Date().timeIntervalSince(leftAt))
-            problem = wasLocked
-                ? "自動ロックで画面が消え、\(length) の間は録音できていません。iPad の 設定 > 画面表示と明るさ > 自動ロック を「なし」にするか、ボイスメモで録ってください。"
-                : "アプリを離れていた \(length) の間は、録音できていません。"
-        }
-        leftAt = nil
+    }
+
+    private func gap(since time: Date) -> String {
+        let length = Clock.text(Date().timeIntervalSince(time))
+        return wasLocked
+            ? "自動ロックで画面が消え、\(length) の間は録音できていません。iPad の 設定 > 画面表示と明るさ > 自動ロック を「なし」にするか、ボイスメモで録ってください。"
+            : "アプリを離れていた \(length) の間は、録音できていません。"
     }
 
     // MARK: 録音中
@@ -300,20 +312,24 @@ final class Recorder {
         }
         on(AVAudioSession.interruptionNotification) { $0.interrupted($1) }
         on(.AVAudioEngineConfigurationChange) { recorder, note in
-            // マイクが変わるとエンジンが止まるので、つなぎ直す
-            guard recorder.state == .recording, let engine = recorder.capture?.engine,
-                  note.object as? AVAudioEngine === engine, !engine.isRunning else { return }
-            recorder.capture?.stop()
-            recorder.state = .interrupted
-            recorder.resume()
+            guard let engine = recorder.capture?.engine, note.object as? AVAudioEngine === engine else { return }
+            // 知らせを受け取っている間にエンジンを捨てると、固まることがある
+            Task { recorder.reconnect() }
         }
         on(AVAudioSession.mediaServicesWereResetNotification) { recorder, _ in
             guard recorder.state != .paused else { return }
-            recorder.capture?.rebuild()
             recorder.state = .interrupted
             recorder.resume()
         }
         for name in PowerState.changes { on(name) { recorder, _ in recorder.powerChanged() } }
+    }
+
+    /// マイクが変わるとエンジンが止まるので、つなぎ直す
+    private func reconnect() {
+        guard state == .recording, capture?.engine?.isRunning != true else { return }
+        capture?.stop()
+        state = .interrupted
+        resume()
     }
 
     private func interrupted(_ note: Notification) {

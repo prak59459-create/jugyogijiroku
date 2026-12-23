@@ -70,6 +70,13 @@ final class KeyboardScreens: ScreenTest {
         try press("modify")
         try flick("か", CGVector(dx: 0, dy: -50))
         photo("keyboard-flick")
+        // 横に送っただけでは、選んだことにならない
+        let near = find("identifier == %@", "candidate-1"), place = near.frame.minX
+        slideCandidates(-300)
+        XCTAssertLessThan(near.frame.minX, place)
+        XCTAssertEqual(text.value as? String, "おんどく")
+        for _ in 0..<3 where near.frame.minX < place { slideCandidates(300) }
+        XCTAssertEqual(near.frame.minX, place, accuracy: 1)
         choose("音読")
         try press("romaji")
         app.buttons["保存"].tap()

@@ -139,6 +139,7 @@ final class AppModel {
                     lesson, transcribe: settings.liveTranscription, words: glossary.words(for: lesson.subject),
                     correct: { glossary.correct($0, subject: lesson.subject) })
                 showsRecorder = true
+                SplitTranscriber.askPermission()
             } catch {
                 problem = error.localizedDescription
                 if !recorder.isActive { releaseAll() }
@@ -239,6 +240,7 @@ final class AppModel {
             }
         }
         discardImports()
+        SplitTranscriber.askPermission()
         processor.kick()
     }
 

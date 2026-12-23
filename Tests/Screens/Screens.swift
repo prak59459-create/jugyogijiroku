@@ -40,10 +40,7 @@ final class Screens: ScreenTest {
         XCTAssert(save.isEnabled)
         save.tap()
         XCTAssert(app.navigationBars["録音を取り込む"].waitForNonExistence(timeout: 30))
-
-        // シミュレーターには文字起こしのデータがないので、前からある仕組みの許可を聞かれることがある
-        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-        if alert.waitForExistence(timeout: 20) { alert.buttons.firstMatch.tap() }
+        allowSpeech()
         photo("imported")
     }
 

@@ -135,11 +135,24 @@ class ScreenTest: XCTestCase {
         waitFor(current)
         scroll(to: current)
         current.tap()
+        allowSpeech()
         if app.alerts["できませんでした"].waitForExistence(timeout: 15) {
             photo("recording-failed")
             throw XCTSkip("音声の入力がない: \(app.alerts.staticTexts.allElementsBoundByIndex.map(\.label))")
         }
         waitFor(app.buttons["終える"])
+    }
+
+    private static var isSpeechAllowed = false
+
+    /// 初めて録音するか取り込んだ時に、音声認識の許可を聞かれるので答える
+    func allowSpeech() {
+        guard !ScreenTest.isSpeechAllowed else { return }
+        ScreenTest.isSpeechAllowed = true
+        // iPadOS が出す画面なので、シミュレーターの言葉になる
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons
+            .matching(NSPredicate(format: "label == 'Allow' OR label == '許可'")).firstMatch
+        if allow.waitForExistence(timeout: 30) { allow.tap() }
     }
 
     func finishRecording() {
@@ -186,6 +199,15 @@ class ScreenTest: XCTestCase {
     func flick(_ key: String, _ move: CGVector, line: UInt = #line) throws {
         let start = try center(of: key, in: try keyPlaces(line: line), line: line)
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(move))
+    }
+
+    /// 変換の候補の並びを、横に送る
+    func slideCandidates(_ distance: CGFloat, line: UInt = #line) {
+        let key = find("identifier == %@", "key-delete")
+        waitFor(key, line: line)
+        // 消すキーのすぐ上に、候補が並んでいる
+        let start = key.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 0, dy: -24))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: distance, dy: 0)))
     }
 
     /// 変換の候補を選ぶ
