@@ -332,9 +332,12 @@ final class Processor {
             guard let key = engine.key.flatMap(Keychain.read) else { throw Failure.noKey(engine) }
             show(id, "\(engine.label) で議事録を書いています")
             let masked = source.map(names.mask)
-            output = names.unmask(try await engine == .groq
-                ? GroqWriter(model: settings.groqModel, key: key, progress: report).write(masked)
-                : OpenAIWriter.generate(prompt: PromptBuilder.build(masked), model: settings.openAIModel, key: key, progress: report))
+            if engine == .groq {
+                output = names.unmask(try await GroqWriter(model: settings.groqModel, key: key, progress: report).write(masked))
+            } else {
+                let prompt = PromptBuilder.build(masked)
+                output = names.unmask(try await OpenAIWriter.generate(prompt: prompt, model: settings.openAIModel, key: key, progress: report))
+            }
         }
         try Task.checkCancellation()
 

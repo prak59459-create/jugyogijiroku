@@ -389,6 +389,7 @@ private struct CloudSettings: View {
 
     var body: some View {
         @Bindable var model = model
+        let name = engine == .groq ? $model.settings.groqModel : $model.settings.openAIModel
         Form {
             Section {
                 if hasKey {
@@ -402,8 +403,7 @@ private struct CloudSettings: View {
                     Button("保存") { save(key) }.disabled(key.isEmpty)
                     if let page { Link("API キーを作るページを開く", destination: page) }
                 }
-                TextField("モデル", text: engine == .groq ? $model.settings.groqModel : $model.settings.openAIModel)
-                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                TextField("モデル", text: name).autocorrectionDisabled().textInputAutocapitalization(.never)
             } footer: {
                 Text("文字起こしを、名前を伏せてから \(engine.label) に送ります。音声は送りません。\(cost)")
             }
@@ -426,7 +426,7 @@ private struct CloudSettings: View {
 
     private var cost: String {
         engine == .groq
-            ? "無料の枠で使えます。1分に送れる長さが決まっているので、長い授業は分けて送り、数分かかります。"
+            ? "無料の枠で使えます。1分に送れる長さが決まっているので、長い授業は分けて送り、数分かかります。Groq の規約で、使えるのは18歳以上です。"
             : "使った分の料金が OpenAI からかかります。"
     }
 

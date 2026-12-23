@@ -30,9 +30,12 @@ struct MinutesSource: Equatable {
 
     /// 順番のまま、どれも同じくらいの長さで、length 字を超えないように分ける
     func split(within length: Int) -> [MinutesSource] {
-        let sizes = lines.map { $0.count + 1 }, total = sizes.reduce(0, +)
+        let sizes = lines.map { $0.count + 1 }
+        let total = sizes.reduce(0, +)
+        let longest = sizes.max() ?? 0
         // 行の途中では分けないので、いちばん長い行のぶんだけ余らせておく
-        let goal = max(length - (sizes.max() ?? 0), length / 2, 1), count = max(1, (total + goal - 1) / goal)
+        let goal = max(length - longest, length / 2, 1)
+        let count = max((total + goal - 1) / goal, 1)
         var parts = (1...count).map { number in
             var part = self
             part.title = "\(title)（\(count)つに分けたうちの\(number)つ目）"
@@ -115,8 +118,9 @@ enum PromptBuilder {
     }
 
     private static func text(_ source: MinutesSource) -> [String] {
-        ["授業: \(source.lesson)", (["\(source.title):"] + source.lines).joined(separator: "\n")]
-            + (source.words.isEmpty ? [] : ["用語: " + source.words.joined(separator: "、")])
+        var parts = ["授業: \(source.lesson)", "\(source.title):\n" + source.lines.joined(separator: "\n")]
+        if !source.words.isEmpty { parts.append("用語: " + source.words.joined(separator: "、")) }
+        return parts
     }
 
     // MARK: 分けて読ませる

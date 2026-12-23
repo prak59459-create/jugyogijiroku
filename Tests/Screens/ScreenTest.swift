@@ -132,6 +132,17 @@ class ScreenTest: XCTestCase {
         waitFor(element, line: line)
     }
 
+    /// 設定のスイッチを切り替える
+    func turn(_ name: String, on isOn: Bool, line: UInt = #line) {
+        let row = app.switches[name]
+        scroll(to: row)
+        // 行の中の、つまみの部分を押す
+        let knob = row.switches.firstMatch
+        (knob.exists ? knob : row).tap()
+        let predicate = NSPredicate(format: "value == %@", isOn ? "1" : "0")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: row)], timeout: 20), .completed, line: line)
+    }
+
     /// 見える所まで下へ送る
     func scroll(to element: XCUIElement) {
         for _ in 0..<6 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }

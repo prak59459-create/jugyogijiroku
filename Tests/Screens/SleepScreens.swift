@@ -23,13 +23,7 @@ final class SleepScreens: ScreenTest {
 
     private func switchDimming(on isOn: Bool) {
         open("設定")
-        let row = app.switches["触らない時は画面を暗くする"]
-        scroll(to: row)
-        // 行の中の、つまみの部分を押す
-        let knob = row.switches.firstMatch
-        (knob.exists ? knob : row).tap()
+        turn("触らない時は画面を暗くする", on: isOn)
         photo("power-settings")
-        let predicate = NSPredicate(format: "value == %@", isOn ? "1" : "0")
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: row)], timeout: 20), .completed)
     }
 }

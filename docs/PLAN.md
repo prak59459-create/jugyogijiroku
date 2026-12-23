@@ -31,7 +31,8 @@
 | 文字起こし (録音中) | SpeechTranscriber (ja-JP)、不可なら DictationTranscriber、それも動かなければ SFSpeechRecognizer | 端末ごとに `isAvailable` を確認 |
 | 話者区別 | v1 は手動で切り替え | 自動判定は後で検討 |
 | 要約 (端末内) | GGUF を LocalLLM の計算部分で動かす。標準は LFM3-1.7B (4bit、約 1GB) | LFM2.5-1.2B の Thinking と JP は、試したところ欄がほとんど埋まらなかった |
-| 要約 (クラウド) | OpenAI API (任意、有料) | 利用者自身のキーをキーチェーンに保存 |
+| 要約 (クラウド) | OpenAI API (任意、有料)、Groq API (任意、無料の枠あり) | 利用者自身のキーをキーチェーンに保存。Groq の標準は `openai/gpt-oss-120b` |
+| 途中の表示 | 考えたことと書きかけの文章を、届くたびに画面に出す | OpenAI は考えたことの要約だけを、Groq と端末内の AI は全文を出す |
 | MCP サーバー | Cloudflare Workers + D1 + OAuth | Streamable HTTP、無料枠 |
 | 検索 | 端末内の全文検索 | |
 | 保存 | ふつうのファイル (Markdown、JSON、音声) を、アプリの中と「ファイル」のフォルダの両方に | データベースは、壊れると全部読めなくなるので使わない |
@@ -42,7 +43,7 @@
 1. **Swift Playground**: C や C++、コンパイル済みの部品は使えないので、計算もすべて Swift と Metal で書く。Info.plist に項目を足せず、裏での録音が許されない。アプリでの録音は、画面を消すか別のアプリに移ると止まり、戻ると続きから録る。画面が自動で消えないようにする設定 (`isIdleTimerDisabled`) は効かないという報告があるので、見えない動画も流す (`KeepAwake`)。
 2. **MCP (決定: Cloudflare)**: iPad のアプリは閉じている間サーバーになれないため、テキストだけを Cloudflare に複製する。「端末内だけに保存」「同じ Wi-Fi だけ」の条件は外れる。音声は送らない。
 3. **Gemini API**: 規約上、利用は 18 歳以上で、18 歳未満が使う可能性のあるアプリには使えない。無料枠の内容は Google の改善に使われ、人が確認する場合がある。
-4. **OpenAI API**: 料金ページに文字起こし・要約向けの無料枠はない。予算 0 円なら端末内モデルのみ。
+4. **OpenAI API と Groq API**: OpenAI の料金ページに文字起こし・要約向けの無料枠はない。Groq の無料の枠は 1 分に 8,000 トークンまでで、書くために空けておく長さも数える。50 分の授業は 1 万から 1 万 4 千トークンあるので、分けて読ませて要点を書き出させ、それを合わせて議事録を書かせる (`GroqWriter`)。Groq は規約上、18 歳以上でないと使えない。Groq の Whisper は 1 日 2 時間分までで、文字の誤りも端末内の Haas-ja-v1.5 より多い (7.12% と 5.11%) ので、音声は送らない。
 5. **音質**: 端末を机の中や横に置くと「ほぼ正確」な文字起こしは難しい可能性がある。実測して置き方を決める。録音の圧縮は、32kbps だと文字の誤りが 2 割ほど増えたので、64kbps までの高いものにする。
 6. **端末内の AI の質**: 1.7B のモデルは、質問の見落としや聞き間違いの残りがある。考える長さに上限がないと答えに進まないため、2,000 トークンで打ち切る。宿題の期限を取り違えることもあるため、書いた後に、先生が日付を言った所と照らし合わせて直す (`ScheduleCheck`)。
 7. **端末**: iPad (A16)。50 分の授業の議事録づくりには約 1.5GB、文字起こしには約 0.3GB のメモリを使う見込み。2 つのモデルは同時に開かない。iPad (A16) のメモリは 6GB とされている。残りが少なくなったら、iPadOS に終了させられる前に自分で止める。
@@ -58,7 +59,7 @@ Minutes.swiftpm/     Swift Playground で開くアプリ
     Recording/       録音と再生
     Transcription/   録音中と授業後の文字起こし
     Engine/          GGUF の読み込み、変換、計算 (LocalLLM から)。Haas/ は文字起こしのモデルの計算
-    Summarization/   モデルのダウンロード、端末内の AI と OpenAI
+    Summarization/   モデルのダウンロード、端末内の AI、OpenAI、Groq
     Typing/          かな漢字変換
     Keyboard/        アプリの中のキーボード
     Views/           画面
@@ -68,7 +69,7 @@ Tests/
   MinutesCoreTests/  画面と録音以外の試験 (Mac で動く)
   Screens/           画面を操作する試験 (シミュレーターで動く)
   Fixtures/          EngineTests の正解と、その作り方
-  ci/                Swift Playground と iPad の GPU で使えない書き方を見つける。画面の試験の準備と、外に保存したものや落ちた理由の確認
+  ci/                Swift Playground と iPad の GPU で使えない書き方を見つける。画面の試験の準備、Groq の代わりに返事をするサーバー、外に保存したものや落ちた理由の確認
 server/
   src/               index.ts  mcp.ts  api.ts  store.ts  auth.ts  consent.ts  model.ts  env.ts
   test/e2e.mjs       wrangler.jsonc  schema.sql  README.md
@@ -113,3 +114,5 @@ server/
 - https://support.claude.com/en/articles/11175166
 - https://ai.google.dev/gemini-api/terms
 - https://developers.openai.com/api/docs/pricing
+- https://console.groq.com/docs/rate-limits
+- https://console.groq.com/docs/legal/services-agreement

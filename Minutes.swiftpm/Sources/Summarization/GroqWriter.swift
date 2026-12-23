@@ -46,13 +46,15 @@ struct GroqWriter {
                     progress(reply.answer.isEmpty ? .thinking(notes + reply.thinking, nil) : reply.progress)
                 }
             } catch let error as TooLong {
-                // 1 トークンあたりの字数
-                let width = Double(prompt.count) / Double(error.length)
                 var empty = source
                 empty.lines = []
-                let part = Int(Double(error.limit - Room.reading) * width * 0.9) - PromptBuilder.extract(empty, length: 0).count
+                /// room を空けて送れる字数。1 トークンあたりの字数は、断られた文章と同じとみて、少なめに見積もる。
+                func space(leaving room: Int, share: Double) -> Int {
+                    Int(Double(error.limit - room) * share * Double(prompt.count) / Double(error.length))
+                }
+                let part = space(leaving: Room.reading, share: 0.9) - PromptBuilder.extract(empty, length: 0).count
                 // 書き出したものを合わせても、議事録を書くための余りが残る長さ
-                let total = Int(Double(error.limit - Room.least) * width * 0.8) - PromptBuilder.build(empty).count
+                let total = space(leaving: Room.least, share: 0.8) - PromptBuilder.build(empty).count
                 rounds += 1
                 guard part > 0, total > 0, rounds < 3 else { throw error }
                 source.lines = try await extract(source.split(within: part), length: total, &notes)

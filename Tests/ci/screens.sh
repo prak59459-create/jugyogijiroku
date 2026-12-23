@@ -27,6 +27,23 @@ screens() {
     | tee -a screens.log | grep -E "error:|Test Case|skipped|TEST|開き直す" || { tail -80 screens.log; return 1; }
 }
 
+# api.groq.com の代わりに返事をするサーバーを、この Mac の中で動かし、シミュレーターに信用させる
+groq() {
+  local keys="$RUNNER_TEMP/groq"
+  mkdir -p "$keys"
+  printf '%s\n' '[req]' 'distinguished_name = name' 'x509_extensions = ca' 'prompt = no' '[name]' 'CN = Minutes Test' \
+    '[ca]' 'basicConstraints = critical, CA:TRUE' 'keyUsage = critical, keyCertSign' > "$keys/ca.cnf"
+  printf '%s\n' 'subjectAltName = DNS:api.groq.com' 'extendedKeyUsage = serverAuth' > "$keys/server.cnf"
+  openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -config "$keys/ca.cnf" -keyout "$keys/ca.key" -out "$keys/ca.pem"
+  openssl req -newkey rsa:2048 -nodes -config "$keys/ca.cnf" -subj /CN=api.groq.com -keyout "$keys/server.key" -out "$keys/server.csr"
+  openssl x509 -req -sha256 -days 30 -in "$keys/server.csr" -CA "$keys/ca.pem" -CAkey "$keys/ca.key" -CAcreateserial \
+    -extfile "$keys/server.cnf" -out "$keys/server.pem"
+  xcrun simctl keychain "$UDID" add-root-cert "$keys/ca.pem"
+  printf '%s\n' '127.0.0.1 api.groq.com' '::1 api.groq.com' | sudo tee -a /etc/hosts
+  sudo python3 Tests/ci/groq_server.py "$keys/server.pem" "$keys/server.key" > screens/groq.log 2>&1 &
+  curl -sS --retry 20 --retry-delay 1 --retry-connrefused --cacert "$keys/ca.pem" https://api.groq.com
+}
+
 # アプリが落ちていたら、その理由と場所を出す
 crashes() {
   grep -q "unexpected termination" screens.log || return 0
@@ -92,7 +109,9 @@ case $part in
     TEST_RUNNER_DARK=1 screens test-without-building -only-testing:Screens/Screens/testDarkMode || failed=1
     ;;
   keyboard)
-    screens test -only-testing:Screens/KeyboardScreens -only-testing:Screens/SleepScreens -only-testing:Screens/TabScreens || failed=1
+    groq
+    screens test -only-testing:Screens/GroqScreens -only-testing:Screens/KeyboardScreens -only-testing:Screens/SleepScreens \
+      -only-testing:Screens/TabScreens || failed=1
     ;;
   backup)
     # 保存先を選んだ後に直した議事録も、写されて戻ることを確かめる
@@ -111,6 +130,7 @@ case $part in
 esac
 crashes || true
 kill $watcher 2> /dev/null || true
+sudo pkill -f groq_server.py || true
 if [ -f screens/hang.txt ]; then
   echo "----- アプリが固まった -----"
   cut -c1-220 screens/hang.txt | head -260
