@@ -29,11 +29,26 @@ final class AccessScreens: ScreenTest {
         XCTAssert(issues.isEmpty, "困る所が \(issues.count) 個ある:\n\(issues.joined(separator: "\n"))")
     }
 
+    /// 1 回の検査にかけられる時間は決まっていて、CI の Mac は遅い。種類ごとに分けて行い、終わらなければやり直す。
     private func audit(_ page: String) throws {
-        let kinds: XCUIAccessibilityAuditType = [.dynamicType, .elementDetection, .hitRegion, .sufficientElementDescription, .textClipped, .trait]
-        try app.performAccessibilityAudit(for: kinds) { [self] issue in
+        let kinds: [XCUIAccessibilityAuditType] = [.dynamicType, .elementDetection, .hitRegion, .sufficientElementDescription, .textClipped, .trait]
+        for kind in kinds {
+            for turn in 1... {
+                do {
+                    try audit(page, for: kind)
+                    break
+                } catch {
+                    if turn == 4 { throw error }
+                }
+            }
+        }
+    }
+
+    private func audit(_ page: String, for kind: XCUIAccessibilityAuditType) throws {
+        try app.performAccessibilityAudit(for: kind) { [self] issue in
             let element = issue.element.map { "\($0.elementType.rawValue)「\($0.label)」\($0.frame)" } ?? "-"
-            issues.append("\(page): \(issue.compactDescription) \(element)")
+            let line = "\(page): \(issue.compactDescription) \(element)"
+            if !issues.contains(line) { issues.append(line) }
             return true
         }
     }

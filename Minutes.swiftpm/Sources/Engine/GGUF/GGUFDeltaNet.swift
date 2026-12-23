@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(Accelerate)
-import Accelerate
-#endif
 
 /// Gated DeltaNet（Qwen3.5 の 4 層のうち 3 層）。注意の代わりに、ヘッドごとに「キー × バリュー」の大きさの状態を持ち、
 /// トークンごとに次のように更新する（llama.cpp の ggml_gated_delta_net と同じ）:
@@ -63,12 +60,13 @@ final class GGUFDeltaNetLayer {
     }
 
     /// n トークンぶん。projected = q・k・v の射影 [n][チャンネル]、z = 出力のゲートの射影 [n][バリュー全体]、
-    /// betaRaw・alphaRaw = [n][バリューのヘッド]。結果（出力の射影の前）を core に書く [n][バリュー全体]
+    /// betaRaw・alphaRaw = [n][バリューのヘッド]、taps = 畳み込みの重み [何トークン前か][チャンネル]。
+    /// 結果（出力の射影の前）を core に書く [n][バリュー全体]
     func run(count n: Int, projected: In, z: Out, betaRaw: Out, alphaRaw: Out, weights: GGUFDeltaNetWeights,
-             kernel: In, epsilon: Float, into core: Out, work: Work) {
+             taps: In, epsilon: Float, into core: Out, work: Work) {
         let channels = sizes.channels
         let mixed = work.mixed.reserve(n * channels)
-        convolve(count: n, projected: projected, kernel: kernel, into: mixed)
+        convolve(count: n, projected: projected, taps: taps, into: mixed)
         GGUFKernels.activate(.silu, mixed, count: n * channels, scratch: work.scratch.reserve(n * channels))
         normalizeKeys(mixed, count: n, epsilon: epsilon)
         gates(count: n, betaRaw: betaRaw, alphaRaw: alphaRaw, weights: weights)
@@ -84,8 +82,8 @@ final class GGUFDeltaNetLayer {
         MiniVector.multiply(core, z, core, n * sizes.valueSize)
     }
 
-    /// 短い畳み込み: 出力[t][c] = Σ_i 入力[t + i][c] × 重み[c][i]（入力 = 直前の (長さ − 1) 行 + 新しい n 行）。直前の行を更新する
-    private func convolve(count n: Int, projected: In, kernel: In, into output: Out) {
+    /// 短い畳み込み: 出力[t][c] = Σ_i 入力[t + i][c] × 重み[i][c]（入力 = 直前の (長さ − 1) 行 + 新しい n 行）。直前の行を更新する
+    private func convolve(count n: Int, projected: In, taps: In, into output: Out) {
         let channels = sizes.channels, length = sizes.convolutionLength
         let keep = length - 1
         for token in 0..<n {
@@ -94,7 +92,7 @@ final class GGUFDeltaNetLayer {
             for tap in 0..<length {
                 let source = token + tap   // 並べた入力の中の位置（keep より前は直前の行）
                 let row: In = source < keep ? In(history + source * channels) : projected + (source - keep) * channels
-                Self.multiplyStrided(row, kernel + tap, stride: length, accumulate: target, count: channels)
+                MiniVector.multiplyAdd(row, taps + tap * channels, target, target, channels)
             }
         }
         guard keep > 0 else { return }
@@ -106,15 +104,6 @@ final class GGUFDeltaNetLayer {
             history.update(from: history + n * channels, count: shift * channels)
             (history + shift * channels).update(from: projected, count: n * channels)
         }
-    }
-
-    /// accumulate[c] += row[c] × kernel[c × stride]
-    private static func multiplyStrided(_ row: In, _ kernel: In, stride: Int, accumulate: Out, count: Int) {
-        #if canImport(Accelerate)
-        vDSP_vma(row, 1, kernel, vDSP_Stride(stride), accumulate, 1, accumulate, 1, vDSP_Length(count))
-        #else
-        for index in 0..<count { accumulate[index] += row[index] * kernel[index * stride] }
-        #endif
     }
 
     /// q・k をヘッドごとに L2 正規化する（llama.cpp: rms_norm(x, eps / n) / √n = x / √(Σx² + eps)）

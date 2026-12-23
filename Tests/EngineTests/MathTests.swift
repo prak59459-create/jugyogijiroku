@@ -3,7 +3,7 @@ import Testing
 @testable import MinutesCore
 
 /// まとめて計算する部品（iPad と Mac では Accelerate）が、1 つずつの計算と同じになるか確かめる。
-/// 短い長さ、飛び飛びの並び、入力と同じ場所への書き込みは、CPU の種類によって別の作りになっている。
+/// 短い長さや、入力と同じ場所への書き込みは、CPU の種類によって別の作りになっている。
 @Suite struct MathTests {
     typealias In = UnsafePointer<Float>
     typealias Out = UnsafeMutablePointer<Float>
@@ -51,14 +51,14 @@ import Testing
         }
     }
 
-    /// 飛び飛びの a を掛けながら、同じ場所に足していく
-    @Test(arguments: [1, 2, 3, 7]) func addsProductsWithStride(stride: Int) {
+    /// 掛けながら、同じ場所に足していく
+    @Test func addsProducts() {
         for count in MathTests.counts {
-            let a = numbers(count * stride, seed: 3), b = numbers(count, seed: 4), start = numbers(count, seed: 5)
+            let a = numbers(count, seed: 3), b = numbers(count, seed: 4), start = numbers(count, seed: 5)
             var out = start
-            out.withUnsafeMutableBufferPointer { MiniVector.multiplyAdd(a, stride: stride, b, into: $0.baseAddress!, count: count) }
-            let right = (0..<count).map { start[$0] + a[$0 * stride] * b[$0] }
-            #expect(difference(out, right) < 1e-5, "\(count) 個、\(stride) つおき")
+            out.withUnsafeMutableBufferPointer { MiniVector.multiplyAdd(a, b, In($0.baseAddress!), $0.baseAddress!, count) }
+            let right = (0..<count).map { start[$0] + a[$0] * b[$0] }
+            #expect(difference(out, right) < 1e-5, "\(count) 個")
         }
     }
 

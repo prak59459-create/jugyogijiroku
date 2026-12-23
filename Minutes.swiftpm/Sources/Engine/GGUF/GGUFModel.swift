@@ -26,6 +26,8 @@ final class GGUFModel: GGUFEvaluator {
     /// Gated DeltaNet の層の状態（その層でなければ nil）
     private var deltaLayers: [GGUFDeltaNetLayer?] = []
     private let deltaWork = GGUFDeltaNetLayer.Work()
+    /// 畳み込みの重みを、続けて計算できるように [何トークン前か][チャンネル] に並べ直したもの（畳み込みのない層は nil）
+    private var taps: [Out?] = []
 
     private let store: GGUFWeightStore
     private let workers: GGUFWorkers
@@ -103,11 +105,28 @@ final class GGUFModel: GGUFEvaluator {
         fullRope = GGUFRope.table(config: config, sliding: false, factors: ropeFactors)
         slidingRope = GGUFRope.table(config: config, sliding: true, factors: ropeFactors)
         deltaLayers = shapes.map { shape in config.deltaNet.flatMap { shape.deltaNet ? GGUFDeltaNetLayer(sizes: $0) : nil } }
+        taps = zip(layers, deltaLayers).map { layer, delta in
+            layer.convolutionKernel.map {
+                GGUFModel.reorder($0, channels: delta?.sizes.channels ?? config.embeddingSize, length: delta?.sizes.convolutionLength ?? config.convolutionLength)
+            }
+        }
         if let moe = config.moe { expertUse = shapes.map { $0.moe ? [Int](repeating: 0, count: moe.expertCount) : [] } }
         allocateCache()
     }
 
-    deinit { freeCache() }
+    deinit {
+        freeCache()
+        for pointer in taps { pointer?.deallocate() }
+    }
+
+    /// 畳み込みの重み [チャンネル][何トークン前か] の、行と列を入れ替える
+    private static func reorder(_ kernel: In, channels: Int, length: Int) -> Out {
+        let taps = Out.allocate(capacity: channels * length)
+        for channel in 0..<channels {
+            for tap in 0..<length { taps[tap * channels + channel] = kernel[channel * length + tap] }
+        }
+        return taps
+    }
 
     var computeDescription: String { "CPU (Accelerate)" }
 
@@ -469,7 +488,7 @@ final class GGUFModel: GGUFEvaluator {
     /// Gated DeltaNet の層（Qwen3.5）
     private func deltaNet(_ index: Int, input: In, count n: Int, into out: Out) {
         let layer = layers[index]
-        guard let state = deltaLayers[index], let weights = layer.delta, let kernel = layer.convolutionKernel else { return }
+        guard let state = deltaLayers[index], let weights = layer.delta, let taps = self.taps[index] else { return }
         let sizes = state.sizes
         let projected = deltaWork.projected.reserve(n * sizes.channels)
         linear(layer.query, bias: nil, input: input, count: n, output: projected)
@@ -480,7 +499,7 @@ final class GGUFModel: GGUFEvaluator {
         let decay = deltaWork.decay.reserve(n * sizes.valueHeads)
         linear(weights.alpha, bias: nil, input: input, count: n, output: decay)
         let core = deltaWork.core.reserve(n * sizes.valueSize)
-        state.run(count: n, projected: projected, z: z, betaRaw: beta, alphaRaw: decay, weights: weights, kernel: kernel,
+        state.run(count: n, projected: projected, z: z, betaRaw: beta, alphaRaw: decay, weights: weights, taps: taps,
                   epsilon: config.normEpsilon, into: core, work: deltaWork)
         linear(layer.output, bias: nil, input: core, count: n, output: out)
     }
@@ -489,7 +508,7 @@ final class GGUFModel: GGUFEvaluator {
     /// 出力 = c × Σ_j 重み[j] × bx[位置 − (長さ − 1) + j] → 出力の射影
     private func convolve(_ index: Int, input: In, start: Int, count n: Int, into out: Out) {
         let layer = layers[index]
-        guard let kernel = layer.convolutionKernel, let history = keys[index] else { return }
+        guard let taps = self.taps[index], let history = keys[index] else { return }
         let d = config.embeddingSize, length = config.convolutionLength, rows = GGUFModelConfig.convolutionRows
         let projected = queries.reserve(n * 3 * d)
         linear(layer.query, bias: nil, input: input, count: n, output: projected)
@@ -505,7 +524,7 @@ final class GGUFModel: GGUFEvaluator {
             for offset in 0..<length {
                 let source = position - (length - 1) + offset
                 if source >= 0 {
-                    MiniVector.multiplyAdd(kernel + offset, stride: length, history + source % rows * d, into: target, count: d)
+                    MiniVector.multiplyAdd(taps + offset * d, history + source % rows * d, target, target, d)
                 }
             }
             MiniVector.multiply(target, projected + token * 3 * d + d, target, d)

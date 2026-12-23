@@ -153,16 +153,6 @@ enum MiniVector {
         #endif
     }
 
-    /// out += a * b（a は stride 個おき）
-    static func multiplyAdd(_ a: In, stride: Int, _ b: In, into out: Out, count n: Int) {
-        #if canImport(Accelerate)
-        // Intel の Mac では、1 つ目の入力が飛び飛びで、足した結果を同じ場所に書くと、間違った答えになる。飛び飛びの方を 2 つ目に渡す。
-        vDSP_vma(b, 1, a, stride, out, 1, out, 1, vDSP_Length(n))
-        #else
-        for i in 0..<n { out[i] += a[i * stride] * b[i] }
-        #endif
-    }
-
     /// out = a * s
     static func scale(_ a: In, _ s: Float, _ out: Out, _ n: Int) {
         #if canImport(Accelerate)
