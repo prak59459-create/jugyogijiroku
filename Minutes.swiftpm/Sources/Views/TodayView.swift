@@ -182,7 +182,10 @@ private struct Notices: View {
             }
         }
         if model.settings.engine == .local, model.writer.state != .ready {
-            Notice(icon: "arrow.down.circle", title: "議事録を作るモデルを入れてください", message: "一度入れれば、圏外でも議事録を作れます。") {
+            Notice(
+                icon: "arrow.down.circle", title: "議事録を作るモデルを入れてください",
+                message: model.readyWriter.map { "入れるまでは、\($0.model.name) で作ります。" } ?? "一度入れれば、圏外でも議事録を作れます。"
+            ) {
                 LocalModelStatus(store: model.writer)
             }
         }

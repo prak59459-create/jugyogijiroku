@@ -7,13 +7,33 @@ final class HaasTranscriber {
         /// 録音の頭からの秒数
         var start: Double
         var end: Double
+        /// 「えー」「あのー」などを省いた文
         var text: String
+        /// 省かずに全部書いた文。text と同じ時は nil。
+        var full: String? = nil
+        /// text の中で、聞き取りに自信がない言葉
+        var doubts: [String] = []
     }
 
     struct Options: Sendable {
-        /// 「えー」「あのー」などを書かない
-        var omitsFillers = true
         var words: [HaasVocabulary.Word] = []
+        /// 1 度に計算する音声の数。多いほど速いが、そのぶんメモリを使う。
+        var group = 16
+    }
+
+    /// 途中まで聞いた所。アプリが終わっても、ここから続けられる。
+    struct Progress: Codable, Equatable, Sendable {
+        /// 次に聞く所（録音の頭からの標本の数）
+        var next = 0
+        var text = HaasText()
+        /// 「えー」などを省かなかった方
+        var full = HaasText()
+    }
+
+    /// 1 つの音声を聞き取ったもの
+    private struct Heard {
+        var text: HaasText
+        var full: HaasText
     }
 
     /// 区切った音声
@@ -29,8 +49,8 @@ final class HaasTranscriber {
     private let encoder: HaasEncoder
     private let decoder: HaasDecoder
     private let tokenizer: HaasTokenizer
-    /// 1 度に計算する音声の数。多いほど速いが、そのぶんメモリを使う。最初の文字が早く出るよう、初めだけ少なくする。
-    private static let group = 16, firstGroup = 4
+    /// 最初の文字が早く出るよう、初めだけ、1 度に計算する音声を少なくする
+    private static let firstGroup = 4
 
     init(url: URL) throws {
         let model = try HaasModel(url: url)
@@ -44,29 +64,43 @@ final class HaasTranscriber {
 
     /// read は続きの音声（16kHz、モノラル）を返し、終わったら nil を返す。
     /// checkpoint には、文字にし終えた所までの秒数と、新しくできた文を渡す。計算の合間に何度も呼ぶので、そこで待たせたり、エラーを投げて止めたりできる。
-    func transcribe(_ options: Options = Options(), read: () throws -> [Float]?, checkpoint: (Double, [Piece]) throws -> Void) throws -> [Piece] {
-        let mode = options.omitsFillers ? config.modes.firstIndex(of: "intended") ?? 0 : 0
+    /// 前に save で受け取った所から続ける時は、それを progress に渡し、read は progress.next の続きの音声を返す。
+    func transcribe(
+        _ options: Options = Options(), from progress: Progress = Progress(), read: () throws -> [Float]?,
+        save: (Progress) throws -> Void = { _ in }, checkpoint: (Double, [Piece]) throws -> Void
+    ) throws -> [Piece] {
         let vocabulary = HaasVocabulary(options.words)
         let tree = vocabulary.map { vocabulary in
             HaasWordTree(vocabulary.spellings.flatMap(tokenizer.forms), strength: vocabulary.strength, vocabulary: config.vocabulary)
         }
-        var text = HaasText(), shown = 0
-        var waiting = Clip(start: 0, samples: []), isEnd = false
+        var progress = progress, shown = 0
+        var waiting = Clip(start: progress.next, samples: []), isEnd = false
+        func show(_ time: Double) throws {
+            // 最後の文は、次の音声へ続いているかもしれない
+            let sentences = pieces(progress).dropLast()
+            try checkpoint(time, Array(sentences.dropFirst(shown)))
+            shown = sentences.count
+        }
+        if progress.next > 0 { try show(seconds(progress.next)) }
         while true {
             var clips: [Clip] = []
-            let group = text.scalars.isEmpty ? Self.firstGroup : Self.group
+            let group = progress.text.scalars.isEmpty ? min(Self.firstGroup, options.group) : options.group
             while clips.count < group, let clip = try cut(&waiting, &isEnd, read) { clips.append(clip) }
             guard let first = clips.first, let last = clips.last else { break }
             let start = seconds(first.start), end = seconds(last.start + last.samples.count)
-            for part in try hear(clips, mode: mode, vocabulary, tree, checkpoint: { try checkpoint(start + $0 * (end - start), []) }) {
-                text.join(part)
+            for part in try hear(clips, vocabulary, tree, checkpoint: { try checkpoint(start + $0 * (end - start), []) }) {
+                progress.text.join(part.text)
+                progress.full.join(part.full)
             }
-            // 最後の文は、次の音声へ続いているかもしれない
-            let sentences = Self.split(text, secondsPerFrame: config.secondsPerFrame).dropLast()
-            try checkpoint(end, Array(sentences.dropFirst(shown)))
-            shown = sentences.count
+            progress.next = waiting.start
+            try save(progress)
+            try show(end)
         }
-        return Self.split(text, secondsPerFrame: config.secondsPerFrame)
+        return pieces(progress)
+    }
+
+    private func pieces(_ progress: Progress) -> [Piece] {
+        Self.split(progress.text, full: progress.full, secondsPerFrame: config.secondsPerFrame)
     }
 
     private func seconds(_ samples: Int) -> Double { Double(samples) / Double(config.sampleRate) }
@@ -83,8 +117,9 @@ final class HaasTranscriber {
             if let samples = try read() { waiting.samples += samples } else { isEnd = true }
         }
         guard waiting.samples.count > limit else {
-            defer { waiting.samples = [] }
-            return waiting.samples.isEmpty ? nil : waiting
+            let last = waiting
+            waiting = Clip(start: last.start + last.samples.count, samples: [])
+            return last.samples.isEmpty ? nil : last
         }
         let strengths = waiting.samples.withUnsafeBufferPointer { samples in
             (0..<latest).map { MiniMath.sumOfSquares(samples.baseAddress! + $0 * step, count: step) }
@@ -120,8 +155,10 @@ final class HaasTranscriber {
 
     /// 音声ごとの文字。時刻は、録音の頭からのコマ数に直して返す。
     private func hear(
-        _ clips: [Clip], mode: Int, _ vocabulary: HaasVocabulary?, _ tree: HaasWordTree?, checkpoint: (Double) throws -> Void
-    ) throws -> [HaasText] {
+        _ clips: [Clip], _ vocabulary: HaasVocabulary?, _ tree: HaasWordTree?, checkpoint: (Double) throws -> Void
+    ) throws -> [Heard] {
+        // 0 番の書き方は「えー」なども全部書く。省く書き方がないモデルでは、どちらも同じになる。
+        let mode = config.modes.firstIndex(of: "intended") ?? 0
         let entered = HaasMath.map(clips.count) { index in spectrogram(clips[index].samples[...]).map { subsampling($0) } }
         let valid = clips.indices.filter { entered[$0] != nil }
         let outputs = try encoder(valid.compactMap { entered[$0] }, checkpoint: { try checkpoint($0 * 0.95) })
@@ -132,15 +169,19 @@ final class HaasTranscriber {
         return HaasMath.map(valid.count) { index in
             let number = valid[index], output = outputs[index]
             var text = tokenizer.text(decoder.decode(output, mode: mode))
+            var full = mode == 0 ? text : tokenizer.text(decoder.decode(output, mode: 0))
             if let vocabulary {
                 if let tree, peaks[number] >= floor {
                     text = vocabulary.merge(plain: text, boosted: tokenizer.text(decoder.decode(output, mode: mode, words: tree)))
                 }
                 text = vocabulary.format(text)
+                full = vocabulary.format(full)
             }
+            full = text.restoring(full)
             let start = clips[number].start / config.samplesPerFrame
             text.frames = text.frames.map { $0 + start }
-            return text
+            full.frames = full.frames.map { $0 + start }
+            return Heard(text: text, full: full)
         }
     }
 
@@ -158,30 +199,62 @@ final class HaasTranscriber {
 
     // MARK: 文に分ける
 
-    /// 文の終わり、長い間（ま）、長くなった時の読点で分ける
-    static func split(_ text: HaasText, secondsPerFrame: Double) -> [Piece] {
-        let marks = Set("、。？！?!,.」』）)".unicodeScalars), ends = Set("。？！?!".unicodeScalars)
+    private static let marks = Set("、。？！?!,.」』）)".unicodeScalars)
+
+    /// これより自信がない文字を含む言葉に、印を付ける
+    static let doubtful: Float = 0.5
+
+    /// 文の終わり、長い間（ま）、長くなった時の読点で分ける。full は、「えー」などを省かなかった方。
+    static func split(_ text: HaasText, full: HaasText? = nil, secondsPerFrame: Double) -> [Piece] {
+        let ends = Set("。？！?!".unicodeScalars)
         var pieces: [Piece] = [], part = HaasText()
+        // full の、まだ使っていない所
+        var place = 0
+        /// frame までに聞こえた、省かなかった方の文
+        func spoken(until frame: Int) -> String? {
+            guard let full else { return nil }
+            var words = HaasText()
+            while place < full.scalars.count, full.frames[place] <= frame || marks.contains(full.scalars[place]) {
+                words.append(full, place..<place + 1)
+                place += 1
+            }
+            return words.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         // 最後に声が聞こえたコマ。句読点は、次の声が始まってから書かれることがあるので数えない。
         var last = 0, isOver = false
         func finish() {
             if let first = part.frames.first, part.scalars.contains(where: { !marks.contains($0) && !$0.properties.isWhitespace }) {
+                let words = part.string.trimmingCharacters(in: .whitespacesAndNewlines), all = spoken(until: last)
                 pieces.append(Piece(
                     start: Double(first) * secondsPerFrame, end: Double(last + 1) * secondsPerFrame,
-                    text: part.string.trimmingCharacters(in: .whitespacesAndNewlines)))
+                    text: words, full: all == words ? nil : all, doubts: doubts(in: part)))
             }
             part = HaasText()
         }
-        for (scalar, frame) in zip(text.scalars, text.frames) {
+        for ((scalar, frame), trust) in zip(zip(text.scalars, text.frames), text.trusts) {
             if marks.contains(scalar) {
                 if ends.contains(scalar) || (scalar == "、".scalar && part.scalars.count >= 80) { isOver = true }
             } else {
                 if isOver || Double(frame - last) * secondsPerFrame >= 2 { finish() }
                 (last, isOver) = (frame, false)
             }
-            part.append(scalar, at: frame)
+            part.append(scalar, at: frame, trust: trust)
         }
         finish()
+        // 最後の「えーと」など、後に文が続かなかったもの
+        if let rest = spoken(until: .max), !rest.isEmpty, let end = pieces.indices.last {
+            pieces[end].full = (pieces[end].full ?? pieces[end].text) + rest
+        }
         return pieces
+    }
+
+    /// 自信がない文字を含む、漢字・カタカナ・英字の言葉。ひらがなは、間違っていても意味が通ることが多いので選ばない。
+    private static func doubts(in text: HaasText) -> [String] {
+        var words: [String] = []
+        for run in HaasWordForm.runs(of: text.scalars) where run.contains(where: { text.trusts[$0] < doubtful }) {
+            let word = String(String.UnicodeScalarView(text.scalars[run]))
+            if !words.contains(word) { words.append(word) }
+        }
+        return words
     }
 }

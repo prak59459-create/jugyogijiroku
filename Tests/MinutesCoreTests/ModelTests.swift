@@ -31,7 +31,7 @@ import Testing
         let folder = try TemporaryFolder()
         let file = folder.url.appending(path: "model")
         try Data("abc".utf8).write(to: file)
-        var model = LocalModel.writer
+        var model = LocalModel.lfm3
         #expect(throws: LocalModel.Failure.broken) { try model.verify(file) }
         model.sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         try model.verify(file)
@@ -41,10 +41,13 @@ import Testing
         let folder = try TemporaryFolder()
         let file = folder.url.appending(path: "broken.gguf")
         try Data("GGUF".utf8).write(to: file)
-        #expect(throws: (any Error).self) { try LocalModel.writer.prepare(file, in: folder.url.appending(path: "model")) { _ in } }
-        #expect(!LocalModel.writer.isReady(in: folder.url.appending(path: "model")))
-        await #expect(throws: LocalWriter.Failure.self) {
-            _ = try await LocalWriter.generate(model: folder.url, prompt: Prompt(system: "", user: ""), options: .init(), control: GenerationControl()) { _ in }
+        for model in WriterModel.allCases.map(\.model) {
+            #expect(throws: (any Error).self) { try model.prepare(file, in: folder.url.appending(path: "model")) { _ in } }
+            #expect(!model.isReady(in: folder.url.appending(path: "model")))
+            await #expect(throws: LocalWriter.Failure.self) {
+                _ = try await LocalWriter.generate(
+                    model: model, in: folder.url, prompt: Prompt(system: "", user: ""), options: .init(for: .lfm3), control: GenerationControl()) { _ in }
+            }
         }
 
         let audio = folder.url.appending(path: "a.caf"), recording = try RecordingFile(url: audio)
@@ -65,26 +68,74 @@ import Testing
         #expect(LocalModel.transcriber.isReady(in: place) && !FileManager.default.fileExists(atPath: file.path))
         #expect(try Data(contentsOf: LocalModel.transcriber.weights(in: place)) == Data("GGUF".utf8))
     }
-}
 
-/// 標準のモデルで実際に議事録を作る。MINUTES_GGUF にモデルの場所がある時だけ行う。
-@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["MINUTES_GGUF"] != nil))
-struct LocalWriterTests {
-    /// 変換は 1 回だけ行う
-    private static let folder = Result {
-        let folder = try TemporaryFolder()
-        let source = URL(filePath: ProcessInfo.processInfo.environment["MINUTES_GGUF"] ?? "")
-        try LocalModel.writer.verify(source)
-        try LocalModel.writer.prepare(source, in: folder.url) { _ in }
-        return folder
+    /// 9B のモデルは、重みを変えずに、単語の表だけを取り出して置く。同じ形の小さなモデルで、最後まで書けることを確かめる。
+    @Test func writesWithoutConversion() async throws {
+        let folder = try TemporaryFolder(), file = folder.url.appending(path: "a.gguf"), place = folder.url.appending(path: "model")
+        let tiny = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../Fixtures/tiny-bonsai.gguf")
+        try FileManager.default.copyItem(at: tiny, to: file)
+        try LocalModel.bonsai.prepare(file, in: place) { _ in }
+        #expect(LocalModel.bonsai.isReady(in: place) && FileManager.default.contentsEqual(atPath: LocalModel.bonsai.weights(in: place).path, andPath: tiny.path))
+        var options = LocalWriter.Options(for: .bonsai)
+        options.answerTokens = 60
+        let log = Log<GenerationProgress>()
+        do {
+            _ = try await LocalWriter.generate(
+                model: .bonsai, in: place, prompt: Prompt(system: "abc", user: "光"), options: options, control: GenerationControl()) { log.add($0) }
+        } catch LocalWriter.Failure.unfinished {
+            // 重みが乱数なので、書き終わらないことがある
+        }
+        #expect(log.values.contains(.loading) && log.values.contains { if case .writing = $0 { true } else { false } })
+        withExtendedLifetime(folder) {}
     }
 
-    private let model: URL
+    /// 途中で止まっても、次は書いた所から続ける。頼む文章が違えば、最初から書く。
+    @Test func continuesWriting() async throws {
+        let folder = try TemporaryFolder(), file = folder.url.appending(path: "a.gguf"), place = folder.url.appending(path: "model")
+        let tiny = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../Fixtures/tiny-bonsai.gguf")
+        try FileManager.default.copyItem(at: tiny, to: file)
+        try LocalModel.bonsai.prepare(file, in: place) { _ in }
+        let saved = folder.url.appending(path: "writing.json")
+        var options = LocalWriter.Options(for: .bonsai)
+        options.temperature = 0
+        options.answerTokens = 120
 
-    init() throws { model = try LocalWriterTests.folder.get().url }
+        /// 書いている途中の文章。stop 回目で止める。
+        func write(_ user: String, stop: Int = .max) async throws -> [String] {
+            let log = Log<String>(), control = GenerationControl()
+            do {
+                _ = try await LocalWriter.generate(
+                    model: .bonsai, in: place, prompt: Prompt(system: "abc", user: user), options: options, saved: saved, control: control) {
+                        guard case .writing(let text) = $0 else { return }
+                        log.add(text)
+                        if log.values.count == stop { control.cancel() }
+                    }
+            } catch is CancellationError {
+                #expect(stop != .max)
+            } catch LocalWriter.Failure.unfinished {}
+            return log.values
+        }
+        let first = try await write("光", stop: 20)
+        #expect(first.count == 20 && FileManager.default.fileExists(atPath: saved.path))
+        let again = try await write("音", stop: 1)
+        #expect(again[0].count < first[10].count)
+        let rest = try await write("光", stop: 1)
+        #expect(rest[0].hasPrefix(first[15]))
+        // 最後まで書いたら、次は最初から書く
+        _ = try await write("光")
+        #expect(!FileManager.default.fileExists(atPath: saved.path))
+        withExtendedLifetime(folder) {}
+    }
+}
 
-    private var lesson: (lesson: Lesson, transcript: Transcript) {
-        let lesson = Lesson(date: day("2027-04-12"), period: 2, subject: "理科", startedAt: Date(), marks: [165])
+/// モデルに読ませる短い授業
+private struct LightLesson {
+    let headings = SubjectTemplate.headings(for: "理科", in: SubjectTemplate.standard)
+    let lesson = Lesson(date: day("2027-04-12"), period: 2, subject: "理科", startedAt: Date(), marks: [165])
+    let nextLesson = day("2027-04-15")
+    let transcript: Transcript
+
+    init() {
         let lines: [(Double, Speaker, String)] = [
             (0, .teacher, "はい、始めます。今日は教科書の142ページ、光の性質に入ります。"),
             (160, .teacher, "光はまっすぐ進みます。これを光の直進と言います。テストに出すので線を引いてください。"),
@@ -94,28 +145,77 @@ struct LocalWriterTests {
             (2610, .teacher, "宿題です。ワークの24ページから26ページ、来週の月曜日に集めます。"),
             (2820, .teacher, "次回は凸レンズをやります。定規を持ってきてください。"),
         ]
-        return (lesson, Transcript(utterances: lines.map { Utterance(start: $0.0, end: $0.0 + 20, speaker: $0.1, text: $0.2) }, complete: true))
+        transcript = Transcript(utterances: lines.map { Utterance(start: $0.0, end: $0.0 + 20, speaker: $0.1, text: $0.2) }, complete: true)
     }
+
+    var source: MinutesSource {
+        PromptBuilder.source(lesson: lesson, transcript: transcript, headings: headings, words: ["反射", "乱反射"], nextLesson: nextLesson)
+    }
+
+    func body(of result: MinutesText.Generated) -> String {
+        let passages = PromptBuilder.passages(lesson: lesson, transcript: transcript, nextLesson: nextLesson)
+        return ScheduleCheck.correct(result.body, passages: passages, on: lesson.date)
+    }
+}
+
+/// 9B のモデルで実際に議事録を作る。BONSAI_GGUF にモデルの場所がある時だけ行う。
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["BONSAI_GGUF"] != nil))
+struct BonsaiWriterTests {
+    @Test(.timeLimit(.minutes(20))) func writesMinutes() async throws {
+        let folder = try TemporaryFolder(), file = folder.url.appending(path: "a.gguf"), place = folder.url.appending(path: "model")
+        try FileManager.default.copyItem(at: URL(filePath: ProcessInfo.processInfo.environment["BONSAI_GGUF"] ?? ""), to: file)
+        try LocalModel.bonsai.verify(file)
+        try LocalModel.bonsai.prepare(file, in: place) { _ in }
+        let light = LightLesson(), prompt = PromptBuilder.build(light.source, for: .bonsai)
+        let start = Date(), written = Log<Date>()
+        let output = try await LocalWriter.generate(
+            model: .bonsai, in: place, prompt: prompt, options: .init(for: .bonsai), control: GenerationControl()
+        ) { progress in
+            if case .writing = progress { written.add(Date()) }
+        }
+        print(output)
+        let waiting = Int((written.values.first ?? start).timeIntervalSince(start))
+        print("議事録: 書き始めるまで \(waiting)秒、書き終わるまで \(Int(Date().timeIntervalSince(start)))秒")
+        let result = try MinutesText.parse(output, headings: light.headings, subject: "理科"), body = light.body(of: result)
+        #expect(MinutesText.sections(of: body).map(\.heading) == light.headings)
+        #expect(body.contains("反射の法則") && body.contains("乱反射") && result.title != "理科の授業")
+        #expect(MinutesText.sections(of: body).first { $0.heading == SubjectTemplate.questions }?.lines.first?.hasPrefix("- Q:") == true)
+        #expect(HomeworkExtractor.items(in: body).map(\.due) == [day("2027-04-19")])
+        withExtendedLifetime(folder) {}
+    }
+}
+
+/// 軽いモデルで実際に議事録を作る。MINUTES_GGUF にモデルの場所がある時だけ行う。
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["MINUTES_GGUF"] != nil))
+struct LocalWriterTests {
+    /// 変換は 1 回だけ行う
+    private static let folder = Result {
+        let folder = try TemporaryFolder()
+        let source = URL(filePath: ProcessInfo.processInfo.environment["MINUTES_GGUF"] ?? "")
+        try LocalModel.lfm3.verify(source)
+        try LocalModel.lfm3.prepare(source, in: folder.url) { _ in }
+        return folder
+    }
+
+    private let model: URL
+
+    init() throws { model = try LocalWriterTests.folder.get().url }
 
     /// GPU がない Mac では 10 分を超えることがある
     @Test(.timeLimit(.minutes(20))) func writesMinutes() async throws {
-        var options = LocalWriter.Options()
+        var options = LocalWriter.Options(for: .lfm3)
         options.thinkingTokens = 300
         options.isFinished = { MinutesText.isStartingOver($0) }
-        let (lesson, transcript) = lesson
-        let headings = SubjectTemplate.headings(for: "理科", in: SubjectTemplate.standard)
-        let prompt = PromptBuilder.build(PromptBuilder.source(
-            lesson: lesson, transcript: transcript, headings: headings, words: ["反射", "乱反射"], nextLesson: day("2027-04-15")))
+        let light = LightLesson(), prompt = PromptBuilder.build(light.source, for: .lfm3)
         let start = Date(), log = Log<GenerationProgress>()
-        let output = try await LocalWriter.generate(model: model, prompt: prompt, options: options, control: GenerationControl()) { log.add($0) }
+        let output = try await LocalWriter.generate(
+            model: .lfm3, in: model, prompt: prompt, options: options, control: GenerationControl()) { log.add($0) }
         print(output)
         print("議事録: \(Int(Date().timeIntervalSince(start)))秒")
-        let result = try MinutesText.parse(output, headings: headings, subject: "理科")
+        let result = try MinutesText.parse(output, headings: light.headings, subject: "理科")
         #expect(MinutesText.sections(of: result.body).map(\.heading).starts(with: ["要点", "授業の流れ"]))
         #expect(result.body.contains("反射の法則"))
-        let passages = PromptBuilder.passages(lesson: lesson, transcript: transcript, nextLesson: day("2027-04-15"))
-        let body = ScheduleCheck.correct(result.body, passages: passages, on: lesson.date)
-        #expect(HomeworkExtractor.items(in: body).contains { $0.due == day("2027-04-19") })
+        #expect(HomeworkExtractor.items(in: light.body(of: result)).contains { $0.due == day("2027-04-19") })
 
         // 考えていることと書いている文章が、少しずつ長くなりながら届く
         let thoughts = log.values.compactMap { progress -> String? in if case .thinking(let text, _) = progress { text } else { nil } }
@@ -129,7 +229,7 @@ struct LocalWriterTests {
         let control = GenerationControl()
         let short = Prompt(system: "", user: "光の性質を説明してください。")
         await #expect(throws: CancellationError.self) {
-            _ = try await LocalWriter.generate(model: model, prompt: short, options: .init(), control: control) { progress in
+            _ = try await LocalWriter.generate(model: .lfm3, in: model, prompt: short, options: .init(for: .lfm3), control: control) { progress in
                 if case .thinking = progress { control.cancel() }
             }
         }
@@ -192,14 +292,28 @@ struct HaasFileTests {
         try await check(audio)
     }
 
-    @Test(.timeLimit(.minutes(20))) func stopsWhenCancelled() async throws {
+    /// 止まった時に書いておいた所から、続きを聞く
+    @Test(.timeLimit(.minutes(20))) func continuesAfterStopping() async throws {
         let recording = try RecordingFile(url: folder.url.appending(path: "a.caf"))
-        try read(as: RecordingFile.format) { try recording.append($0) }
+        // 初めの 4 つに区切った分を聞き終えた後に止める
+        for _ in 0..<5 { try read(as: RecordingFile.format) { try recording.append($0) } }
         try recording.finish()
-        let control = GenerationControl(), audio = folder.url.appending(path: "a.caf")
+        let control = GenerationControl(), audio = folder.url.appending(path: "a.caf"), saved = folder.url.appending(path: "hearing.json")
+        let heard = Log<SpeechEngine.Piece>()
         await #expect(throws: CancellationError.self) {
-            _ = try await LocalTranscriber.transcribe(audio, weights: weights, options: .init(), control: control) { _, _ in control.cancel() }
+            _ = try await LocalTranscriber.transcribe(audio, weights: weights, options: .init(), saved: saved, control: control) { _, pieces in
+                pieces.forEach(heard.add)
+                if !pieces.isEmpty { control.cancel() }
+            }
         }
+        let ratios = Log<Double>()
+        let pieces = try await LocalTranscriber.transcribe(audio, weights: weights, options: .init(), saved: saved, control: GenerationControl()) { ratio, _ in
+            ratios.add(ratio)
+        }
+        #expect(!heard.values.isEmpty && Array(pieces.prefix(heard.values.count)) == heard.values)
+        #expect(ratios.values.first ?? 0 > 0.3 && pieces.count == 10)
+        // 2 つの文と、その後の間を合わせた長さごとに、同じ文が来る
+        #expect(zip(pieces, pieces.dropFirst(2)).allSatisfy { abs($1.start - $0.start - 17.84) < 0.5 })
     }
 }
 

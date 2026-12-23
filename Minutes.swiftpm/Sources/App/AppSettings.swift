@@ -7,7 +7,7 @@ enum SummaryEngine: String, Codable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .local: "端末内 (LFM)"
+        case .local: "端末内"
         case .openAI: "OpenAI"
         case .groq: "Groq"
         }
@@ -30,7 +30,7 @@ struct AppSettings: Codable, Equatable {
 
     /// 録音中にも文字起こしを表示する
     var liveTranscription = true
-    /// 授業の後の文字起こしで、「えー」「あのー」などを書かない（文字起こしのモデルを入れた時だけ）
+    /// 授業の後の文字起こしで、「えー」「あのー」などを見せない（文字起こしのモデルで聞いたものだけ）
     var omitsFillers = true
     /// 授業が終わってから録音を止めるまでの分
     var stopMargin = 3
@@ -38,7 +38,9 @@ struct AppSettings: Codable, Equatable {
     /// 録音が終わったら議事録まで自動で作る
     var autoSummary = true
     var engine = SummaryEngine.local
-    /// 考えてから書く。遅いが、締切の日付や聞き間違いに強い。
+    /// 端末内で議事録を書くモデル
+    var writer = WriterModel.bonsai
+    /// 考えてから書く（LFM3 だけ）。遅いが、締切の日付や聞き間違いに強い。
     var thinks = true
     var openAIModel = OpenAIWriter.defaultModel
     var groqModel = GroqWriter.defaultModel
@@ -73,6 +75,7 @@ extension AppSettings {
         try read(.stopMargin, &stopMargin)
         try read(.autoSummary, &autoSummary)
         try read(.engine, &engine)
+        try read(.writer, &writer)
         try read(.thinks, &thinks)
         try read(.openAIModel, &openAIModel)
         try read(.groqModel, &groqModel)
@@ -99,6 +102,7 @@ extension AppSettings {
         take(\.stopMargin)
         take(\.autoSummary)
         take(\.engine)
+        take(\.writer)
         take(\.thinks)
         take(\.openAIModel)
         take(\.groqModel)

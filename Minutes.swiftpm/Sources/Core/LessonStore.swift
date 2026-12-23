@@ -37,6 +37,8 @@ final class LessonStore {
         static let lesson = "lesson.json"
         static let transcript = "transcript.json"
         static let thinking = "thinking.txt"
+        static let hearing = "hearing.json"
+        static let writing = "writing.json"
         static let recording = "audio.caf"
         static let encoded = "audio.m4a"
     }
@@ -114,6 +116,19 @@ final class LessonStore {
         guard let url = transcriptURL(id) else { return }
         try JSONFile.write(transcript, to: url)
         onChange()
+    }
+
+    // MARK: 途中まで進んだ分
+
+    /// 文字起こしを、途中まで聞いた所
+    func hearingURL(_ id: String) -> URL? { folders[id]?.appending(path: Name.hearing) }
+    /// 議事録を、途中まで書いた所
+    func writingURL(_ id: String) -> URL? { folders[id]?.appending(path: Name.writing) }
+
+    /// 最後までできたか、最初からやり直す時に消す
+    func discard(_ file: URL?) {
+        guard let file, FileManager.default.fileExists(atPath: file.path) else { return }
+        try? FileManager.default.removeItem(at: file)
     }
 
     // MARK: AI が考えたこと

@@ -21,6 +21,7 @@ enum LocalWriter {
     struct Options: Sendable {
         var temperature = 0.1
         var topK = 50
+        var topP = 1.0
         var repeatPenalty = 1.1
         /// 考える長さの上限。0 なら考えずに書く。
         /// 上限がないと、1.7B のモデルは下書きを繰り返して答えに進まないことがある。
@@ -28,90 +29,132 @@ enum LocalWriter {
         var answerTokens = 4000
         /// 途中まで書いた答えを見て、もう十分なら true を返す
         var isFinished: @Sendable (String) -> Bool = { _ in false }
+
+        init(for chat: LocalModel.Chat) {
+            guard chat == .bonsai else { return }
+            // 考えさせると、同じことを繰り返して答えに進まないことがあり、考えなくても LFM3 より正確に書ける
+            thinkingTokens = 0
+            temperature = 0.3
+            topK = 20
+            topP = 0.8
+            repeatPenalty = 1
+        }
+    }
+
+    /// 途中まで書いた所を、ファイルに書いておく時の形
+    private struct Written: Codable {
+        /// モデルと、頼んだ文章の目印。違えば、続きからは書けない。
+        var key: String
+        /// 頼んだ文章の後に、これまでに書いたトークン
+        var tokens: [Int] = []
+        /// そのうち、考えた所の数。答えを書き始めるまでは nil。
+        var thinking: Int?
     }
 
     private static let queue = DispatchQueue(label: "local-writer", qos: .userInitiated)
     /// 書いている途中の文章を、何トークンごとに知らせるか
     private static let interval = 4
+    /// 何トークンごとに、ファイルに書いておくか
+    private static let savingInterval = 64
 
     /// 考えた過程を除いた、答えの部分だけを返す。考えた過程は progress に渡す。
-    /// model は LocalModel.writer を使える形にしたフォルダ。
+    /// folder は model を使える形にして置いたフォルダ。
+    /// saved には途中まで書いた所を書いていき、同じ頼みの前の分があれば、その続きから書く。
     static func generate(
-        model: URL, prompt: Prompt, options: Options, control: GenerationControl,
+        model: LocalModel, in folder: URL, prompt: Prompt, options: Options, saved: URL? = nil, control: GenerationControl,
         progress: @escaping @Sendable (GenerationProgress) -> Void
     ) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 continuation.resume(with: Result {
-                    try autoreleasepool { try write(model: model, prompt: prompt, options: options, control: control, progress: progress) }
+                    try autoreleasepool {
+                        try write(model: model, in: folder, prompt: prompt, options: options, saved: saved, control: control, progress: progress)
+                    }
                 })
             }
         }
     }
 
     private static func write(
-        model: URL, prompt: Prompt, options: Options, control: GenerationControl, progress: @escaping (GenerationProgress) -> Void
+        model: LocalModel, in folder: URL, prompt: Prompt, options: Options, saved: URL?, control: GenerationControl,
+        progress: @escaping (GenerationProgress) -> Void
     ) throws -> String {
         progress(.loading)
+        let chat = model.chat ?? .lfm3
         let tokenizer: HFTokenizer
-        do { tokenizer = try HFTokenizer.load(directory: model) } catch { throw Failure.load(error.localizedDescription) }
+        do { tokenizer = try HFTokenizer.load(directory: folder) } catch { throw Failure.load(error.localizedDescription) }
         let ends = StopTokenResolver.resolve(
             tokenizer: tokenizer, eosToken: tokenizer.eosToken, generationConfigJSON: nil, configJSON: nil, extraTokens: [])
 
         let thinks = options.thinkingTokens > 0
-        let text = """
-            <|startoftext|><|im_start|>system
-            \(clean(prompt.system))<|im_end|>
-            <|im_start|>user
-            \(clean(prompt.user))<|im_end|>
-            <|im_start|>assistant
-            \(thinks ? "<think>\n" + prompt.thinking : "<think></think>")
-            """
-        let tokens = tokenizer.encode(text, addSpecialTokens: false)
+        let text = conversation(prompt, with: chat, thinks: thinks)
+        let question = tokenizer.encode(text, addSpecialTokens: false)
+        let key = Fingerprint.of(model.sha256 + text)
+        var written = saved.flatMap { try? JSONFile.read(Written.self, at: $0) }.flatMap { $0.key == key ? $0 : nil } ?? Written(key: key)
+        func save() {
+            // 書けなくても、議事録は書き続ける
+            if let saved { try? JSONFile.write(written, to: saved) }
+        }
         let reader = try TokenReader(
-            weights: LocalModel.writer.weights(in: model), limit: tokens.count + options.thinkingTokens + options.answerTokens + 64, control: control)
+            weights: model.weights(in: folder), limit: question.count + options.thinkingTokens + options.answerTokens + 64, control: control)
+        let tokens = question + written.tokens
         var logits = try reader.read(tokens) { progress(.reading(Double($0) / Double(tokens.count))) }
 
         var parameters = GenerationParameters()
         parameters.temperature = options.temperature
         parameters.topK = options.topK
-        parameters.topP = 1
+        parameters.topP = options.topP
         parameters.minP = 0
         parameters.repetitionPenalty = options.repeatPenalty
         var sampler = TokenSampler(parameters: parameters)
-        var written: [Int] = []
         func next() -> Int {
-            let token = sampler.sample(logits: &logits, previousTokens: written)
-            written.append(token)
-            return token
+            while true {
+                var scores = logits
+                let token = sampler.sample(logits: &scores, previousTokens: written.tokens)
+                // Bonsai の元のモデルは中国語が得意で、「开」のような中国の漢字が混ざることがある
+                if chat == .bonsai, logits[token] > -Float.infinity, isForeign(tokenizer.decode([token], skipSpecialTokens: true)) {
+                    logits[token] = -Float.infinity
+                    continue
+                }
+                return token
+            }
+        }
+        /// 選んだトークンを読ませて、次の点数を求める
+        func add(_ new: [Int]) throws {
+            written.tokens += new
+            logits = try reader.read(new)
+            if written.tokens.count % savingInterval == 0 { save() }
         }
 
         if thinks {
             let close = tokenizer.tokenID(for: "</think>")
             let thought = StreamingDetokenizer(tokenizer: tokenizer)
-            var count = 0
-            func report() { progress(.thinking(prompt.thinking + thought.text, Double(count) / Double(options.thinkingTokens))) }
+            for token in written.tokens.prefix(written.thinking ?? written.tokens.count) where token != close { _ = thought.append(token) }
+            func report() {
+                progress(.thinking(prompt.thinking + thought.text, min(Double(written.tokens.count) / Double(options.thinkingTokens), 1)))
+            }
             report()
-            while true {
+            while written.thinking == nil {
                 let token = next()
-                if count >= options.thinkingTokens || ends.contains(token) {
+                if written.tokens.count >= options.thinkingTokens || ends.contains(token) {
                     // 考えるのを打ち切って、答えを書かせる
-                    logits = try reader.read(tokenizer.encode("\n</think>\n\n", addSpecialTokens: false))
-                    break
+                    try add(tokenizer.encode("\n</think>\n\n", addSpecialTokens: false))
+                    written.thinking = written.tokens.count
+                } else {
+                    try add([token])
+                    if token == close { written.thinking = written.tokens.count } else { _ = thought.append(token) }
+                    if written.tokens.count % interval == 0 { report() }
                 }
-                logits = try reader.read([token])
-                if token == close { break }
-                _ = thought.append(token)
-                count += 1
-                if count % interval == 0 { report() }
             }
             _ = thought.flush()
             report()
         }
 
         let answer = StreamingDetokenizer(tokenizer: tokenizer)
-        for count in 0..<options.answerTokens {
-            let token = next()
+        let start = written.thinking ?? 0
+        for token in written.tokens.dropFirst(start) { _ = answer.append(token) }
+        while written.tokens.count - start < options.answerTokens {
+            let token = next(), count = written.tokens.count - start
             if ends.contains(token) {
                 _ = answer.flush()
                 return answer.text
@@ -119,9 +162,35 @@ enum LocalWriter {
             _ = answer.append(token)
             if count % 20 == 0, options.isFinished(answer.text) { return answer.text }
             if count % interval == 0 { progress(.writing(answer.text)) }
-            logits = try reader.read([token])
+            try add([token])
         }
+        // 続きから書いても終わらないので、次は最初から書く
+        if let saved { try? FileManager.default.removeItem(at: saved) }
         throw Failure.unfinished
+    }
+
+    /// モデルごとの形で、答えを書き始める所までの会話にする
+    private static func conversation(_ prompt: Prompt, with chat: LocalModel.Chat, thinks: Bool) -> String {
+        let messages = """
+            <|im_start|>system
+            \(clean(prompt.system))<|im_end|>
+            <|im_start|>user
+            \(clean(prompt.user))<|im_end|>
+            <|im_start|>assistant
+
+            """
+        let start = thinks ? "<think>\n" + prompt.thinking : ""
+        switch chat {
+        case .lfm3: return "<|startoftext|>" + messages + (thinks ? start : "<think></think>")
+        case .bonsai: return messages + (thinks ? start : "<think>\n\n</think>\n\n")
+        }
+    }
+
+    /// 日本語では使わない漢字があるか。日本の文字コードに入っているかで見分ける。
+    private static func isForeign(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            0x3400...0x9FFF ~= scalar.value && String(Character(scalar)).data(using: .shiftJIS) == nil
+        }
     }
 
     /// 文字起こしに紛れた制御用の記号で、指示が書き換わらないようにする

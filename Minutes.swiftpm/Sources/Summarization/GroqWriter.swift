@@ -54,13 +54,16 @@ struct GroqWriter {
 
     private let model: String
     private let client: CloudClient
+    private let saved: URL?
     private let progress: @Sendable (GenerationProgress) -> Void
 
+    /// saved には、分けて読ませた返事を書いていき、同じ頼みの前の返事があれば、もう送らずにそれを使う。
     init(
-        model: String, key: String, session: URLSession = .shared, interval: Double = CloudClient.interval,
+        model: String, key: String, session: URLSession = .shared, interval: Double = CloudClient.interval, saved: URL? = nil,
         progress: @escaping @Sendable (GenerationProgress) -> Void
     ) {
         self.model = model
+        self.saved = saved
         self.progress = progress
         let url = URL(string: "https://api.groq.com/openai/v1/chat/completions")!
         client = CloudClient(service: Reply.service, url: url, key: key, session: session, interval: interval)
@@ -99,12 +102,22 @@ struct GroqWriter {
     /// 分けた文字起こしを順に読ませて、書き出させた行を集める
     private func extract(_ parts: [MinutesSource], length: Int, _ notes: inout String) async throws -> [String] {
         var lines: [String] = []
+        // 頼んだ文章の目印ごとの、これまでの返事
+        var answers = saved.flatMap { try? JSONFile.read([String: String].self, at: $0) } ?? [:]
         for (index, part) in parts.enumerated() {
-            var latest = ""
+            let prompt = reading(part, length: length / parts.count), key = Fingerprint.of(model + prompt.system + prompt.user)
             let before = notes + "**文字起こしの \(index + 1)/\(parts.count) を読む**\n"
-            let text = try await ask(reading(part, length: length / parts.count), least: Room.writing) { reply in
-                latest = before + reply.thinking + "\n\n" + reply.answer
-                progress(.thinking(latest, Double(index) / Double(parts.count + 1)))
+            var latest = before + (answers[key] ?? "")
+            let text: String
+            if let answer = answers[key] {
+                text = answer
+            } else {
+                text = try await ask(prompt, least: Room.writing) { reply in
+                    latest = before + reply.thinking + "\n\n" + reply.answer
+                    progress(.thinking(latest, Double(index) / Double(parts.count + 1)))
+                }
+                answers[key] = text
+                if let saved { try? JSONFile.write(answers, to: saved) }
             }
             notes = latest + "\n\n"
             // 宿題などにも「★」を付けることがある。印は要点に入れる目印なので、元の行に付いている時だけ残す。

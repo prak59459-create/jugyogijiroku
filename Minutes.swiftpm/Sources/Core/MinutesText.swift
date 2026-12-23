@@ -80,7 +80,7 @@ enum MinutesText {
         }
         // 「### 要点」「### ## 要点」のように、見出しの記号を間違えることがある
         let names = headings + [SubjectTemplate.title]
-        text = PlainMath.convert(text).components(separatedBy: "\n").map { line -> String in
+        text = tidy(text).components(separatedBy: "\n").map { line -> String in
             guard let match = line.wholeMatch(of: #/(?:#{1,6}\s+)*#{2,6}\s+(.+)/#) else { return times(line) }
             let name = String(match.1)
             return names.contains { same($0, name) } ? "## \(name)" : line
@@ -99,7 +99,7 @@ enum MinutesText {
             let lines = found.first { !$0.isEmpty } ?? ["なし"]
             if same(heading, SubjectTemplate.homework) {
                 // 次の授業の内容を、宿題にも書くことがある
-                let homework = lines.filter { !$0.contains(#/^\s*[-*]\s*(?:\[[ xX]\]\s*)?次回\s*[:：]/#) }
+                let homework = lines.filter { !$0.contains(#/^\s*[-*]\s*(?:\[[ xX]\]\s*)?次回\s*[:：]/#) }.map(checkBox)
                 return homework.isEmpty ? ["なし"] : homework
             }
             if same(heading, SubjectTemplate.questions) { return questions(lines.flatMap(questionAndAnswer)) }
@@ -114,6 +114,33 @@ enum MinutesText {
         }
         let titles = lines(for: SubjectTemplate.title) + parts.joined().filter { $0.hasPrefix("# ") }
         return Generated(title: title(from: titles, subject: subject) ?? "\(subject)の授業", body: body(from: result))
+    }
+
+    /// 数式を読める文字に直し、「3 つの x の値」のように、数字や 1 文字の記号と日本語の間に入った空白を詰める。
+    /// 「just は」のような英単語の前後は、読みやすいので残す。
+    static func tidy(_ text: String) -> String {
+        let characters = Array(PlainMath.convert(text))
+        return String(characters.indices.filter { !isNeedlessSpace($0, in: characters) }.map { characters[$0] })
+    }
+
+    private static func isNeedlessSpace(_ index: Int, in characters: [Character]) -> Bool {
+        guard characters[index] == Character(" "), index > 0, index + 1 < characters.count else { return false }
+        /// next は、空白と反対側の隣
+        func isShort(_ place: Int, next: Int) -> Bool {
+            let character = characters[place]
+            guard character.isASCII else { return false }
+            if character.isNumber { return true }
+            guard character.isLetter else { return false }
+            guard characters.indices.contains(next) else { return true }
+            // 「Q: 質問 A: 答え」「教科書 p.58」の区切りは残す
+            return !(characters[next].isASCII && characters[next].isLetter) && !":：.".contains(characters[next])
+        }
+        return (isJapanese(characters[index - 1]) && isShort(index + 1, next: index + 2))
+            || (isShort(index - 1, next: index - 2) && isJapanese(characters[index + 1]))
+    }
+
+    private static func isJapanese(_ character: Character) -> Bool {
+        character.unicodeScalars.allSatisfy { 0x3041...0x30FF ~= $0.value || 0x3400...0x9FFF ~= $0.value }
     }
 
     /// 小さいモデルは、書き終えた後にもう一度書くことがある。
@@ -141,10 +168,16 @@ enum MinutesText {
         return copies
     }
 
-    /// 「- [ ] なし（期限: 不明）」「- 今日は宿題はありません。」のような行を「なし」に揃える
+    /// 「- [ ] なし（期限: 不明）」「- 今日は宿題はありません。」「- 宿題なし」のような行を「なし」に揃える
     private static func none(_ line: String) -> String {
-        let pattern = #/^\s*(?:[-*]\s*)?(?:\[[ xX]\]\s*)?(?:(?:今日|今回|本日)は、?)?(?:宿題は)?(?:特に)?(?:なし|ありません|ないです)[。\s]*(?:（[^）]*）)?[。\s]*$/#
+        let pattern = #/^\s*(?:[-*]\s*)*(?:\[[ xX]\]\s*)?(?:(?:今日|今回|本日)は、?)?(?:宿題は?)?(?:特に)?(?:なし|不明|ありません|ないです)[。\s]*(?:（[^）]*）)?[。\s]*$/#
         return line.contains(pattern) ? "なし" : line
+    }
+
+    /// 宿題の行の頭を「- [ ] 」に揃える。四角を忘れたり、「- [ワーク]（期限: …）」と書いたりすることがある。
+    private static func checkBox(_ line: String) -> String {
+        let line = line.replacing(#/^([-*])\s*\[([^\[\]]{2,})\](?=\s*(?:[（(]|$))/#) { "\($0.1) \($0.2)" }
+        return line.replacing(#/^[-*]\s+(?!\[[ xX]\])/#, with: "- [ ] ")
     }
 
     /// 「- Q: 質問 A: 答え」のように続けて書かれた答えを、次の行に分ける

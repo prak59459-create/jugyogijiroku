@@ -246,6 +246,27 @@ struct HaasWordForm: Sendable {
         }
     }
 
+    /// 漢字、カタカナ、英字が、それぞれ続いている所
+    static func runs(of text: [Unicode.Scalar]) -> [Range<Int>] {
+        func kind(_ scalar: Unicode.Scalar) -> Int {
+            switch fold(scalar).value {
+            case 0x61...0x7A: 1
+            case 0x30A1...0x30FC: 2
+            case 0x3400...0x9FFF, 0x3005: 3
+            default: 0
+            }
+        }
+        var runs: [Range<Int>] = [], last = 0
+        for (index, scalar) in text.enumerated() {
+            let new = kind(scalar)
+            if new != 0 {
+                if new == last { runs[runs.count - 1] = runs[runs.count - 1].lowerBound..<index + 1 } else { runs.append(index..<index + 1) }
+            }
+            last = new
+        }
+        return runs
+    }
+
     private static func isKatakana(_ scalar: Unicode.Scalar) -> Bool { (0x30A1...0x30FA).contains(scalar.value) }
 
     /// index のすぐ前が、カタカナの言葉の途中か（伸ばす棒は、その前の文字で決める）

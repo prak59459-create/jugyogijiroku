@@ -117,6 +117,72 @@ enum PromptBuilder {
         return Prompt(system: system, user: parts.joined(separator: "\n\n"), thinking: thinking)
     }
 
+    /// 端末内のモデルに合わせた頼み方
+    static func build(_ source: MinutesSource, for chat: LocalModel.Chat) -> Prompt {
+        switch chat {
+        case .lfm3: build(source)
+        case .bonsai: guided(source)
+        }
+    }
+
+    // MARK: 見出しごとに書き方を伝える
+
+    private static let guidedSystem = """
+        あなたは日本の学校の授業の議事録を作る係です。文字起こしだけを根拠に、自然な日本語の Markdown で議事録を書きます。
+
+        決まり:
+        - 指定された見出しを、指定された名前と順番のまま「## 」で書く。前置き、あいさつ、作業の説明は書かない。
+        - 文字起こしにない事実は書かない。書くことがない見出しには「なし」とだけ書く。
+        - 日本の教科書や授業で使う言葉だけで書く。中国語の言葉は使わない。
+        - 文字起こしには聞き間違いがある。文脈と用語から正しい語が分かる時は直して書く。用語に近い言葉があれば、用語の書き方に直す。
+        - 「★」が付いた発言は必ず要点に入れる。
+        - 数式は「y = ax + b」「3/2」「x²」のように、そのまま読める文字で書く。
+        - 時刻は、文字起こしの行の初めにあるものを [12:34] の形で書く。
+        """
+
+    /// 標準の見出しの書き方。自分で足した見出しにはない。
+    private static let guides: [String: String] = [
+        SubjectTemplate.keyPoints: "特に大事なことを5つから8つの箇条書きにし、各行の終わりに根拠の時刻を付ける。",
+        SubjectTemplate.flow: "箇条書きにせず、授業の初めから終わりまでを、3つから6つの文を続けて書いてまとめる。",
+        "重要語句": "大事な言葉ごとに「- 言葉: 意味」の形で、先生の説明のとおりに書く。",
+        "実験・観察": "実験や観察のやり方、結果、分かったことを書く。",
+        "公式・法則": "式や法則と、その意味や使い方を書く。",
+        "公式・定理": "式や定理と、その意味や使い方を書く。",
+        "例題と解き方": "先生が解いた問題ごとに、問題、解き方の順番、答えを書く。",
+        "間違えやすい所": "先生が注意した間違いと、正しいやり方を書く。",
+        "作品と作者": "作品の名前、作者、先生が話した紹介を書く。",
+        "漢字・語句": "先生が読み方や意味を話した言葉を「- 言葉: 読み方や意味」の形で書く。",
+        "読み取りのポイント": "場面や登場人物の気持ちなどの読み取りと、その根拠になる言葉を書く。",
+        "人物・年号": "人物や年号ごとに「- 名前や年: したことや出来事」の形で書く。",
+        "背景と流れ": "出来事の原因、流れ、結果がつながるように書く。",
+        "単語・熟語": "授業に出た大事な英語を「- 英語: 日本語の意味」の形で書く。",
+        "文法": "文の形、意味、使い方を、先生が出した例文と一緒に書く。",
+        "本文のポイント": "教科書の本文の内容と、読む時に気を付けることを書く。",
+        "手順・操作": "操作や作業の手順を、順番に書く。",
+        "演習": "授業でやった問題や作業と、その答えやこつを書く。",
+        SubjectTemplate.questions: "生徒が先生に質問したことを、短いものも全部、質問ごとに「- Q: 質問」の行と「  - A: 先生の答え」の行で書く。",
+        SubjectTemplate.exam: "テストの日付と範囲を書く。",
+        SubjectTemplate.next: "次の授業でやることと、持ち物を書く。",
+        SubjectTemplate.supplement: "授業では話されていないが、理解の助けになる知識を2つか3つ書く。授業の感想やまとめは書かない。",
+        SubjectTemplate.title: "今日習った内容が分かる日本語の題名を15字以内で1つだけ書く。日付、時限、科目名は書かない。",
+    ]
+
+    /// Bonsai は長い指示も守れるので、見出しごとの書き方を並べて伝える
+    private static func guided(_ source: MinutesSource) -> Prompt {
+        let headings = source.headings + [SubjectTemplate.title]
+        let extra = source.schedule.isEmpty ? "" : "「\(schedule)」にない宿題も、"
+        let homework = "先生が出した宿題を、\(extra)1件ずつ別の行に「- [ ] 内容（期限: YYYY-MM-DD）」の形で短く書く。日付は文字起こしの（ ）の中のものを使い、期限が分からない時は「（期限: 不明）」と書く。テストは入れない。"
+        let ways = headings.compactMap { heading -> String? in
+            let way = heading == SubjectTemplate.homework ? homework : guides[heading]
+            return way.map { "- \(heading): \($0)" }
+        }
+        var parts = text(source)
+        if !source.schedule.isEmpty { parts.append("\(schedule):\n" + source.schedule.joined(separator: "\n")) }
+        parts.append("見出し:\n" + headings.map { "## \($0)" }.joined(separator: "\n"))
+        parts.append("この授業の議事録を1回だけ書いてください。見出しごとの書き方は次のとおりです。\n" + ways.joined(separator: "\n"))
+        return Prompt(system: guidedSystem, user: parts.joined(separator: "\n\n"))
+    }
+
     private static func text(_ source: MinutesSource) -> [String] {
         var parts = ["授業: \(source.lesson)", "\(source.title):\n" + source.lines.joined(separator: "\n")]
         if !source.words.isEmpty { parts.append("用語: " + source.words.joined(separator: "、")) }

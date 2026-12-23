@@ -211,7 +211,8 @@ private struct TranscriptView: View {
             Button(utterance.speaker.label) { toggleSpeaker(utterance) }
                 .tint(utterance.speaker == .teacher ? Color.secondary : .green)
                 .accessibilityHint("話した人を切り替えます")
-            Text(utterance.text).foregroundStyle(Paper.ink).textSelection(.enabled)
+            Text(model.settings.omitsFillers ? utterance.text : utterance.full ?? utterance.text)
+                .foregroundStyle(Paper.ink).textSelection(.enabled)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 16).padding(.vertical, 8)

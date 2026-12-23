@@ -3,6 +3,11 @@ import Foundation
 
 /// 端末内で使う GGUF モデル
 struct LocalModel: Sendable, Equatable {
+    /// 文章を書くモデルへの、話しかけ方
+    enum Chat: Sendable {
+        case lfm3, bonsai
+    }
+
     var name: String
     /// 利用条件などが書かれたページ
     var page: URL
@@ -12,16 +17,28 @@ struct LocalModel: Sendable, Equatable {
     var sha256: String
     /// 計算に使う形に変えてから置く。false なら、GGUF のまま読む。
     var isConverted: Bool
+    /// 文字起こしのモデルにはない
+    var chat: Chat? = nil
 
-    /// 議事録を書くモデル。考えてから答える LFM3-1.7B の 4bit 版。
-    static let writer = LocalModel(
+    /// 議事録を書くモデル。90 億個の重みを、どれも −1・0・+1 だけにして 2GB に収めたもの。
+    static let bonsai = LocalModel(
+        name: "Ternary Bonsai 2 9B",
+        page: URL(string: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf")!,
+        file: "Ternary-Bonsai-2-9B-PTQ1_0.gguf",
+        url: URL(string: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/82265ccc78ddaac4700286a35e9badcc32376dd9/Ternary-Bonsai-2-9B-PTQ1_0.gguf")!,
+        bytes: 1_997_486_976,
+        sha256: "3561df7ac7d26a71ffa991ac2db740b10841c3a350aa2676ccd3ff5d428b4e8b",
+        isConverted: false, chat: .bonsai)
+
+    /// 議事録を書く、軽いモデル。考えてから答える LFM3-1.7B の 4bit 版。
+    static let lfm3 = LocalModel(
         name: "LFM3-1.7B",
         page: URL(string: "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF")!,
         file: "LFM3-1.7B-QAD-Q4_0.gguf",
         url: URL(string: "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LFM3-1.7B-QAD-Q4_0.gguf")!,
         bytes: 1_049_615_680,
         sha256: "43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452",
-        isConverted: true)
+        isConverted: true, chat: .lfm3)
 
     /// 授業の後に、録音を文字にするモデル。日本語だけを扱う Haas-ja-v1.5 の 8bit 版。
     static let transcriber = LocalModel(
@@ -48,8 +65,7 @@ struct LocalModel: Sendable, Equatable {
             try Task.checkCancellation()
             hash.update(data: data)
         }
-        let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
-        guard digest == sha256 else { throw Failure.broken }
+        guard Fingerprint.text(hash.finalize()) == sha256 else { throw Failure.broken }
     }
 
     // MARK: 使える形にする
@@ -66,10 +82,38 @@ struct LocalModel: Sendable, Equatable {
         for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
             try FileManager.default.removeItem(at: file)
         }
-        guard isConverted else { return try FileManager.default.moveItem(at: gguf, to: weights(in: folder)) }
-        let tokenizer = try GGUFTokenizer.files(from: GGUFFile.open(gguf))
-        try tokenizer.tokenizerJSON.write(to: folder.appending(path: "tokenizer.json"))
-        try tokenizer.tokenizerConfigJSON.write(to: folder.appending(path: "tokenizer_config.json"))
-        try GGUFConverter.convert(gguf: gguf, to: weights(in: folder), progress: progress, isCancelled: { Task.isCancelled })
+        if chat != nil {
+            let tokenizer = try GGUFTokenizer.files(from: GGUFFile.open(gguf))
+            try tokenizer.tokenizerJSON.write(to: folder.appending(path: "tokenizer.json"))
+            try tokenizer.tokenizerConfigJSON.write(to: folder.appending(path: "tokenizer_config.json"))
+        }
+        if isConverted {
+            try GGUFConverter.convert(gguf: gguf, to: weights(in: folder), progress: progress, isCancelled: { Task.isCancelled })
+        } else {
+            try FileManager.default.moveItem(at: gguf, to: weights(in: folder))
+        }
+    }
+}
+
+/// 中身が同じかどうかを見分けるための、短い目印
+enum Fingerprint {
+    static func of(_ text: String) -> String { self.text(SHA256.hash(data: Data(text.utf8))) }
+    static func text(_ digest: SHA256.Digest) -> String { digest.map { String(format: "%02x", $0) }.joined() }
+}
+
+/// 議事録を書くモデルの選び方
+enum WriterModel: String, Codable, CaseIterable, Identifiable, Sendable {
+    /// 正確だが遅い
+    case bonsai
+    /// 軽くて速い
+    case lfm3
+
+    var id: String { rawValue }
+
+    var model: LocalModel {
+        switch self {
+        case .bonsai: .bonsai
+        case .lfm3: .lfm3
+        }
     }
 }

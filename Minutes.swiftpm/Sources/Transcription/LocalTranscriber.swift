@@ -15,23 +15,32 @@ enum LocalTranscriber {
         }
     }
 
+    /// 途中まで聞いた所を、ファイルに書いておく時の形
+    private struct Saved: Codable {
+        /// 聞いたモデルのフォルダの名前。違うモデルでは続きから聞けない。
+        var model: String
+        var progress: HaasTranscriber.Progress
+    }
+
     private static let queue = DispatchQueue(label: "local-transcriber", qos: .userInitiated)
 
-    /// weights は LocalModel.transcriber の GGUF
+    /// weights は LocalModel.transcriber の GGUF。
+    /// saved には途中まで聞いた所を書いていき、前の分があれば、その続きから聞く。
     static func transcribe(
-        _ url: URL, weights: URL, options: HaasTranscriber.Options, control: GenerationControl, progress: @escaping SpeechEngine.Progress
+        _ url: URL, weights: URL, options: HaasTranscriber.Options, saved: URL? = nil, control: GenerationControl,
+        progress: @escaping SpeechEngine.Progress
     ) async throws -> [SpeechEngine.Piece] {
         try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 continuation.resume(with: Result {
-                    try autoreleasepool { try listen(url, weights: weights, options: options, control: control, progress: progress) }
+                    try autoreleasepool { try listen(url, weights: weights, options: options, saved: saved, control: control, progress: progress) }
                 })
             }
         }
     }
 
     private static func listen(
-        _ url: URL, weights: URL, options: HaasTranscriber.Options, control: GenerationControl, progress: SpeechEngine.Progress
+        _ url: URL, weights: URL, options: HaasTranscriber.Options, saved: URL?, control: GenerationControl, progress: SpeechEngine.Progress
     ) throws -> [SpeechEngine.Piece] {
         guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false) else {
             throw AudioError.conversion
@@ -40,8 +49,15 @@ enum LocalTranscriber {
         let transcriber: HaasTranscriber
         do { transcriber = try HaasTranscriber(url: weights) } catch { throw Failure.load(error.localizedDescription) }
         let length = max(reader.duration, 1)
-        let sentences = try transcriber.transcribe(options) {
+        let model = weights.deletingLastPathComponent().lastPathComponent
+        let last = saved.flatMap { try? JSONFile.read(Saved.self, at: $0) }.flatMap { $0.model == model ? $0.progress : nil }
+        let start = last ?? HaasTranscriber.Progress()
+        if start.next > 0 { reader.skip(start.next) }
+        let sentences = try transcriber.transcribe(options, from: start) {
             try autoreleasepool { try samples(from: reader) }
+        } save: { latest in
+            // 書けなくても、聞き取りは続ける
+            if let saved { try? JSONFile.write(Saved(model: model, progress: latest), to: saved) }
         } checkpoint: { seconds, new in
             try control.checkpoint()
             // iPadOS に終了させられる前に、自分で止める
@@ -52,7 +68,7 @@ enum LocalTranscriber {
     }
 
     private static func pieces(_ sentences: [HaasTranscriber.Piece]) -> [SpeechEngine.Piece] {
-        sentences.map { SpeechEngine.Piece(text: $0.text, start: $0.start, end: $0.end, isFinal: true) }
+        sentences.map { SpeechEngine.Piece(text: $0.text, start: $0.start, end: $0.end, isFinal: true, full: $0.full, doubts: $0.doubts) }
     }
 
     private static func samples(from reader: AudioReader) throws -> [Float]? {

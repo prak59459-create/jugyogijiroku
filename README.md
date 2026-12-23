@@ -4,13 +4,13 @@
 
 ## iPad に入れる
 
-iPadOS 26 以降の iPad、App Store の最新の Swift Playground（4.7 以降）、4GB の空き容量が必要。
+iPadOS 26 以降の iPad、App Store の最新の Swift Playground（4.7 以降）、5GB の空き容量が必要。
 
 1. iPad の Safari でこのページを開き、Code > Download ZIP を押す。
 2. 「ファイル」アプリの「ダウンロード」で ZIP をタップして展開し、中の `Minutes.swiftpm` をタップする。
 3. Swift Playground で ▶︎ を押す。最初はビルドに数分かかる。
 4. アプリの「今日」で「保存先を選ぶ」を押し、「このiPad内」を選んで「開く」を押す。
-5. 「今日」に出る 2 つの「モデルを入れる」を押す。文字起こしのモデル（約 0.7GB）と、議事録を作るモデル（約 1GB）が入り、圏外でも使えるようになる。
+5. 「今日」に出る 2 つの「モデルを入れる」を押す。文字起こしのモデル（約 0.7GB）と、議事録を作るモデル（約 2GB）が入り、圏外でも使えるようになる。
 
 初めて録音する時に、マイクと音声認識を使ってよいか聞かれるので、どちらも許可する。断ってしまった時は、iPad の 設定 > アプリ > Playgrounds でオンにする。
 
@@ -29,9 +29,14 @@ AI から読み書きする時は、[server](server/README.md) を Cloudflare �
 
 ### 議事録を書く AI
 
-ふだんは、iPad の中のモデルが書く。アプリの 設定 > 外の AI でキーを入れると、次の AI にも書かせられる。送るのは名前を伏せた文字だけで、音声は送らない。
+ふだんは、iPad の中のモデルが書く。アプリの 設定 > 端末内の AI で選べる。
 
-- **Groq**: [キーを作る](https://console.groq.com/keys)と、無料の枠で使える。1 分に送れる長さが決まっているので、50 分の授業は 2 つから 4 つに分けて読ませ、数分かかる。Groq の規約で、使えるのは 18 歳以上。
+- **Ternary Bonsai 2 9B**: 標準のモデル。90 億個の重みを 2GB に収めたもので、正確に書ける。
+- **LFM3-1.7B**: 軽いモデル（約 1GB）。速いが、質問の見落としや聞き間違いが残りやすい。
+
+アプリの 設定 > 外の AI でキーを入れると、次の AI にも書かせられる。送るのは名前を伏せた文字だけで、音声は送らない。
+
+- **Groq**: [キーを作る](https://console.groq.com/keys)と、無料の枠で使える。1 分に送れる長さが決まっているので、50 分の授業は 2 つから 5 つに分けて読ませ、数分かかる。Groq の規約で、使えるのは 18 歳以上。
 - **OpenAI**: [キーを作る](https://platform.openai.com/api-keys)。使った分の料金がかかる。
 
 「録音の後の議事録を … で作る」をオンにすると、いつもその AI が書く。オフのままでも、議事録の「その他」の「議事録を作り直す」で選べる。
@@ -57,7 +62,7 @@ AI から読み書きする時は、[server](server/README.md) を Cloudflare �
 | 場所 | 内容 |
 |---|---|
 | `Minutes.swiftpm` | アプリ（Swift Playground で開く） |
-| `Minutes.swiftpm/Sources/Engine` | GGUF のモデルを動かす部分。[LocalLLM](https://github.com/prak59459-create/LocalLLM) から写し、LFM3 に対応させた。`Haas` は文字起こしのモデルの計算 |
+| `Minutes.swiftpm/Sources/Engine` | GGUF のモデルを動かす部分。[LocalLLM](https://github.com/prak59459-create/LocalLLM) から写し、LFM3 と Ternary Bonsai に対応させた。`Haas` は文字起こしのモデルの計算 |
 | `Minutes.swiftpm/Sources/Typing`、`Keyboard` | かな漢字変換と、アプリの中のキーボード |
 | `Tools` | 変換の辞書を作るスクリプト |
 | `server` | MCP サーバー (Cloudflare Workers) |
@@ -67,7 +72,9 @@ AI から読み書きする時は、[server](server/README.md) を Cloudflare �
 ## 使っているもの
 
 - [LocalLLM](https://github.com/prak59459-create/LocalLLM): GGUF のモデルを Swift と Metal だけで動かす部分
-- [LFM3-1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF)（LFM Open License v1.0）: 議事録を書くモデル。アプリには含めず、利用者がダウンロードする
+- [Ternary Bonsai 2 9B](https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf)（Apache License 2.0）: 議事録を書く標準のモデル。アプリには含めず、利用者がダウンロードする
+- [PrismML の llama.cpp](https://github.com/PrismML-Eng/llama.cpp)（MIT License）: 上のモデルの重みの並びと計算の手順を、Swift と Metal で書き直した
+- [LFM3-1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF)（LFM Open License v1.0）: 議事録を書く軽いモデル。アプリには含めず、利用者がダウンロードする
 - [Haas-ja-v1.5](https://huggingface.co/third-intelligence/Haas-ja-v1.5-GGUF)（Apache License 2.0）: 録音を文字にするモデル。アプリには含めず、利用者がダウンロードする
 - [Haas-ASR](https://github.com/third-intelligence/Haas-ASR)（Apache License 2.0。[全文](Minutes.swiftpm/Sources/Resources/haas-license.txt)）: 上のモデルを動かす公式のプログラム。用語を扱う部分を Swift で短く書き直した
 - [Mozc](https://github.com/google/mozc) の辞書（BSD 3-Clause ほか。[全文](Minutes.swiftpm/Sources/Resources/kana-license.txt)）: キーボードの変換に使う形に作り直したもの

@@ -9,6 +9,8 @@ final class HaasDecoder: @unchecked Sendable {
         var token: Int
         /// 聞こえた時刻（コマの番号）
         var frame: Int
+        /// ほかの文字と比べて、どのくらい確かか（0 から 1）
+        var trust: Float = 1
     }
 
     /// それまでの文字を覚えておく層
@@ -138,7 +140,7 @@ final class HaasDecoder: @unchecked Sendable {
             let (token, duration) = choose(input.values.pointer + frame * config.jointWidth, state, words, position)
             frame += duration
             guard token != config.blank else { continue }
-            labels.append(Label(token: token, frame: heard))
+            labels.append(Label(token: token, frame: heard, trust: trust(token, state)))
             repeats = last == heard ? repeats + 1 : 1
             last = heard
             advance(token, state)
@@ -161,6 +163,15 @@ final class HaasDecoder: @unchecked Sendable {
         guard HaasMath.indexOfMaximum(scores, labels) != config.blank else { return (config.blank, max(duration, 1)) }
         if let words { MiniMath.add(words.bonus(position).pointer, into: scores, count: config.vocabulary) }
         return (HaasMath.indexOfMaximum(scores, config.vocabulary), duration)
+    }
+
+    /// choose で選んだ文字の確率。点数を書きつぶすので、選んだ後に 1 回だけ呼ぶ。
+    private func trust(_ token: Int, _ state: State) -> Float {
+        let scores = state.scores.pointer, labels = config.vocabulary + 1
+        MiniVector.shift(scores, -scores[token], scores, labels)
+        MiniVector.exp(scores, scores, labels)
+        let sum = MiniVector.sum(scores, labels)
+        return sum.isFinite ? 1 / max(sum, 1) : 0
     }
 
     /// 書いた文字を覚え、次の文字の予測を作る

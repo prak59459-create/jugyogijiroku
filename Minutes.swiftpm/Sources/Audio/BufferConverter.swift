@@ -84,6 +84,12 @@ final class AudioReader: @unchecked Sendable {
         converter = try BufferConverter(from: file.processingFormat, to: format)
     }
 
+    /// 渡す形で数えて count 個目の音から読む。next を呼ぶ前に使う。
+    func skip(_ count: Int) {
+        let place = Double(count) * file.processingFormat.sampleRate / converter.output.sampleRate
+        file.framePosition = min(AVAudioFramePosition(place.rounded()), file.length)
+    }
+
     /// 終わりか失敗なら nil。失敗した時は error に理由が入る。
     func next() -> AVAudioPCMBuffer? {
         guard error == nil, !isFinished else { return nil }

@@ -31,12 +31,14 @@ final class Processor {
         case noAudio
         case noTranscript
         case noKey(SummaryEngine)
+        case noModel
 
         var errorDescription: String? {
             switch self {
             case .noAudio: "音声がありません。"
             case .noTranscript: "声を聞き取れませんでした。"
             case .noKey(let engine): "\(engine.label) の API キーを設定してください。"
+            case .noModel: "議事録を作るモデルを入れてください。"
             }
         }
     }
@@ -70,6 +72,8 @@ final class Processor {
     // MARK: 利用者の操作
 
     func request(_ work: Work, for id: String) {
+        // 頼まれた時は、最初からやり直す
+        if activity?.lessonID != id { model.lessons.discard(work == .transcribe ? model.lessons.hearingURL(id) : model.lessons.writingURL(id)) }
         requests.removeAll { $0.id == id && $0.work == work }
         requests.append((id, work))
         try? model.lessons.update(id) { $0.failure = nil }
@@ -272,8 +276,9 @@ final class Processor {
         if model.transcriber.state == .ready {
             let control = GenerationControl()
             self.control = control
-            let options = HaasTranscriber.Options(omitsFillers: model.settings.omitsFillers, words: glossary.hints(for: lesson.subject))
-            pieces = try await LocalTranscriber.transcribe(url, weights: model.transcriber.weights, options: options, control: control, progress: report)
+            let options = HaasTranscriber.Options(words: glossary.hints(for: lesson.subject))
+            pieces = try await LocalTranscriber.transcribe(
+                url, weights: model.transcriber.weights, options: options, saved: model.lessons.hearingURL(id), control: control, progress: report)
         } else {
             pieces = try await FileTranscriber.transcribe(url, words: glossary.words(for: lesson.subject), progress: report)
         }
@@ -281,6 +286,7 @@ final class Processor {
         let utterances = pieces.map(Processor.corrector(glossary, for: model.lessons.lessons[id] ?? lesson))
         guard !utterances.isEmpty else { throw Failure.noTranscript }
         try model.lessons.save(Transcript(utterances: utterances, complete: true), for: id)
+        model.lessons.discard(model.lessons.hearingURL(id))
         try model.lessons.update(id) { $0.stage = model.library.minutes[id] == nil ? .transcribed : .summarized }
     }
 
@@ -288,8 +294,13 @@ final class Processor {
     private nonisolated static func corrector(_ glossary: Glossary, for lesson: Lesson) -> @Sendable (SpeechEngine.Piece) -> Utterance {
         let words = glossary.words(for: lesson.subject)
         return { piece in
-            let text = KanjiNumber.arabic(in: glossary.correct(piece.text, subject: lesson.subject), except: words)
-            return Utterance(start: piece.start, end: piece.end, speaker: lesson.speaker(at: piece.start), text: text)
+            func fix(_ text: String) -> String { KanjiNumber.arabic(in: glossary.correct(text, subject: lesson.subject), except: words) }
+            let text = fix(piece.text), full = piece.full.map(fix)
+            // 直した言葉には、もう印を付けない
+            let doubts = piece.doubts.filter { text.contains($0) }
+            return Utterance(
+                start: piece.start, end: piece.end, speaker: lesson.speaker(at: piece.start), text: text,
+                full: full == text ? nil : full, doubts: doubts.isEmpty ? nil : doubts)
         }
     }
 
@@ -318,28 +329,33 @@ final class Processor {
         let report: @Sendable (GenerationProgress) -> Void = { [weak self] progress in
             Task { @MainActor [weak self] in self?.wrote(progress, of: id, names) }
         }
-        let output: String
+        let output: String, saved = model.lessons.writingURL(id)
         switch engine {
         case .local:
+            guard let writer = model.readyWriter, let chat = writer.model.chat else { throw Failure.noModel }
             let control = GenerationControl()
             self.control = control
-            var options = LocalWriter.Options()
+            var options = LocalWriter.Options(for: chat)
             if !settings.thinks { options.thinkingTokens = 0 }
             options.isFinished = { MinutesText.isStartingOver($0) }
             output = try await LocalWriter.generate(
-                model: model.writer.folder, prompt: PromptBuilder.build(source), options: options, control: control, progress: report)
+                model: writer.model, in: writer.folder, prompt: PromptBuilder.build(source, for: chat), options: options, saved: saved,
+                control: control, progress: report)
         case .openAI, .groq:
             guard let key = engine.key.flatMap(Keychain.read) else { throw Failure.noKey(engine) }
             show(id, "\(engine.label) で議事録を書いています")
             let masked = source.map(names.mask)
             if engine == .groq {
-                output = names.unmask(try await GroqWriter(model: settings.groqModel, key: key, progress: report).write(masked))
+                let writer = GroqWriter(model: settings.groqModel, key: key, saved: saved, progress: report)
+                output = names.unmask(try await writer.write(masked))
             } else {
                 let prompt = PromptBuilder.build(masked)
                 output = names.unmask(try await OpenAIWriter.generate(prompt: prompt, model: settings.openAIModel, key: key, progress: report))
             }
         }
         try Task.checkCancellation()
+        // 最後まで書いたので、使えない議事録だった時も、次は最初から書く
+        model.lessons.discard(saved)
 
         let result = try MinutesText.parse(output, headings: headings, subject: lesson.subject)
         let passages = PromptBuilder.passages(lesson: lesson, transcript: transcript, nextLesson: nextLesson)
@@ -360,7 +376,7 @@ final class Processor {
         switch progress {
         case .loading, .reading, .waiting: break
         case .thinking(let text, _): draft?.thinking = names.unmask(text)
-        case .writing(let text): draft?.minutes = PlainMath.convert(names.unmask(text))
+        case .writing(let text): draft?.minutes = MinutesText.tidy(names.unmask(text))
         }
     }
 }

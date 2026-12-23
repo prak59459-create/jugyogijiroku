@@ -124,6 +124,7 @@ struct TinyHaasTests {
         let labels = try HaasDecoder(model: model).decode(output, mode: 0)
         #expect(labels.map(\.token) == tokens["verbatim"])
         #expect(labels.allSatisfy { (0..<output.frames).contains($0.frame) } && zip(labels, labels.dropFirst()).allSatisfy { $0.frame <= $1.frame })
+        #expect(labels.allSatisfy { $0.trust > 0 && $0.trust <= 1 } && Set(labels.map(\.trust)).count > 1)
     }
 
     /// 音声を少しずつ渡しても、まとめて渡しても同じ結果になる
@@ -147,6 +148,32 @@ struct TinyHaasTests {
         }
         #expect(results[0] == results[1] && !results[0].isEmpty)
         #expect(zip(results[0], results[0].dropFirst()).allSatisfy { $0.start <= $1.start } && results[0].allSatisfy { $0.start < $0.end })
+    }
+
+    /// 途中で止まっても、書いておいた所から続ければ、通して聞いた時と同じになる
+    @Test func continuesHalfway() throws {
+        let transcriber = try HaasTranscriber(url: url)
+        let long = (0..<30).flatMap { index in samples.map { $0 * (index % 4 == 3 ? 0.001 : 1) } }
+        func hear(from start: HaasTranscriber.Progress, save: (HaasTranscriber.Progress) -> Void) throws -> [HaasTranscriber.Piece] {
+            var rest: [Float]? = Array(long[start.next...]), shown: [HaasTranscriber.Piece] = []
+            let pieces = try transcriber.transcribe(.init(group: 1), from: start) {
+                defer { rest = nil }
+                return rest
+            } save: {
+                save($0)
+            } checkpoint: {
+                shown += $1
+            }
+            #expect(shown == pieces.dropLast())
+            return pieces
+        }
+        var saved: [HaasTranscriber.Progress] = []
+        let whole = try hear(from: .init()) { saved.append($0) }
+        #expect(saved.count > 2 && saved.last?.next == long.count)
+        for progress in saved {
+            let copy = try JSONDecoder().decode(HaasTranscriber.Progress.self, from: JSONEncoder().encode(progress))
+            #expect(try hear(from: copy) { _ in } == whole)
+        }
     }
 
     @Test func stopsHalfway() throws {
@@ -194,6 +221,26 @@ struct HaasSplitTests {
         // 英語の途中で区切れた時だけ、間に空白を入れる
         #expect(split(text("We use"), text("light", start: 7)).map(\.text) == ["We use light"])
         #expect(split(text("光と"), text("light", start: 3)).map(\.text) == ["光とlight"])
+    }
+
+    /// 「えー」などを省いた文と一緒に、省かなかった文も作る
+    @Test func keepsWhatWasOmitted() {
+        #expect(text("光は直進します").restoring(text("えー光はあのー直進しますね")).string == "えー光はあのー直進しますね")
+        // 省いた所のほかは、書き方が違っても、元の文のまま
+        #expect(text("光は直進します").restoring(text("えー光が直新します")).string == "えー光は直進します")
+        let all = text("えー光は直進します。あの鏡です。えーと"), short = HaasText(
+            scalars: Array("光は直進します。鏡です。".unicodeScalars), frames: Array(2...9) + Array(12...15))
+        let pieces = HaasTranscriber.split(short, full: all, secondsPerFrame: 0.08)
+        #expect(pieces.map(\.text) == ["光は直進します。", "鏡です。"] && pieces.map(\.full) == ["えー光は直進します。", "あの鏡です。えーと"])
+        #expect(HaasTranscriber.split(short, full: short, secondsPerFrame: 0.08).allSatisfy { $0.full == nil })
+    }
+
+    /// 自信がない文字を含む言葉を、言葉ごと選ぶ
+    @Test func findsDoubtfulWords() {
+        var heard = text("入射角と反射角は、レンズで等しい。We use light。")
+        for (index, scalar) in heard.scalars.enumerated() where "射と等しu".unicodeScalars.contains(scalar) && index > 3 { heard.trusts[index] = 0.3 }
+        let pieces = HaasTranscriber.split(heard, secondsPerFrame: 0.08)
+        #expect(pieces.map(\.doubts) == [["反射角", "等"], ["use"]])
     }
 }
 

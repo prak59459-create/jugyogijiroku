@@ -15,7 +15,10 @@ concurrency:
 env:
   MODEL_SHA: 43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452
   MODEL_URL: https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LFM3-1.7B-QAD-Q4_0.gguf
+  SPEECH_SHA: c404b511ed429131c60292aaea0d5f66d7fcf6dbfa29b56fffe2ed69becfa690
   SPEECH_URL: https://huggingface.co/third-intelligence/Haas-ja-v1.5-GGUF/resolve/eee41edbda83f73f995d07d05a6e4444dbb32255/haas-ja-v1.5-q8_0.gguf
+  BONSAI_SHA: 3561df7ac7d26a71ffa991ac2db740b10841c3a350aa2676ccd3ff5d428b4e8b
+  BONSAI_URL: https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/82265ccc78ddaac4700286a35e9badcc32376dd9/Ternary-Bonsai-2-9B-PTQ1_0.gguf
 
 jobs:
   server:
@@ -45,15 +48,20 @@ jobs:
       - name: Swift とモデルを取得
         run: |
           mkdir swift
-          curl -fsSL --retry 3 "$MODEL_URL" -o model.gguf & model=$!
-          curl -fsSL --retry 3 "$SPEECH_URL" -o speech.gguf & speech=$!
+          Tests/ci/download.sh "$MODEL_URL" "$MODEL_SHA" model.gguf & model=$!
+          Tests/ci/download.sh "$SPEECH_URL" "$SPEECH_SHA" speech.gguf & speech=$!
+          # 単語の表が入っている、初めの 12MB だけ
+          curl -fsSL --retry 8 --retry-all-errors -r 0-12582911 "$BONSAI_URL" -o bonsai-head.gguf & head=$!
           curl -fsSL --retry 3 https://download.swift.org/swift-6.1.2-release/ubuntu2404/swift-6.1.2-RELEASE/swift-6.1.2-RELEASE-ubuntu24.04.tar.gz | tar xz -C swift --strip-components=1
-          wait $model && wait $speech
+          wait $model
+          wait $speech
+          wait $head
           echo "$PWD/swift/usr/bin" >> "$GITHUB_PATH"
       - run: swift build --build-tests -c release -Xswiftc -enable-testing
       - name: llama.cpp の結果と比べる
         env:
           MINUTES_GGUF: ${{ github.workspace }}/model.gguf
+          BONSAI_HEAD: ${{ github.workspace }}/bonsai-head.gguf
         run: swift test --skip-build -c release -Xswiftc -enable-testing
       - name: Haas-ASR の結果と比べる
         if: ${{ !cancelled() }}
@@ -61,42 +69,36 @@ jobs:
           HAAS_GGUF: ${{ github.workspace }}/speech.gguf
         run: swift test --skip-build -c release -Xswiftc -enable-testing --filter RealHaasTests
 
-  core:
-    name: 保存・同期・議事録づくり
+  gpu:
+    name: 端末内の AI を GPU で動かす
+    # GPU が使えるのは Apple シリコンの Mac だけ。空きが少なく、始まらないまま取り消されることが多いので、ほかの試験は別の Mac で行う。
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: server/package-lock.json
-      - name: 同期の相手になるサーバーを動かす
-        working-directory: server
-        run: |
-          npm ci
-          npx wrangler d1 execute DB --local --persist-to "$RUNNER_TEMP/state" --file=schema.sql
-          nohup npx wrangler dev --port 8799 --persist-to "$RUNNER_TEMP/state" --var OWNER_PASSWORD:test-password-1234 > "$RUNNER_TEMP/wrangler.log" 2>&1 &
-          for i in $(seq 90); do curl -s -o /dev/null http://127.0.0.1:8799 && exit 0; sleep 1; done
-          cat "$RUNNER_TEMP/wrangler.log"; exit 1
       - uses: actions/cache@v4
-        id: model
         with:
           path: model.gguf
           key: model-${{ env.MODEL_SHA }}
-      - name: 標準のモデルを取得
-        if: steps.model.outputs.cache-hit != 'true'
-        run: curl -fL --retry 3 -o model.gguf "$MODEL_URL"
+      - uses: actions/cache@v4
+        with:
+          path: bonsai.gguf
+          key: model-${{ env.BONSAI_SHA }}
+      - name: 議事録を書くモデルを取得
+        run: |
+          Tests/ci/download.sh "$MODEL_URL" "$MODEL_SHA" model.gguf
+          Tests/ci/download.sh "$BONSAI_URL" "$BONSAI_SHA" bonsai.gguf
       - run: xcodebuild -version && swift --version
       - run: swift build --build-tests
       - name: 試験
-        env:
-          MINUTES_SERVER: http://127.0.0.1:8799
-          MINUTES_PASSWORD: test-password-1234
         run: swift test --skip-build
       # メモリを多く使うので、1 つずつ行う
-      - name: 標準のモデルで議事録を作る
+      - name: 9B のモデルで議事録を作る
+        env:
+          BONSAI_GGUF: ${{ github.workspace }}/bonsai.gguf
+        run: swift test --skip-build --no-parallel --filter "RealModelTests|BonsaiWriterTests"
+      - name: 軽いモデルで議事録を作る
+        if: ${{ !cancelled() }}
         env:
           MINUTES_GGUF: ${{ github.workspace }}/model.gguf
         run: swift test --skip-build --no-parallel --filter "RealModelTests|LocalWriterTests"
@@ -107,15 +109,36 @@ jobs:
           MINUTES_SPEECH="$RUNNER_TEMP/speech.aiff" swift test --skip-build --filter SpeechTests
 
   playground:
-    name: iPad の Swift Playground で壊れる書き方
-    # Apple シリコンの Mac は空きが少なく、始まらないまま取り消されることが多い
+    name: Swift Playground の決まりと、画面以外の試験
     runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
       - run: xcodebuild -version && swift --version
       - name: GPU のプログラムが iPad 用にコンパイルできるか確かめる
         run: Tests/ci/check_metal.sh metal3.2 metal4.0
+      - name: 試験をビルドする
+        if: ${{ !cancelled() }}
+        run: swift build --build-tests
+      - name: 保存・同期・議事録づくり
+        if: ${{ !cancelled() }}
+        env:
+          MINUTES_SERVER: http://127.0.0.1:8799
+          MINUTES_PASSWORD: test-password-1234
+        run: |
+          cd server
+          npm ci
+          npx wrangler d1 execute DB --local --persist-to "$RUNNER_TEMP/state" --file=schema.sql
+          nohup npx wrangler dev --port 8799 --persist-to "$RUNNER_TEMP/state" --var "OWNER_PASSWORD:$MINUTES_PASSWORD" > "$RUNNER_TEMP/wrangler.log" 2>&1 &
+          for i in $(seq 90); do curl -s -o /dev/null "$MINUTES_SERVER" && break; sleep 1; done
+          curl -s -o /dev/null "$MINUTES_SERVER" || { cat "$RUNNER_TEMP/wrangler.log"; exit 1; }
+          cd ..
+          swift test --skip-build
       - name: プレビューで壊れる書き方がないか確かめる
         if: ${{ !cancelled() }}
         run: |
@@ -126,8 +149,7 @@ jobs:
       - name: 文字起こしのモデルを動かす
         if: ${{ !cancelled() }}
         run: |
-          curl -fsSL --retry 3 "$SPEECH_URL" -o speech.gguf
-          swift build --build-tests
+          Tests/ci/download.sh "$SPEECH_URL" "$SPEECH_SHA" speech.gguf
           HAAS_GGUF="$PWD/speech.gguf" swift test --skip-build --filter Haas
 
   app:

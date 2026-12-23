@@ -1,20 +1,46 @@
 import Foundation
 
-/// 文字と、それが聞こえた時刻（コマの番号）の並び
+/// 文字と、それが聞こえた時刻（コマの番号）、どのくらい自信があるか（0 から 1）の並び
 struct HaasText: Equatable, Sendable {
-    var scalars: [Unicode.Scalar] = []
-    var frames: [Int] = []
+    var scalars: [Unicode.Scalar]
+    var frames: [Int]
+    var trusts: [Float]
+
+    /// trusts を渡さなければ、どれも 1 にする
+    init(scalars: [Unicode.Scalar] = [], frames: [Int] = [], trusts: [Float]? = nil) {
+        self.scalars = scalars
+        self.frames = frames
+        self.trusts = trusts ?? Array(repeating: 1, count: scalars.count)
+    }
 
     var string: String { String(String.UnicodeScalarView(scalars)) }
 
-    mutating func append(_ scalar: Unicode.Scalar, at frame: Int) {
+    mutating func append(_ scalar: Unicode.Scalar, at frame: Int, trust: Float = 1) {
         scalars.append(scalar)
         frames.append(frame)
+        trusts.append(trust)
     }
 
     mutating func append(_ other: HaasText, _ range: Range<Int>) {
         scalars += other.scalars[range]
         frames += other.frames[range]
+        trusts += other.trusts[range]
+    }
+
+    /// 「えー」などを省いて聞き取った自分に、全部書いた full から、省いた所だけを足したもの。ほかの所の書き方は自分に合わせる。
+    func restoring(_ full: HaasText) -> HaasText {
+        guard scalars != full.scalars else { return self }
+        var result = HaasText()
+        for edit in HaasDifference(scalars, full.scalars).edits {
+            guard edit.new.count > edit.old.count else {
+                result.append(self, edit.old)
+                continue
+            }
+            // 2 回の聞き取りで時刻が少し違うことがあるので、次の文字より後にはしない
+            let next = edit.old.upperBound < frames.count ? frames[edit.old.upperBound] : Int.max
+            for index in edit.new { result.append(full.scalars[index], at: min(full.frames[index], next), trust: full.trusts[index]) }
+        }
+        return result
     }
 
     /// 区切って聞き取った続きをつなぐ。英語の途中で区切れた時は、単語がくっつかないように空白を入れる。
@@ -24,6 +50,28 @@ struct HaasText: Equatable, Sendable {
             append(" ".scalar, at: frame)
         }
         append(next, next.scalars.indices)
+    }
+}
+
+/// 途中まで聞き取った文字を、ファイルに書いておく時の形
+extension HaasText: Codable {
+    private enum CodingKeys: String, CodingKey { case text, frames, trusts }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        let scalars = Array(try fields.decode(String.self, forKey: .text).unicodeScalars)
+        let frames = try fields.decode([Int].self, forKey: .frames), percents = try fields.decode([Int].self, forKey: .trusts)
+        guard frames.count == scalars.count, percents.count == scalars.count else {
+            throw DecodingError.dataCorruptedError(forKey: .frames, in: fields, debugDescription: "count")
+        }
+        self.init(scalars: scalars, frames: frames, trusts: percents.map { Float($0) / 100 })
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(string, forKey: .text)
+        try fields.encode(frames, forKey: .frames)
+        try fields.encode(trusts.map { Int($0 * 100) }, forKey: .trusts)
     }
 }
 
@@ -81,19 +129,21 @@ struct HaasTokenizer: Sendable {
 
     func text(_ labels: [HaasDecoder.Label]) -> HaasText {
         var text = HaasText()
-        var run: [UInt8] = [], start = 0
+        var run: [UInt8] = [], start = 0, trust: Float = 1
         func finishRun() {
-            for scalar in String(decoding: run, as: UTF8.self).unicodeScalars where scalar != "\u{FFFD}".scalar { text.append(scalar, at: start) }
+            for scalar in String(decoding: run, as: UTF8.self).unicodeScalars where scalar != "\u{FFFD}".scalar {
+                text.append(scalar, at: start, trust: trust)
+            }
             run = []
         }
         for label in labels where pieces.indices.contains(label.token) {
             switch pieces[label.token] {
             case .byte(let byte):
-                if run.isEmpty { start = label.frame }
+                (start, trust) = run.isEmpty ? (label.frame, label.trust) : (start, min(trust, label.trust))
                 run.append(byte)
             case .text(let scalars):
                 finishRun()
-                for scalar in scalars { text.append(scalar, at: label.frame) }
+                for scalar in scalars { text.append(scalar, at: label.frame, trust: label.trust) }
             case .control:
                 finishRun()
             }
@@ -105,11 +155,12 @@ struct HaasTokenizer: Sendable {
             if scalar.properties.isWhitespace {
                 guard !result.scalars.isEmpty, index + 1 < text.scalars.count, !tight.contains(text.scalars[index + 1]) else { continue }
             }
-            result.append(scalar, at: text.frames[index])
+            result.append(scalar, at: text.frames[index], trust: text.trusts[index])
         }
         while let last = result.scalars.last, last.properties.isWhitespace {
             result.scalars.removeLast()
             result.frames.removeLast()
+            result.trusts.removeLast()
         }
         return result
     }

@@ -242,6 +242,23 @@ private func quoted(_ text: String) -> String { String(decoding: (try? JSONEncod
             #expect(result.progress.last == .writing("## 要点\n- 光"))
         }
 
+        /// 分けて読ませている途中で止まったら、次は、読み終えた分をもう送らない
+        @Test func keepsAnswersOfParts() async throws {
+            let folder = try TemporaryFolder(), saved = folder.url.appending(path: "writing.json")
+            func write(_ answers: FakeCloud.Answer...) async throws -> String {
+                try await GroqWriter(model: "m", key: "k", session: FakeCloud.session(answers), interval: 0, saved: saved) { _ in }
+                    .write(Groq.lesson(50))
+            }
+            let refusal = tooLong(8000 + 2500)
+            await #expect(throws: CloudFailure.self) {
+                try await write(refusal, answer(thinking: "一", "- 前半の話 [00:30]"), answer(thinking: "二", "- 中ほどの話 [15:00]"), .init(status: 401, body: "{}"))
+            }
+            let text = try await write(refusal, answer(thinking: "三", "- 後半の話 [20:00]"), answer(thinking: "まとめる", "## 要点\n- 光"))
+            #expect(text == "## 要点\n- 光" && FakeCloud.requests.count == 3)
+            let sent = prompts.map(\.user)
+            #expect(sent[1].contains("3つに分けたうちの3つ目") && sent[2].contains("- 前半の話 [00:30]\n- 中ほどの話 [15:00]\n- 後半の話 [20:00]\n"))
+        }
+
         /// 1 分に送れる量を使い切ったら、戻るまで待つ
         @Test func waitsForTheLimit() async throws {
             let result = try await write(.init(status: 429, headers: ["retry-after": "1"], body: "{}"), answer(thinking: "考える", "## 要点"))

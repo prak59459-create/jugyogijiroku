@@ -45,6 +45,10 @@ struct Utterance: Codable, Hashable, Identifiable {
     var end: Double
     var speaker: Speaker = .teacher
     var text: String
+    /// 「えー」なども省かずに書いた文。text と同じ時は nil。
+    var full: String?
+    /// text の中で、聞き取りに自信がない言葉
+    var doubts: [String]?
 }
 
 struct Transcript: Codable, Equatable {

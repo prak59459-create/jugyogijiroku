@@ -12,8 +12,9 @@ final class AppModel {
     let library: Library
     let lessons: LessonStore
     let recorder: Recorder
-    /// 議事録を書くモデル
-    let writer: ModelStore
+    /// 議事録を書くモデル。どちらを使うかは設定で選ぶ。
+    private let bonsai: ModelStore
+    private let lfm3: ModelStore
     /// 授業の後に、録音を文字にするモデル
     let transcriber: ModelStore
     let player = Player()
@@ -62,7 +63,8 @@ final class AppModel {
         settings = JSONFile.readOrSetAside(AppSettings.self, at: settingsFile).value ?? AppSettings()
         library = try Library(documents: documents, data: data)
         lessons = try LessonStore(documents: documents)
-        writer = try ModelStore(.writer, data: data)
+        bonsai = try ModelStore(.bonsai, data: data)
+        lfm3 = try ModelStore(.lfm3, data: data)
         transcriber = try ModelStore(.transcriber, data: data)
         recorder = Recorder(store: lessons)
         processor = Processor(model: self)
@@ -310,7 +312,7 @@ final class AppModel {
     // MARK: 議事録
 
     func canSummarize(with engine: SummaryEngine) -> Bool {
-        guard let key = engine.key else { return writer.state == .ready }
+        guard let key = engine.key else { return readyWriter != nil }
         return Keychain.read(key) != nil
     }
 
@@ -343,7 +345,18 @@ final class AppModel {
 
     // MARK: 端末内のモデル
 
-    var models: [ModelStore] { [writer, transcriber] }
+    var models: [ModelStore] { [bonsai, lfm3, transcriber] }
+
+    /// 設定で選んだ、議事録を書くモデル
+    var writer: ModelStore {
+        switch settings.writer {
+        case .bonsai: bonsai
+        case .lfm3: lfm3
+        }
+    }
+
+    /// 今すぐ使える、議事録を書くモデル。選んだモデルを入れ終わるまでは、もう 1 つの方を使う。
+    var readyWriter: ModelStore? { [writer, bonsai, lfm3].first { $0.state == .ready } }
 
     func delete(_ store: ModelStore) {
         attempt { try store.delete() }

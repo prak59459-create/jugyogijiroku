@@ -48,12 +48,18 @@ struct SettingsView: View {
                     Text("アプリを開いている間に作ります。OpenAI と Groq は、下の「外の AI」で API キーを入れると使えます。")
                 }
                 Section {
+                    Picker("モデル", selection: $model.settings.writer) {
+                        ForEach(WriterModel.allCases) { Text($0.model.name).tag($0) }
+                    }
                     LocalModelStatus(store: model.writer)
-                    Toggle("考えてから書く", isOn: $model.settings.thinks)
+                    if model.settings.writer == .lfm3 { Toggle("考えてから書く", isOn: $model.settings.thinks) }
                 } header: {
-                    Text("端末内の AI（\(model.writer.model.name)）")
+                    Text("端末内の AI")
                 } footer: {
-                    Text("「考えてから書く」と、時間はかかりますが、聞き間違いや締切の日付に強くなります。")
+                    switch model.settings.writer {
+                    case .bonsai: Text("いちばん正確に書けるモデルです。その分、時間がかかります。")
+                    case .lfm3: Text("軽いモデルです。「考えてから書く」と、時間はかかりますが、聞き間違いや締切の日付に強くなります。")
+                    }
                 }
                 Section("外の AI") {
                     NavigationLink("OpenAI") { CloudSettings(engine: .openAI) }
