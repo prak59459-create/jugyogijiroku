@@ -33,7 +33,11 @@ class ScreenTest: XCTestCase {
         for _ in 0..<3 {
             app.launch()
             if isShowing() { return }
-            XCTContext.runActivity(named: "画面が真っ黒のままなので、開き直す") { _ in app.terminate() }
+            XCTContext.runActivity(named: "画面が真っ黒のままなので、開き直す") { _ in
+                // その間に、固まったアプリの中を CI が記録する
+                sleep(20)
+                app.terminate()
+            }
         }
         XCTFail("画面が真っ黒のまま")
     }

@@ -52,7 +52,7 @@ crashes() {
 
 # アプリが固まったら、その間に何をしているかを screens に残す。固まった後では止められないことがあるので、試験と並べて動かす。
 watch_hangs() {
-  until grep -qs "idle notification not received" screens.log; do sleep 5; done
+  until grep -Eqs "idle notification not received|開き直す" screens.log; do sleep 5; done
   local pid
   pid=$(pgrep -f "/$(basename "$app")/" | head -1)
   { uptime; ps -axo pid,stat,%cpu,time,command -r | cut -c1-160 | head -20; vm_stat; iostat -d -w 1 -c 3; sudo sample "$pid" 5 -mayDie; } > screens/hang.txt 2>&1
@@ -88,11 +88,11 @@ case $part in
     TEST_RUNNER_DARK=1 screens test-without-building -only-testing:Screens/Screens/testDarkMode || failed=1
     ;;
   keyboard)
-    screens test -only-testing:Screens/KeyboardScreens -only-testing:Screens/SleepScreens || failed=1
+    screens test -only-testing:Screens/KeyboardScreens -only-testing:Screens/SleepScreens -only-testing:Screens/TabScreens || failed=1
     ;;
   backup)
     # 保存先を選んだ後に直した議事録も、写されて戻ることを確かめる
-    screens test -only-testing:Screens/BackupScreens -only-testing:Screens/Screens/testEditing || failed=1
+    screens test -only-testing:Screens/BackupScreens -only-testing:Screens/Screens/testEditing -only-testing:Screens/TabScreens || failed=1
 
     echo "----- ここまでの変更が、アプリの外にも保存されているか -----"
     xcrun simctl launch "$UDID" "$id"
