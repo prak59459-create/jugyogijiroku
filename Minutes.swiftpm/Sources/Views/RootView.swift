@@ -8,6 +8,7 @@ struct RootView: View {
         TabView(selection: $model.screen) {
             Tab("今日", systemImage: "calendar", value: AppModel.Screen.today) { TodayView() }
             Tab("議事録", systemImage: "book", value: AppModel.Screen.minutes) { MinutesListView() }
+            Tab("勉強", systemImage: "graduationcap", value: AppModel.Screen.study) { StudyView() }
             Tab("宿題", systemImage: "checklist", value: AppModel.Screen.homework) { HomeworkView() }
             Tab("設定", systemImage: "gearshape", value: AppModel.Screen.settings) { SettingsView() }
         }

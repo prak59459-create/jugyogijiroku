@@ -53,7 +53,7 @@ enum TopicSplitter {
                 let elsewhere = groups.filter { $0[word] != nil }.count
                 return (word, Double(count) * log(Double(groups.count + 1) / Double(elsewhere)) * (1 + Double(min(word.count, 6)) / 6))
             }
-            let best = scored.filter { !TermExtractor.common.contains($0.0) }.sorted { ($0.1, $1.0) > ($1.1, $0.0) }.prefix(2).map(\.0)
+            let best = scored.filter { !TermExtractor.common.contains($0.0) }.sorted { ($0.1, $1.0) > ($1.1, $0.0) }.prefix(2).map { $0.0 }
             return Topic(start: starts[index], title: best.isEmpty ? "話題 \(index + 1)" : best.joined(separator: "・"))
         }
     }

@@ -20,6 +20,9 @@ final class Player {
         }
     }
 
+    /// 大事な所だけを聞く時の区間。全部を聞く時は空。
+    private(set) var segments: [ClosedRange<Double>] = []
+
     private static let clearKey = "clearVoice"
     @ObservationIgnored private var url: URL?
     @ObservationIgnored private var sound: (any Sound)?
@@ -51,7 +54,15 @@ final class Player {
         if wasPlaying { try? play() }
     }
 
+    /// 区間だけを順に流す
+    func play(segments: [ClosedRange<Double>]) throws {
+        guard let first = segments.first else { return }
+        self.segments = segments
+        try play(from: first.lowerBound)
+    }
+
     func unload() {
+        segments = []
         pause()
         sound = nil
         url = nil
@@ -85,15 +96,32 @@ final class Player {
         timer = nil
     }
 
+    /// 利用者が動かした時は、大事な所だけを聞くのをやめる
     func seek(to time: Double) {
+        segments = []
+        jump(to: time)
+    }
+
+    private func jump(to time: Double) {
         self.time = min(max(time, 0), duration)
         if isPlaying { try? sound?.play(from: self.time) }
     }
+
+    func clearSegments() { segments = [] }
 
     private func tick() {
         guard let sound else { return }
         guard sound.isPlaying else { return pause() }
         time = min(sound.time, duration)
+        // 区間の終わりまで来たら、次の区間へ移る
+        guard let index = segments.firstIndex(where: { $0.contains(time) || $0.lowerBound > time }) else {
+            if !segments.isEmpty {
+                segments = []
+                pause()
+            }
+            return
+        }
+        if segments[index].lowerBound > time + 0.3 { jump(to: segments[index].lowerBound) }
     }
 }
 

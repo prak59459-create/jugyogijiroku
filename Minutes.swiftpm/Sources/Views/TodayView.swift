@@ -181,6 +181,8 @@ private struct Notices: View {
             }
         }
         CollectorNotice()
+        BriefingNotice()
+        StudyNotice()
         if let slot = model.bell.waiting {
             Notice(icon: "bell", title: "\(Timetable.time(slot.period.start)) に、\(slot.subject)の録音を自動で始めます", message: "この画面を開いたままにしてください。触らないと暗くなります。") {
                 Button("今回はしない") { model.bell.skip() }.buttonStyle(.bordered)
@@ -238,6 +240,61 @@ private extension Notices {
     func news(_ update: AppVersion) -> String {
         let changes = update.changes.map { "・\($0)" }.joined(separator: "\n")
         return "\(changes)\n取った zip を「ファイル」で開き、中の Minutes.swiftpm を Swift Playground で開きます。同じ保存先を選ぶと、前のデータが戻ります。"
+    }
+}
+
+/// 授業が始まる前に、同じ科目の前回の要点を見せる
+private struct BriefingNotice: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            if let slot = upcoming(context.date), let previous = previous(slot.subject, before: Day(context.date)) {
+                Notice(icon: "clock.arrow.circlepath", title: "\(slot.subject)の前回（\(previous.date.label)）の要点", message: points(previous)) {
+                    Button("前回の議事録を開く") { model.open(previous.id) }.buttonStyle(.bordered)
+                }
+            }
+        }
+    }
+
+    /// 始まる 5 分前から、始まって 10 分までの授業
+    private func upcoming(_ now: Date) -> Timetable.Slot? {
+        let minutes = Timetable.minutes(of: now)
+        return model.settings.timetable.slots(on: Day(now)).first { $0.period.start - 5 <= minutes && minutes < $0.period.start + 10 }
+    }
+
+    private func previous(_ subject: String, before today: Day) -> Minutes? {
+        model.library.minutes.values.filter { $0.subject == subject && $0.date < today && !MinutesDigest.isDigest($0.id) }.max { $0.date < $1.date }
+    }
+
+    private func points(_ minutes: Minutes) -> String {
+        let section = MinutesText.sections(of: minutes.body).first { $0.heading == SubjectTemplate.keyPoints }
+        let lines = (section?.lines ?? []).map { NoteLine($0).text.replacing(#/\s*[\[【［][0-9:\-–〜~\s]+[\]】］]/#, with: "") }.filter { !$0.isEmpty }
+        return lines.prefix(5).map { "・" + $0 }.joined(separator: "\n")
+    }
+}
+
+/// 勉強の計画の、今日の分
+private struct StudyNotice: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let today = Day(), due = model.study.cards(due: today).count
+        ForEach(model.study.data.plans.filter { plan in plan.steps.contains { $0.day == today && !$0.done } }) { plan in
+            Notice(icon: "calendar.badge.clock", title: "今日の勉強: \(plan.subject)（テストまであと\(today.days(until: plan.exam))日）", message: titles(plan, today)) {
+                Button("勉強を開く") { model.screen = .study }.buttonStyle(.bordered)
+            }
+        }
+        if due >= 10 {
+            Notice(icon: "rectangle.stack", title: "復習するカードが\(due)枚あります") {
+                Button("勉強を開く") { model.screen = .study }.buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private func titles(_ plan: StudyPlan, _ today: Day) -> String {
+        let ids = plan.steps.first { $0.day == today }?.minutes ?? []
+        return ids.compactMap { model.library.minutes[$0].map { "・\($0.date.label) \($0.title)" } }.joined(separator: "\n")
     }
 }
 

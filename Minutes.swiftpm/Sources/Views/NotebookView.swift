@@ -3,6 +3,8 @@ import SwiftUI
 /// 議事録をノートのように表示する。左の余白に録音の時刻、右に本文。
 struct NotebookView: View {
     var minutes: Minutes
+    /// 大事な言葉を隠して覚える（赤いシートの代わり）
+    var hidesTerms = false
     @Environment(AppModel.self) private var model
     @State private var aiLines: Set<String>?
     @State private var thinking: String?
@@ -11,6 +13,8 @@ struct NotebookView: View {
     @State private var rewriting: String?
     /// 元の発言を見ている行
     @State private var tracing: String?
+    /// 言いかえさせている行と、やさしくするか
+    @State private var explaining: (line: String, easier: Bool)?
     @ScaledMetric(relativeTo: .footnote) private var margin = NotebookView.marginWidth
 
     /// 左の余白の幅。文字を大きくすると、時刻が入るように広がる。
@@ -20,9 +24,10 @@ struct NotebookView: View {
         let sections = MinutesText.sections(of: minutes.body).filter { $0.heading != SubjectTemplate.memo }
         let lesson = model.lessons.lessons[minutes.id]
         let emphasis = transcript.map { EmphasisFinder.find(in: $0, marks: lesson?.marks ?? []) } ?? []
+        let hidden = hidesTerms ? Set(model.study.data.cards.values.filter { $0.minutesId == minutes.id }.map(\.front)) : []
         let context = NotebookContext(
             id: minutes.id, isMath: minutes.subject.contains("数学"), aiLines: aiLines, utterances: transcript?.utterances,
-            rewrite: { rewriting = $0 }, trace: { tracing = $0 })
+            hidden: hidden, rewrite: { rewriting = $0 }, trace: { tracing = $0 }, explain: { explaining = ($0, $1) })
         ScrollView {
             NotebookPage {
                 header
@@ -49,6 +54,9 @@ struct NotebookView: View {
         }
         .sheet(item: Binding(get: { tracing.map { Named(name: $0) } }, set: { tracing = $0?.name })) { line in
             SourcesSheet(id: minutes.id, line: line.name, utterances: transcript?.utterances ?? [])
+        }
+        .sheet(item: Binding(get: { explaining.map { Named(name: ($0.easier ? "1" : "0") + $0.line) } }, set: { if $0 == nil { explaining = nil } })) { item in
+            ExplainSheet(line: String(item.name.dropFirst()), subject: minutes.subject, easier: item.name.hasPrefix("1"))
         }
     }
 
@@ -81,8 +89,11 @@ struct NotebookContext {
     var aiLines: Set<String>?
     /// 授業にない内容を見つけるための、文字起こし。書いている途中は nil。
     var utterances: [Utterance]?
+    /// 隠して覚える言葉
+    var hidden: Set<String> = []
     var rewrite: (String) -> Void = { _ in }
     var trace: (String) -> Void = { _ in }
+    var explain: (String, Bool) -> Void = { _, _ in }
 }
 
 /// 左に余白の線を引いたページ
@@ -240,6 +251,7 @@ private struct LineView: View {
     /// 授業の中に見つからない内容
     var isDoubtful: Bool
     @Environment(AppModel.self) private var model
+    @State private var isRevealed = false
     @ScaledMetric(relativeTo: .footnote) private var margin = NotebookView.marginWidth
 
     var body: some View {
@@ -273,6 +285,8 @@ private struct LineView: View {
             if context.utterances != nil {
                 Button("元の発言を見る", systemImage: "quote.bubble") { context.trace(line) }
                 if !heading.isEmpty { Button("この所を書き直させる", systemImage: "wand.and.sparkles") { context.rewrite(heading) } }
+                Button("やさしく言いかえる", systemImage: "face.smiling") { context.explain(line, true) }
+                Button("くわしく説明する", systemImage: "text.magnifyingglass") { context.explain(line, false) }
             }
         }
     }
@@ -295,12 +309,34 @@ private struct LineView: View {
             FlowLine(steps: steps)
         } else if context.isMath, MathText.hasMath(note.text) {
             MathText(text: note.text)
+        } else if !context.hidden.isEmpty, !isRevealed, context.hidden.contains(where: { note.text.contains($0) }) {
+            // 隠した言葉は、押すと見える
+            Button { isRevealed = true } label: {
+                Text(masked(note.text)).font(note.kind == .heading ? .headline : .body).lineSpacing(4).multilineTextAlignment(.leading)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("押すと、隠した言葉が見えます")
         } else {
             Text(markdown: note.text)
                 .font(note.kind == .heading ? .headline : .body)
                 .lineSpacing(4)
                 .textSelection(.enabled)
         }
+    }
+
+    /// 隠す言葉を、同じ長さの「■」にする
+    private func masked(_ text: String) -> AttributedString {
+        var plain = text.replacing("**", with: "")
+        for word in context.hidden.sorted(by: { $0.count > $1.count }) where !word.isEmpty {
+            plain = plain.replacingOccurrences(of: word, with: String(repeating: "■", count: word.count))
+        }
+        var result = AttributedString(plain)
+        var rest = result.startIndex..<result.endIndex
+        while let found = result[rest].range(of: "■") {
+            result[found].foregroundColor = .red
+            rest = found.upperBound..<result.endIndex
+        }
+        return result
     }
 
     private var homework: Homework? {

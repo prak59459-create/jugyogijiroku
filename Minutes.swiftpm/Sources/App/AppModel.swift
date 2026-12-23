@@ -7,11 +7,13 @@ import UIKit
 @MainActor @Observable
 final class AppModel {
     enum Screen: Hashable {
-        case today, minutes, homework, settings
+        case today, minutes, study, homework, settings
     }
 
     let library: Library
     let lessons: LessonStore
+    /// 一問一答のカードと、小テストの結果
+    let study: StudyStore
     let recorder: Recorder
     /// 議事録を書くモデル。どちらを使うかは設定で選ぶ。
     private let bonsai: ModelStore
@@ -19,6 +21,7 @@ final class AppModel {
     /// 授業の後に、録音を文字にするモデル
     let transcriber: ModelStore
     let player = Player()
+    let narrator = Narrator()
     /// この iPad での、速さとメモリの記録
     let device: DeviceStore
     @ObservationIgnored private(set) var processor: Processor!
@@ -77,6 +80,7 @@ final class AppModel {
         settings = JSONFile.readOrSetAside(AppSettings.self, at: settingsFile).value ?? AppSettings()
         library = try Library(documents: documents, data: data)
         lessons = try LessonStore(documents: documents)
+        study = StudyStore(data: data)
         bonsai = try ModelStore(.bonsai, data: data)
         lfm3 = try ModelStore(.lfm3, data: data)
         transcriber = try ModelStore(.transcriber, data: data)
@@ -96,6 +100,7 @@ final class AppModel {
             self?.backup.schedule()
         }
         lessons.onChange = { [weak self] in self?.backup.schedule() }
+        study.onChange = { [weak self] in self?.backup.schedule() }
         recorder.onFinish = { [weak self] lesson in self?.finished(lesson) }
         for store in models { store.onFinish = { [weak self, weak store] in self?.installed(store) } }
         AppKeyboard.shared.start(data: data)
@@ -509,10 +514,32 @@ final class AppModel {
         // 再生用の設定に切り替えると録音が止まってしまう
         guard !recorder.isActive else { return trouble = Trouble("録音中は再生できません。") }
         guard let url = lessons.audioURL(id) else { return trouble = Trouble("この授業の音声はありません。") }
+        narrator.stop()
         attempt {
             try player.load(id, url: url)
+            player.clearSegments()
             try player.play(from: time)
         }
+    }
+
+    /// 先生が強調した所と、録音中の印の所だけを、つなげて聞く
+    func playHighlights(_ id: String) {
+        guard !recorder.isActive, let url = lessons.audioURL(id), let lesson = lessons.lessons[id] else { return }
+        let transcript = lessons.transcript(id) ?? Transcript()
+        let times = EmphasisFinder.find(in: transcript, marks: lesson.marks).map(\.time) + lesson.marks.map(\.time)
+        let segments = Highlights.segments(times, length: lesson.duration)
+        guard !segments.isEmpty else { return trouble = Trouble("この授業には、大事な所の印がありません。") }
+        narrator.stop()
+        attempt {
+            try player.load(id, url: url)
+            try player.play(segments: segments)
+        }
+    }
+
+    /// まだカードにしていない議事録から、カードを作る
+    func refreshCards() {
+        let cards = library.minutes.values.filter { !MinutesDigest.isDigest($0.id) }.flatMap(CardMaker.cards(from:))
+        attempt { try study.add(cards) }
     }
 
     // MARK: 議事録
@@ -574,6 +601,7 @@ final class AppModel {
         try library.absorb(homework: read([String: Homework].self, "homework.json") ?? [:], names: read(NameBook.self, "names.json") ?? NameBook())
         if let old = read(AppSettings.self, "settings.json") { settings.fill(from: old) }
         if let words = read([TypingMemory.Word].self, "typing.json") { AppKeyboard.shared.remember(words) }
+        if let old = read(StudyData.self, "study.json") { try study.absorb(old) }
         processor.kick()
     }
 

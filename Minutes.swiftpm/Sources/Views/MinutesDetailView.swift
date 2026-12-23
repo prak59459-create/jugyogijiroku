@@ -17,6 +17,9 @@ struct MinutesDetailView: View {
     @State private var isTrimming = false
     @State private var isJoining = false
     @State private var isComparing = false
+    @State private var isAsking = false
+    /// 大事な言葉を隠して覚える
+    @State private var hidesTerms = false
 
     var body: some View {
         let minutes = model.library.minutes[id]
@@ -24,7 +27,7 @@ struct MinutesDetailView: View {
         let page = chosenPage ?? (model.processor.hearing == id ? .transcript : .minutes)
         Group {
             switch page {
-            case .minutes: MinutesPage(id: id, minutes: minutes)
+            case .minutes: MinutesPage(id: id, minutes: minutes, hidesTerms: hidesTerms)
             case .transcript: TranscriptView(id: id)
             }
         }
@@ -44,13 +47,37 @@ struct MinutesDetailView: View {
                 .pickerStyle(.segmented)
             }
             ToolbarItemGroup(placement: .primaryAction) {
-                if let minutes { Button("直す", systemImage: "pencil") { editing = minutes } }
+                if let minutes {
+                    Button("直す", systemImage: "pencil") { editing = minutes }
+                    Menu("覚える", systemImage: "graduationcap") {
+                        Toggle("大事な言葉を隠す", systemImage: "eye.slash", isOn: $hidesTerms)
+                        Button("この授業に質問する", systemImage: "questionmark.bubble") { isAsking = true }
+                        Button("AI にカードを作らせる", systemImage: "rectangle.stack.badge.plus") { makeCards(minutes) }
+                        if lesson.map({ model.lessons.audioURL($0.id) != nil }) == true {
+                            Button("大事な所だけ聞く", systemImage: "star.circle") { model.playHighlights(id) }
+                        }
+                        if model.narrator.reading == id {
+                            Button("読み上げを止める", systemImage: "stop.circle") { model.narrator.stop() }
+                        } else {
+                            Button("議事録を読み上げる", systemImage: "speaker.wave.2") {
+                                model.player.pause()
+                                model.narrator.read(minutes)
+                            }
+                        }
+                        Picker("読み上げの速さ", selection: Binding(get: { model.narrator.rate }, set: { model.narrator.rate = $0 })) {
+                            Text("ゆっくり").tag(Float(0.4))
+                            Text("ふつう").tag(Float(0.5))
+                            Text("速い").tag(Float(0.58))
+                        }
+                    }
+                }
                 Menu("その他", systemImage: "ellipsis.circle") { menu(lesson) }
             }
         }
         .sheet(item: $editing) { MinutesEditor(item: $0) }
         .sheet(isPresented: $isTrimming) { TrimView(id: id) }
         .sheet(isPresented: $isComparing) { CompareMinutes(id: id) }
+        .sheet(isPresented: $isAsking) { AskSheet(id: id) }
         .fileImporter(isPresented: $isJoining, allowedContentTypes: [.audio, .movie]) { result in
             model.attempt { try model.join(result.get(), to: id) }
         }
@@ -66,6 +93,19 @@ struct MinutesDetailView: View {
             }
         } message: {
             Text("議事録と文字起こしは残ります。音声は元に戻せません。")
+        }
+    }
+
+    /// AI に一問一答を作らせて、復習のカードに足す
+    private func makeCards(_ minutes: Minutes) {
+        Task {
+            do {
+                let output = try await model.processor.ask(CardMaker.prompt(for: minutes), limit: 900)
+                let count = try model.study.add(CardMaker.cards(fromAnswer: output, minutes: minutes))
+                model.trouble = Trouble(count > 0 ? "カードを\(count)枚足しました。「勉強」で復習できます。" : "新しいカードはありませんでした。")
+            } catch {
+                model.report(error)
+            }
         }
     }
 
@@ -142,13 +182,14 @@ struct WriteMenu: View {
 private struct MinutesPage: View {
     let id: String
     var minutes: Minutes?
+    var hidesTerms = false
     @Environment(AppModel.self) private var model
 
     var body: some View {
         if let draft = model.processor.draft, draft.lessonID == id, !(draft.thinking.isEmpty && draft.minutes.isEmpty) {
             DraftView(draft: draft)
         } else if let minutes {
-            NotebookView(minutes: minutes)
+            NotebookView(minutes: minutes, hidesTerms: hidesTerms)
         } else {
             Unwritten(id: id)
         }

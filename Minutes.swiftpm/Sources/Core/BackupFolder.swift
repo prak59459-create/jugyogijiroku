@@ -11,7 +11,7 @@ struct BackupSource: Sendable {
     static let minutes = "議事録", recordings = "録音", others = "データ"
     static let recording = "audio.caf", encoded = "audio.m4a"
     /// 1 つにまとまっているので、戻す時は置き換えずに中身を混ぜるもの
-    static let merged = ["settings.json", "homework.json", "names.json", "typing.json"]
+    static let merged = ["settings.json", "homework.json", "names.json", "typing.json", "study.json"]
 
     var documents: URL
     var data: URL
