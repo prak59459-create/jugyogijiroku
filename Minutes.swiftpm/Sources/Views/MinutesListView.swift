@@ -6,6 +6,7 @@ struct MinutesListView: View {
     @State private var subject = ""
     /// 検索していない時は nil
     @State private var hits: [String: Search.Hit]?
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         @Bindable var model = model
@@ -24,9 +25,8 @@ struct MinutesListView: View {
                     ContentUnavailableView("議事録はまだありません", systemImage: "book", description: Text("「今日」から授業を録音してください。"))
                 }
             }
+            .safeAreaBar(edge: .top, spacing: 0) { SearchField(text: $query, isFocused: $isTyping) }
             .navigationTitle("議事録")
-            // 自動の位置だと、下へ引くまで検索欄が出てこない
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "議事録と文字起こしを検索")
             .toolbar {
                 Picker("科目", selection: $subject) {
                     Text("全科目").tag("")
@@ -41,6 +41,8 @@ struct MinutesListView: View {
             }
         }
         .task(id: query) { await search() }
+        // 見つけた議事録を開いたら、キーボードをしまう
+        .onChange(of: model.opened) { isTyping = false }
     }
 
     private var groups: [(day: Day, entries: [AppModel.Entry])] {
@@ -75,6 +77,33 @@ struct MinutesListView: View {
             if let transcript = try? JSONFile.read(Transcript.self, at: file.url) { found[file.id] = Search.find(terms, in: transcript) }
         }
         return found
+    }
+}
+
+/// 検索欄。.searchable の欄は、何も打っていない時に欄の外を押すと検索をやめてしまい、アプリのキーボードでは 1 文字も打てない。
+private struct SearchField: View {
+    @Binding var text: String
+    var isFocused: FocusState<Bool>.Binding
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").allowsHitTesting(false).accessibilityHidden(true)
+            TextField("議事録と文字起こしを検索", text: $text)
+                .focused(isFocused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").padding(10).contentShape(.rect)
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary).padding(.trailing, -10)
+                .accessibilityLabel("検索の文字を消す")
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 44)
+        .background { Capsule().fill(.fill.tertiary).onTapGesture { isFocused.wrappedValue = true } }
+        .padding(.horizontal, 16).padding(.bottom, 8)
     }
 }
 

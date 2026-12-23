@@ -59,12 +59,31 @@ final class Screens: ScreenTest {
         select(app.buttons["文字起こし"].firstMatch, toShow: app.staticTexts["いい質問ですね。一つ一つの光は反射の法則どおりに反射しています。"])
         photo("transcript")
 
-        let search = app.searchFields.firstMatch
-        waitFor(search)
-        search.tap()
-        try enter("743")
-        waitFor(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '墾田永年私財法と荘園'")).firstMatch)
-        photo("search")
+        try search("743", photo: "search")
+        app.buttons["検索の文字を消す"].tap()
+        waitFor(app.cells.staticTexts["光の性質"])
+        try press("hide")
+
+        // 縦にすると、一覧は議事録の上に重なる。キーを押しても閉じない
+        XCUIDevice.shared.orientation = .portrait
+        let list = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'サイドバーを'")).firstMatch
+        waitFor(list)
+        photo("minutes-portrait")
+        let box = field("議事録と文字起こしを検索")
+        if !(box.exists && box.isHittable) { list.tap() }
+        try search("743", photo: "search-portrait")
+    }
+
+    /// 一覧の検索欄に打ち、社会の議事録だけが残ることを確かめる
+    private func search(_ words: String, photo name: String) throws {
+        let box = field("議事録と文字起こしを検索")
+        waitFor(box)
+        box.tap()
+        try enter(words)
+        XCTAssert(app.cells.staticTexts["光の性質"].waitForNonExistence(timeout: 30))
+        waitFor(app.cells.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '墾田永年私財法と荘園'")).firstMatch)
+        XCTAssertEqual(box.value as? String, words)
+        photo(name)
     }
 
     func testEditing() throws {
