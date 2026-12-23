@@ -167,6 +167,7 @@ import Testing
         #expect(PlainMath.fractions(in: "yイコールx分の6。3分の9で、3。") == "yイコール6/x。9/3で、3。")
         #expect(PlainMath.fractions(in: "2分の1x足す3なら、変化の割合は2分の1です") == "(1/2)x足す3なら、変化の割合は1/2です")
         #expect(PlainMath.fractions(in: "5分の休憩と、10分のテスト") == "5分の休憩と、10分のテスト")
+        #expect(PlainMath.fractions(in: "2万5000分の1の地図") == "2万5000分の1の地図")
     }
 
     @Test func leavesOtherTextAlone() {

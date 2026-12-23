@@ -15,32 +15,48 @@ final class ModelStore {
     }
 
     enum Failure: LocalizedError {
-        case noSpace
+        /// 足りないバイト数
+        case noSpace(Int64)
 
-        var errorDescription: String? { "空き容量が足りません。3GB 以上あけてください。" }
+        var errorDescription: String? {
+            switch self {
+            case .noSpace(let lack): "空き容量が足りません。あと\(ByteCountFormatStyle(style: .file).format(lack))あけてください。"
+            }
+        }
     }
 
-    let model = LocalModel.standard
+    let model: LocalModel
     private(set) var state = State.missing
-    /// モデルが使えるようになった時に呼ぶ
-    @ObservationIgnored var onReady: () -> Void = {}
+    /// モデルを入れ終わった時に呼ぶ。失敗した時や、やめた時も呼ぶ。
+    @ObservationIgnored var onFinish: () -> Void = {}
 
-    /// 使える形に変えたモデルのフォルダ
+    /// 使える形にしたモデルのフォルダ
     let folder: URL
-    /// ダウンロードした GGUF。変え終わったら消す。
+    /// ダウンロードした GGUF。使える形にし終わったら、なくなる。
     @ObservationIgnored private let source: URL
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    init(data: URL) throws {
+    init(_ model: LocalModel, data: URL) throws {
+        self.model = model
         var root = data.appending(path: "Models", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         // 取り直せるファイルなので、バックアップの容量を使わない
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try root.setResourceValues(values)
-        source = root.appending(path: LocalModel.standard.file)
+        source = root.appending(path: model.file)
         folder = source.deletingPathExtension()
-        if LocalModel.isConverted(folder) { state = .ready }
+        if model.isReady(in: folder) { state = .ready }
+    }
+
+    /// 計算する時に読むファイル
+    var weights: URL { model.weights(in: folder) }
+
+    var isInstalling: Bool {
+        switch state {
+        case .downloading, .verifying, .converting: true
+        case .missing, .ready, .failed: false
+        }
     }
 
     /// 途中で止まっていたら、続きから進める
@@ -50,21 +66,22 @@ final class ModelStore {
 
     func install() {
         guard task == nil else { return }
-        KeepAwake.set(.model, true)
+        state = exists(source) ? .verifying : .downloading(Double(downloaded) / Double(model.bytes))
+        KeepAwake.set(.model(model.name), true)
         task = Task {
             do {
                 try await download()
                 try await verify()
-                try await convert()
+                try await prepare()
                 state = .ready
             } catch is CancellationError {
-                state = LocalModel.isConverted(folder) ? .ready : .missing
+                state = model.isReady(in: folder) ? .ready : .missing
             } catch {
                 state = .failed(error.localizedDescription)
             }
             task = nil
-            KeepAwake.set(.model, false)
-            if state == .ready { onReady() }
+            KeepAwake.set(.model(model.name), false)
+            onFinish()
         }
     }
 
@@ -81,25 +98,27 @@ final class ModelStore {
 
     /// 保存先から folder に戻した時に呼ぶ
     func restored() {
-        guard state != .ready, LocalModel.isConverted(folder) else { return }
+        guard state != .ready, model.isReady(in: folder) else { return }
         // ダウンロードの途中なら、もう要らない
         cancel()
         state = .ready
-        onReady()
+        onFinish()
     }
 
     // MARK: 手順
 
     private func download() async throws {
         guard !exists(source) else { return }
-        let done = ResumableDownload.size(of: ResumableDownload.partial(of: source))
-        state = .downloading(Double(done) / Double(model.bytes))
         // 残りのダウンロードと、使える形に変えたもの（GGUF より 1 割ほど大きい）が入るか
-        guard Storage.free > (model.bytes - done) + model.bytes / 10 * 12 + 300_000_000 else { throw Failure.noSpace }
+        let lack = (model.bytes - downloaded) + (model.isConverted ? model.bytes / 10 * 12 : 0) + 300_000_000 - Storage.free
+        guard lack <= 0 else { throw Failure.noSpace(lack) }
         try await ResumableDownload.run(from: model.url, to: source, bytes: model.bytes) { [weak self] bytes in
             Task { @MainActor [weak self] in self?.show(downloaded: bytes) }
         }
     }
+
+    /// 取れた分のバイト数
+    private var downloaded: Int64 { ResumableDownload.size(of: ResumableDownload.partial(of: source)) }
 
     private func show(downloaded bytes: Int64) {
         if case .downloading = state { state = .downloading(Double(bytes) / Double(model.bytes)) }
@@ -117,12 +136,12 @@ final class ModelStore {
         }
     }
 
-    private func convert() async throws {
-        state = .converting(0)
-        let (source, folder) = (self.source, self.folder)
+    private func prepare() async throws {
+        if model.isConverted { state = .converting(0) }
+        let (model, source, folder) = (self.model, self.source, self.folder)
         try await run { [weak self] in
             var last = 0
-            try LocalModel.convert(source, to: folder) { ratio in
+            try model.prepare(source, in: folder) { ratio in
                 let percent = Int(ratio * 100)
                 guard percent > last else { return }
                 last = percent

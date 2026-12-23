@@ -15,6 +15,8 @@ struct AppSettings: Codable, Equatable {
 
     /// 録音中にも文字起こしを表示する
     var liveTranscription = true
+    /// 授業の後の文字起こしで、「えー」「あのー」などを書かない（文字起こしのモデルを入れた時だけ）
+    var omitsFillers = true
     /// 授業が終わってから録音を止めるまでの分
     var stopMargin = 3
 
@@ -51,6 +53,7 @@ extension AppSettings {
         try read(.templates, &templates)
         try read(.glossary, &glossary)
         try read(.liveTranscription, &liveTranscription)
+        try read(.omitsFillers, &omitsFillers)
         try read(.stopMargin, &stopMargin)
         try read(.autoSummary, &autoSummary)
         try read(.engine, &engine)
@@ -75,6 +78,7 @@ extension AppSettings {
         take(\.templates)
         take(\.glossary)
         take(\.liveTranscription)
+        take(\.omitsFillers)
         take(\.stopMargin)
         take(\.autoSummary)
         take(\.engine)

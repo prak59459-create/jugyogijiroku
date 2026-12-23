@@ -4,13 +4,13 @@
 
 ## iPad に入れる
 
-iPadOS 26 以降の iPad、App Store の最新の Swift Playground（4.7 以降）、3GB の空き容量が必要。
+iPadOS 26 以降の iPad、App Store の最新の Swift Playground（4.7 以降）、4GB の空き容量が必要。
 
 1. iPad の Safari でこのページを開き、Code > Download ZIP を押す。
 2. 「ファイル」アプリの「ダウンロード」で ZIP をタップして展開し、中の `Minutes.swiftpm` をタップする。
 3. Swift Playground で ▶︎ を押す。最初はビルドに数分かかる。
 4. アプリの「今日」で「保存先を選ぶ」を押し、「このiPad内」を選んで「開く」を押す。
-5. アプリの 設定 > モデルを入れる を押す（約 1GB）。終われば、圏外でも議事録を作れる。
+5. 「今日」に出る 2 つの「モデルを入れる」を押す。文字起こしのモデル（約 0.7GB）と、議事録を作るモデル（約 1GB）が入り、圏外でも使えるようになる。
 
 初めて録音する時に、マイクと音声認識を使ってよいか聞かれるので、どちらも許可する。断ってしまった時は、iPad の 設定 > アプリ > Playgrounds でオンにする。
 
@@ -22,7 +22,7 @@ iPadOS 26 以降の iPad、App Store の最新の Swift Playground（4.7 以降�
 2. 授業を録音する。
    - **ボイスメモで録る**: 画面を消しても録音が続く。授業の後に、ボイスメモの録音で 共有 >「"ファイル"に保存」をし、アプリの「今日」で「ボイスメモの録音を取り込む」を押す。どの授業かは、録音の時刻と時間割から自動で入る。
    - **アプリで録る**: 「今日」で授業の「録音」を押す。録音しながら文字が出て、授業の終わりの 3 分後に止まる。電源ボタンで画面を消したり、ほかのアプリに移ったりしている間は録音できない。Swift Playground のアプリには、裏での録音が許されないため。
-3. アプリを開いておくと、文字起こしと議事録を順番に作る。
+3. アプリを開いておくと、文字起こしと議事録を順番に作る。文字起こしのモデルを入れる前の授業は、「議事録」で開いて、「その他」の「文字起こしをやり直す」と「議事録を作り直す」で作り直せる。
 
 AI から読み書きする時は、[server](server/README.md) を Cloudflare に公開し、アプリの 設定 >「ChatGPT、Claude、Manus から読む (MCP)」でつなぐ。
 
@@ -47,7 +47,7 @@ AI から読み書きする時は、[server](server/README.md) を Cloudflare �
 | 場所 | 内容 |
 |---|---|
 | `Minutes.swiftpm` | アプリ（Swift Playground で開く） |
-| `Minutes.swiftpm/Sources/Engine` | GGUF のモデルを動かす部分。[LocalLLM](https://github.com/prak59459-create/LocalLLM) から写し、LFM3 に対応させた |
+| `Minutes.swiftpm/Sources/Engine` | GGUF のモデルを動かす部分。[LocalLLM](https://github.com/prak59459-create/LocalLLM) から写し、LFM3 に対応させた。`Haas` は文字起こしのモデルの計算 |
 | `Minutes.swiftpm/Sources/Typing`、`Keyboard` | かな漢字変換と、アプリの中のキーボード |
 | `Tools` | 変換の辞書を作るスクリプト |
 | `server` | MCP サーバー (Cloudflare Workers) |
@@ -58,4 +58,7 @@ AI から読み書きする時は、[server](server/README.md) を Cloudflare �
 
 - [LocalLLM](https://github.com/prak59459-create/LocalLLM): GGUF のモデルを Swift と Metal だけで動かす部分
 - [LFM3-1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF)（LFM Open License v1.0）: 議事録を書くモデル。アプリには含めず、利用者がダウンロードする
+- [Haas-ja-v1.5](https://huggingface.co/third-intelligence/Haas-ja-v1.5-GGUF)（Apache License 2.0）: 録音を文字にするモデル。アプリには含めず、利用者がダウンロードする
+- [Haas-ASR](https://github.com/third-intelligence/Haas-ASR)（Apache License 2.0。[全文](Minutes.swiftpm/Sources/Resources/haas-license.txt)）: 上のモデルを動かす公式のプログラム。用語を扱う部分を Swift で短く書き直した
 - [Mozc](https://github.com/google/mozc) の辞書（BSD 3-Clause ほか。[全文](Minutes.swiftpm/Sources/Resources/kana-license.txt)）: キーボードの変換に使う形に作り直したもの
+- [FLEURS](https://huggingface.co/datasets/google/fleurs)（CC BY 4.0）: 試験に使う音声

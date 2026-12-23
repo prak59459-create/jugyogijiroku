@@ -119,8 +119,9 @@ struct HaasTokenizer: Sendable {
     /// 言葉を、モデルが書く時の番号の並びにする。
     /// 文の始まりでは言葉の始まりの印が付き、途中では付かないので、両方を返す。
     func forms(of word: String) -> [[Int]] {
-        // モデルの正規化の表は、使う範囲では NFKC と同じ
-        let text = word.precomposedStringWithCompatibilityMapping.unicodeScalars.map { $0 == " ".scalar ? Self.mark : $0 }
+        // モデルの正規化の表は、使う範囲では NFKC と同じ。Linux では半角カナの濁点が離れたまま残るので、もう一度くっつける。
+        let text = word.precomposedStringWithCompatibilityMapping.precomposedStringWithCanonicalMapping.unicodeScalars
+            .map { $0 == " ".scalar ? Self.mark : $0 }
         guard !text.isEmpty else { return [] }
         var parts = ([Self.mark] + text).map { Array(String($0).utf8) }
         while true {

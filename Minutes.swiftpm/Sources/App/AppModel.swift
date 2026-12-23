@@ -12,7 +12,10 @@ final class AppModel {
     let library: Library
     let lessons: LessonStore
     let recorder: Recorder
-    let models: ModelStore
+    /// 議事録を書くモデル
+    let writer: ModelStore
+    /// 授業の後に、録音を文字にするモデル
+    let transcriber: ModelStore
     let player = Player()
     @ObservationIgnored private(set) var processor: Processor!
     @ObservationIgnored private(set) var backup: BackupStore!
@@ -59,7 +62,8 @@ final class AppModel {
         settings = JSONFile.readOrSetAside(AppSettings.self, at: settingsFile).value ?? AppSettings()
         library = try Library(documents: documents, data: data)
         lessons = try LessonStore(documents: documents)
-        models = try ModelStore(data: data)
+        writer = try ModelStore(.writer, data: data)
+        transcriber = try ModelStore(.transcriber, data: data)
         recorder = Recorder(store: lessons)
         processor = Processor(model: self)
         backup = BackupStore(model: self, source: BackupSource(documents: documents, data: data), lost: Set(lost))
@@ -71,7 +75,7 @@ final class AppModel {
         }
         lessons.onChange = { [weak self] in self?.backup.schedule() }
         recorder.onFinish = { [weak self] lesson in self?.finished(lesson) }
-        models.onReady = { [weak self] in self?.processor.kick() }
+        for store in models { store.onFinish = { [weak self] in self?.processor.kick() } }
         AppKeyboard.shared.start(data: data)
         AppKeyboard.shared.onLearn = { [weak self] in self?.backup.schedule() }
         AppKeyboard.shared.isEnabled = settings.appKeyboard
@@ -91,7 +95,7 @@ final class AppModel {
         case .active:
             finishOldRecordings()
             recorder.becameActive()
-            models.becameActive()
+            for store in models { store.becameActive() }
             processor.becameActive()
             backup.becameActive()
             KeepAwake.refresh()
@@ -281,7 +285,7 @@ final class AppModel {
         if processor.isWaiting(id) { return "順番待ち" }
         guard let lesson = lessons.lessons[id] else { return nil }
         if let failure = lesson.failure { return failure }
-        let reason = processor.waitReason.map { "（\($0)）" } ?? ""
+        let reason = processor.delay(at: lesson.stage).map { "（\($0)）" } ?? ""
         switch lesson.stage {
         case .recording: return "録音の途中"
         case .recorded: return "文字起こし待ち\(reason)"
@@ -307,7 +311,7 @@ final class AppModel {
 
     func canSummarize(with engine: SummaryEngine) -> Bool {
         switch engine {
-        case .local: models.state == .ready
+        case .local: writer.state == .ready
         case .openAI: Keychain.read(.openAIKey) != nil
         }
     }
@@ -339,9 +343,13 @@ final class AppModel {
         processor.kick()
     }
 
-    func deleteModel() {
-        attempt { try models.delete() }
-        backup.dropModel()
+    // MARK: 端末内のモデル
+
+    var models: [ModelStore] { [writer, transcriber] }
+
+    func delete(_ store: ModelStore) {
+        attempt { try store.delete() }
+        backup.dropModel(store.folder)
     }
 
     // MARK: 同期

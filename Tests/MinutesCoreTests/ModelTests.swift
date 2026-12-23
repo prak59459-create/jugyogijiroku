@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 @testable import MinutesCore
@@ -39,7 +40,7 @@ import Testing
         let folder = try TemporaryFolder()
         let file = folder.url.appending(path: "model")
         try Data("abc".utf8).write(to: file)
-        var model = LocalModel.standard
+        var model = LocalModel.writer
         #expect(throws: LocalModel.Failure.broken) { try model.verify(file) }
         model.sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         try model.verify(file)
@@ -49,11 +50,29 @@ import Testing
         let folder = try TemporaryFolder()
         let file = folder.url.appending(path: "broken.gguf")
         try Data("GGUF".utf8).write(to: file)
-        #expect(throws: (any Error).self) { try LocalModel.convert(file, to: folder.url.appending(path: "model")) { _ in } }
-        #expect(!LocalModel.isConverted(folder.url.appending(path: "model")))
+        #expect(throws: (any Error).self) { try LocalModel.writer.prepare(file, in: folder.url.appending(path: "model")) { _ in } }
+        #expect(!LocalModel.writer.isReady(in: folder.url.appending(path: "model")))
         await #expect(throws: LocalWriter.Failure.self) {
             _ = try await LocalWriter.generate(model: folder.url, prompt: Prompt(system: "", user: ""), options: .init(), control: GenerationControl()) { _ in }
         }
+
+        let audio = folder.url.appending(path: "a.caf"), recording = try RecordingFile(url: audio)
+        try recording.append(tone(seconds: 1, format: RecordingFile.format))
+        try recording.finish()
+        await #expect(throws: LocalTranscriber.Failure.self) {
+            _ = try await LocalTranscriber.transcribe(audio, weights: file, options: .init(), control: GenerationControl()) { _ in }
+        }
+    }
+
+    /// 文字起こしのモデルは変えずに、そのまま置く
+    @Test func placesModel() throws {
+        let folder = try TemporaryFolder()
+        let file = folder.url.appending(path: "a.gguf"), place = folder.url.appending(path: "model")
+        try Data("GGUF".utf8).write(to: file)
+        #expect(!LocalModel.transcriber.isReady(in: place))
+        try LocalModel.transcriber.prepare(file, in: place) { _ in }
+        #expect(LocalModel.transcriber.isReady(in: place) && !FileManager.default.fileExists(atPath: file.path))
+        #expect(try Data(contentsOf: LocalModel.transcriber.weights(in: place)) == Data("GGUF".utf8))
     }
 }
 
@@ -64,8 +83,8 @@ struct LocalWriterTests {
     private static let folder = Result {
         let folder = try TemporaryFolder()
         let source = URL(filePath: ProcessInfo.processInfo.environment["MINUTES_GGUF"] ?? "")
-        try LocalModel.standard.verify(source)
-        try LocalModel.convert(source, to: folder.url) { _ in }
+        try LocalModel.writer.verify(source)
+        try LocalModel.writer.prepare(source, in: folder.url) { _ in }
         return folder
     }
 
@@ -114,6 +133,81 @@ struct LocalWriterTests {
             _ = try await LocalWriter.generate(model: model, prompt: short, options: .init(), control: control) { progress in
                 if case .thinking = progress { control.cancel() }
             }
+        }
+    }
+}
+
+/// 文字起こしのモデルで、録音のファイルを文字にする。HAAS_GGUF にモデルの場所がある時だけ行う。
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["HAAS_GGUF"] != nil))
+struct HaasFileTests {
+    private let folder: TemporaryFolder
+    private let weights = URL(filePath: ProcessInfo.processInfo.environment["HAAS_GGUF"] ?? "")
+
+    init() throws {
+        folder = try TemporaryFolder()
+        try LocalModel.transcriber.verify(weights)
+    }
+
+    /// 2 つの文を、format の音声として 1 秒の間をあけて書き出す
+    private func read(as format: AVAudioFormat, _ write: (AVAudioPCMBuffer) throws -> Void) throws {
+        for number in 1...2 {
+            let source = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../Fixtures/speech-\(number).wav")
+            let reader = try AudioReader(url: source, format: format)
+            while let buffer = reader.next() { if buffer.frameLength > 0 { try write(buffer) } }
+            if let error = reader.error { throw error }
+            let silence = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(format.sampleRate)))
+            silence.frameLength = silence.frameCapacity
+            try write(silence)
+        }
+    }
+
+    private func check(_ audio: URL) async throws {
+        var options = HaasTranscriber.Options()
+        options.words = Glossary(entries: [GlossaryEntry(word: "CEP", misheard: ["シーイーピー"])]).hints(for: "理科")
+        let progress = Progress()
+        let pieces = try await LocalTranscriber.transcribe(audio, weights: weights, options: options, control: GenerationControl()) { progress.add($0) }
+        print(audio.lastPathComponent, pieces)
+        #expect(pieces.map { KanjiNumber.arabic(in: $0.text) } == [
+            "マルテリーにとっては、4年間で5度目のCEPです。", "今シーズン最初の発病例が報告されたのは7月下旬でした。",
+        ])
+        for (piece, start) in zip(pieces, [2.24, 10.8]) { #expect(abs(piece.start - start) < 0.3) }
+        let ratios = progress.values
+        #expect(ratios.last ?? 0 > 0.99 && ratios == ratios.sorted())
+    }
+
+    private final class Progress: @unchecked Sendable {
+        private let lock = NSLock()
+        private var ratios: [Double] = []
+
+        var values: [Double] { lock.withLock { ratios } }
+        func add(_ ratio: Double) { lock.withLock { ratios.append(ratio) } }
+    }
+
+    /// アプリで録って圧縮したもの
+    @Test(.timeLimit(.minutes(20))) func hearsOwnRecording() async throws {
+        let recording = try RecordingFile(url: folder.url.appending(path: "a.caf")), audio = folder.url.appending(path: "a.m4a")
+        try read(as: RecordingFile.format) { try recording.append($0) }
+        try recording.finish()
+        try AudioEncoder.encode(folder.url.appending(path: "a.caf"), to: audio)
+        try await check(audio)
+    }
+
+    /// ほかのアプリで、ちがう形式で録ったもの
+    @Test(.timeLimit(.minutes(20))) func hearsOtherRecording() async throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)), audio = folder.url.appending(path: "b.m4a")
+        let file = try AVAudioFile(forWriting: audio, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2])
+        try read(as: format) { try file.write(from: $0) }
+        file.close()
+        try await check(audio)
+    }
+
+    @Test(.timeLimit(.minutes(20))) func stopsWhenCancelled() async throws {
+        let recording = try RecordingFile(url: folder.url.appending(path: "a.caf"))
+        try read(as: RecordingFile.format) { try recording.append($0) }
+        try recording.finish()
+        let control = GenerationControl(), audio = folder.url.appending(path: "a.caf")
+        await #expect(throws: CancellationError.self) {
+            _ = try await LocalTranscriber.transcribe(audio, weights: weights, options: .init(), control: control) { _ in control.cancel() }
         }
     }
 }

@@ -175,11 +175,19 @@ final class Processor {
         return nil
     }
 
+    /// この段階の授業を、すぐに処理しない理由
+    func delay(at stage: Lesson.Stage) -> String? {
+        stage == .recorded && !canStart(.transcribe) ? "モデルが入ると始めます" : waitReason
+    }
+
+    /// 文字起こしのモデルを入れている間は、入り終わるのを待って、それで文字にする
+    private func canStart(_ work: Work) -> Bool { work != .transcribe || !model.transcriber.isInstalling }
+
     private func next() -> (String, Work)? {
-        if let request = requests.first { return (request.id, request.work) }
+        if let request = requests.first(where: { canStart($0.work) }) { return (request.id, request.work) }
         guard waitReason == nil else { return nil }
         for lesson in model.lessons.lessons.values.sorted(by: { $0.startedAt < $1.startedAt }) where lesson.failure == nil {
-            for work in [Work.transcribe, .summarize(model.settings.engine)] where isAutomatic(lesson.id, work) {
+            for work in [Work.transcribe, .summarize(model.settings.engine)] where canStart(work) && isAutomatic(lesson.id, work) {
                 return (lesson.id, work)
             }
         }
@@ -234,14 +242,25 @@ final class Processor {
         guard let url = model.lessons.audioURL(id) else { throw Failure.noAudio }
         show(id, "文字起こしをしています", 0)
         let glossary = model.settings.glossary
-        let pieces = try await FileTranscriber.transcribe(url, words: glossary.words(for: lesson.subject)) { [weak self] ratio in
+        let report: @Sendable (Double) -> Void = { [weak self] ratio in
             Task { @MainActor [weak self] in
                 if self?.activity?.lessonID == id { self?.show(id, "文字起こしをしています \(Int(ratio * 100))%", ratio) }
             }
         }
+        let pieces: [SpeechEngine.Piece]
+        if model.transcriber.state == .ready {
+            let control = GenerationControl()
+            self.control = control
+            let options = HaasTranscriber.Options(omitsFillers: model.settings.omitsFillers, words: glossary.hints(for: lesson.subject))
+            pieces = try await LocalTranscriber.transcribe(url, weights: model.transcriber.weights, options: options, control: control, progress: report)
+        } else {
+            pieces = try await FileTranscriber.transcribe(url, words: glossary.words(for: lesson.subject), progress: report)
+        }
         let latest = model.lessons.lessons[id] ?? lesson
-        let utterances = pieces.map {
-            Utterance(start: $0.start, end: $0.end, speaker: latest.speaker(at: $0.start), text: glossary.correct($0.text, subject: latest.subject))
+        let words = glossary.words(for: latest.subject)
+        let utterances = pieces.map { piece in
+            let text = KanjiNumber.arabic(in: glossary.correct(piece.text, subject: latest.subject), except: words)
+            return Utterance(start: piece.start, end: piece.end, speaker: latest.speaker(at: piece.start), text: text)
         }
         guard !utterances.isEmpty else { throw Failure.noTranscript }
         try model.lessons.save(Transcript(utterances: utterances, complete: true), for: id)
@@ -269,7 +288,7 @@ final class Processor {
             var options = LocalWriter.Options()
             if !settings.thinks { options.thinkingTokens = 0 }
             options.isFinished = { MinutesText.isStartingOver($0) }
-            output = try await LocalWriter.generate(model: model.models.folder, prompt: prompt, options: options, control: control) { [weak self] progress in
+            output = try await LocalWriter.generate(model: model.writer.folder, prompt: prompt, options: options, control: control) { [weak self] progress in
                 Task { @MainActor [weak self] in
                     if self?.activity?.lessonID == id { self?.show(id, progress.label, progress.ratio) }
                 }

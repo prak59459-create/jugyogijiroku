@@ -7,8 +7,10 @@ import UIKit
 /// 動画が流れている間も、iPadOS は画面を消さない。
 @MainActor
 enum KeepAwake {
-    enum Reason {
-        case recording, processing, model
+    enum Reason: Hashable {
+        case recording, processing
+        /// 名前のモデルをダウンロードしている
+        case model(String)
     }
 
     private static var reasons: Set<Reason> = []

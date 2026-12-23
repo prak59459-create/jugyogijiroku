@@ -21,6 +21,13 @@ struct Glossary: Codable, Equatable {
         entries(for: subject).map(\.word)
     }
 
+    /// 文字起こしのモデルに渡す用語。かなや英字で書かれた聞き間違いは、用語の読みとして使う。
+    func hints(for subject: String) -> [HaasVocabulary.Word] {
+        entries(for: subject).map { entry in
+            .init(written: entry.word, readings: entry.misheard.filter { $0.wholeMatch(of: #/[\p{Script=Hiragana}\p{Script=Katakana}ー・A-Za-z ]+/#) != nil })
+        }
+    }
+
     func correct(_ text: String, subject: String) -> String {
         let pairs = entries(for: subject).flatMap { entry in
             entry.misheard.filter { !$0.isEmpty && $0 != entry.word }.map { (wrong: $0, word: entry.word) }

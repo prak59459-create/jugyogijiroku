@@ -1,7 +1,4 @@
 import Foundation
-#if os(iOS)
-import os
-#endif
 
 /// 端末内の GGUF モデルで議事録を書く。計算は Engine で行い、GPU が使えない時は CPU を使う。
 enum LocalWriter {
@@ -35,7 +32,7 @@ enum LocalWriter {
 
     private static let queue = DispatchQueue(label: "local-writer", qos: .userInitiated)
 
-    /// 考えた過程を除いた、答えの部分だけを返す。model は LocalModel.convert で作ったフォルダ。
+    /// 考えた過程を除いた、答えの部分だけを返す。model は LocalModel.writer を使える形にしたフォルダ。
     static func generate(
         model: URL, prompt: Prompt, options: Options, control: GenerationControl,
         progress: @escaping @Sendable (GenerationProgress) -> Void
@@ -69,7 +66,7 @@ enum LocalWriter {
             """
         let tokens = tokenizer.encode(text, addSpecialTokens: false)
         let reader = try TokenReader(
-            weights: LocalModel.weights(in: model), limit: tokens.count + options.thinkingTokens + options.answerTokens + 64, control: control)
+            weights: LocalModel.writer.weights(in: model), limit: tokens.count + options.thinkingTokens + options.answerTokens + 64, control: control)
         var logits = try reader.read(tokens) { progress(.reading(Double($0) / Double(tokens.count))) }
 
         var parameters = GenerationParameters()
@@ -212,18 +209,5 @@ private final class TokenReader {
             throw LocalWriter.Failure.load(error.localizedDescription)
         }
         usesGPU = false
-    }
-}
-
-private enum DeviceMemory {
-    /// iPadOS に終了させられるまでの残り。測れない時は nil。
-    static var budget: MemoryBudget? {
-        #if os(iOS)
-        let available = Int64(os_proc_available_memory())
-        // 上限は端末の半分ほど
-        return available > 0 ? MemoryBudget(available: available, appLimit: Int64(ProcessInfo.processInfo.physicalMemory / 2)) : nil
-        #else
-        return nil
-        #endif
     }
 }

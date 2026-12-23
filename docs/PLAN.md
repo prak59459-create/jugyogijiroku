@@ -27,7 +27,8 @@
 | 土台 | [LocalLLM](https://github.com/prak59459-create/LocalLLM) | GGUF を Swift と Metal だけで動かす部分と、Swift Playground での書き方を引き継ぐ |
 | 画面 | SwiftUI (iPadOS 26) | iPad の Swift Playground で開く |
 | 録音 | ボイスメモから取り込む。アプリでも録れる (AVAudioEngine、1つの CAF ファイルに書き足す) | 異常終了してもそこまで読める。授業の後に AAC へ圧縮 |
-| 文字起こし | SpeechTranscriber (ja-JP)、不可なら DictationTranscriber、それも動かなければ SFSpeechRecognizer | 端末ごとに `isAvailable` を確認 |
+| 文字起こし (授業後) | GGUF の Haas-ja-v1.5 (8bit、約 0.7GB) を Swift と Accelerate で動かす | asr-ja-bench v2.0 の文字の誤りは 5.11% で、比べた公開モデルの中で最も少ない。用語は読みを付けて渡し、漢数字の日付やページは算用数字に揃える。入れるまでは下と同じ |
+| 文字起こし (録音中) | SpeechTranscriber (ja-JP)、不可なら DictationTranscriber、それも動かなければ SFSpeechRecognizer | 端末ごとに `isAvailable` を確認 |
 | 話者区別 | v1 は手動で切り替え | 自動判定は後で検討 |
 | 要約 (端末内) | GGUF を LocalLLM の計算部分で動かす。標準は LFM3-1.7B (4bit、約 1GB) | LFM2.5-1.2B の Thinking と JP は、試したところ欄がほとんど埋まらなかった |
 | 要約 (クラウド) | OpenAI API (任意、有料) | 利用者自身のキーをキーチェーンに保存 |
@@ -42,9 +43,9 @@
 2. **MCP (決定: Cloudflare)**: iPad のアプリは閉じている間サーバーになれないため、テキストだけを Cloudflare に複製する。「端末内だけに保存」「同じ Wi-Fi だけ」の条件は外れる。音声は送らない。
 3. **Gemini API**: 規約上、利用は 18 歳以上で、18 歳未満が使う可能性のあるアプリには使えない。無料枠の内容は Google の改善に使われ、人が確認する場合がある。
 4. **OpenAI API**: 料金ページに文字起こし・要約向けの無料枠はない。予算 0 円なら端末内モデルのみ。
-5. **音質**: 端末を机の中や横に置くと「ほぼ正確」な文字起こしは難しい可能性がある。実測して置き方を決める。
+5. **音質**: 端末を机の中や横に置くと「ほぼ正確」な文字起こしは難しい可能性がある。実測して置き方を決める。録音の圧縮は、32kbps だと文字の誤りが 2 割ほど増えたので、64kbps までの高いものにする。
 6. **端末内の AI の質**: 1.7B のモデルは、質問の見落としや聞き間違いの残りがある。考える長さに上限がないと答えに進まないため、2,000 トークンで打ち切る。宿題の期限を取り違えることもあるため、書いた後に、先生が日付を言った所と照らし合わせて直す (`ScheduleCheck`)。
-7. **端末**: iPad (A16)。50 分の授業の議事録づくりには約 1.5GB のメモリを使う見込み。iPad (A16) のメモリは 6GB とされている。残りが少なくなったら、iPadOS に終了させられる前に自分で止める。
+7. **端末**: iPad (A16)。50 分の授業の議事録づくりには約 1.5GB、文字起こしには約 0.3GB のメモリを使う見込み。2 つのモデルは同時に開かない。iPad (A16) のメモリは 6GB とされている。残りが少なくなったら、iPadOS に終了させられる前に自分で止める。
 
 ## 4. ファイル構成
 
@@ -56,13 +57,13 @@ Minutes.swiftpm/     Swift Playground で開くアプリ
     Audio/           録音ファイル、形式の変換、圧縮、ボイスメモの取り込み
     Recording/       録音と再生
     Transcription/   録音中と授業後の文字起こし
-    Engine/          GGUF の読み込み、変換、計算 (LocalLLM から)
+    Engine/          GGUF の読み込み、変換、計算 (LocalLLM から)。Haas/ は文字起こしのモデルの計算
     Summarization/   モデルのダウンロード、端末内の AI と OpenAI
     Typing/          かな漢字変換
     Keyboard/        アプリの中のキーボード
     Views/           画面
 Tests/
-  EngineTests/       計算の結果を llama.cpp と比べる (Linux と Mac で動く)
+  EngineTests/       計算の結果を llama.cpp、Haas-ASR と比べる (Linux と Mac で動く)
   TypingTests/       かな漢字変換の試験 (Linux と Mac で動く)
   MinutesCoreTests/  画面と録音以外の試験 (Mac で動く)
   Screens/           画面を操作する試験 (シミュレーターで動く)
@@ -96,7 +97,7 @@ server/
 | 録音 | ボイスメモで録った 50 分の授業を取り込める。アプリで 50 分録音でき、強制終了後も直前まで再生できる |
 | 画面 | 自動ロックを 15 分にしたまま、触らずに 50 分録音できる。その間は画面が暗くなる |
 | 保存 | プロジェクトを消して入れ直し、同じ保存先を選ぶと元に戻る |
-| 文字起こし | 使う iPad で日本語の文字起こしが動く。普段の置き場所で録った授業が、読んで意味が通る |
+| 文字起こし | 使う iPad で Haas-ja-v1.5 が動き、50 分の授業が 10 分以内に終わる。普段の置き場所で録った授業が、読んで意味が通る |
 | 議事録 | 機内モードで、50 分の授業の議事録がメモリ不足にならずに作れる |
 | MCP | 接続した AI から一覧、本文、作成、編集ができ、削除は承認制になる |
 
@@ -107,6 +108,8 @@ server/
 - https://developer.apple.com/forums/thread/826231
 - https://github.com/ggml-org/llama.cpp
 - https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF
+- https://huggingface.co/third-intelligence/Haas-ja-v1.5
+- https://github.com/third-intelligence/Haas-ASR
 - https://support.claude.com/en/articles/11175166
 - https://ai.google.dev/gemini-api/terms
 - https://developers.openai.com/api/docs/pricing

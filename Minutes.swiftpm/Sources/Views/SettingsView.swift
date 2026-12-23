@@ -30,6 +30,14 @@ struct SettingsView: View {
                     Text("録音や処理の間は、自動ロックの時間が過ぎても画面を消さず、代わりに真っ暗にします。暗い間は録音だけを続け、文字起こしは授業の後にします。触ると戻ります。")
                 }
                 Section {
+                    LocalModelStatus(store: model.transcriber)
+                    if model.transcriber.state == .ready { Toggle("「えー」「あのー」などを省く", isOn: $model.settings.omitsFillers) }
+                } header: {
+                    Text("文字起こし（\(model.transcriber.model.name)）")
+                } footer: {
+                    Text("モデルを入れると、授業の後の文字起こしが、iPadOS のものからこのモデルに変わります。音声は iPad の外に出ません。前の授業は、「その他」の「文字起こしをやり直す」で作り直せます。")
+                }
+                Section {
                     Picker("使う AI", selection: $model.settings.engine) {
                         ForEach(SummaryEngine.allCases) { Text($0.label).tag($0) }
                     }
@@ -40,10 +48,10 @@ struct SettingsView: View {
                     Text("アプリを開いている間に作ります。")
                 }
                 Section {
-                    LocalModelStatus()
+                    LocalModelStatus(store: model.writer)
                     Toggle("考えてから書く", isOn: $model.settings.thinks)
                 } header: {
-                    Text("端末内の AI（\(model.models.model.name)）")
+                    Text("端末内の AI（\(model.writer.model.name)）")
                 } footer: {
                     Text("「考えてから書く」と、時間はかかりますが、聞き間違いや締切の日付に強くなります。")
                 }
@@ -105,19 +113,19 @@ private struct BackupSection: View {
 
 /// 端末内のモデルの状態と、入れる・消す操作
 struct LocalModelStatus: View {
+    var store: ModelStore
     @Environment(AppModel.self) private var model
     @State private var confirmsDelete = false
 
     var body: some View {
-        let models = model.models
-        let size = ByteCountFormatStyle(style: .file).format(models.model.bytes)
-        switch models.state {
+        let size = ByteCountFormatStyle(style: .file).format(store.model.bytes)
+        switch store.state {
         case .missing:
-            Button("モデルを入れる（\(size)）") { models.install() }
-            Link("利用条件", destination: URL(string: "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF")!)
+            Button("モデルを入れる（\(size)）") { store.install() }
+            Link("利用条件", destination: store.model.page)
         case .downloading(let ratio):
             ProgressView(value: ratio) { Text("ダウンロード中 \(Int(ratio * 100))%（アプリを開いたままにしてください）") }
-            Button("やめる") { models.cancel() }
+            Button("やめる") { store.cancel() }
         case .verifying:
             HStack(spacing: 10) {
                 ProgressView()
@@ -132,13 +140,13 @@ struct LocalModelStatus: View {
                 Button("消す", role: .destructive) { confirmsDelete = true }
             }
             .confirmationDialog("モデルを消しますか？", isPresented: $confirmsDelete, titleVisibility: .visible) {
-                Button("消す", role: .destructive) { model.deleteModel() }
+                Button("消す", role: .destructive) { model.delete(store) }
             } message: {
-                Text("議事録は消えません。使う時は、もう一度ダウンロードします。")
+                Text("文字起こしと議事録は消えません。使う時は、もう一度ダウンロードします。")
             }
         case .failed(let reason):
             Text(reason).foregroundStyle(.red)
-            Button("もう一度") { models.install() }
+            Button("もう一度") { store.install() }
         }
     }
 }

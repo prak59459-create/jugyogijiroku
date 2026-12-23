@@ -175,8 +175,15 @@ private struct Notices: View {
                 Button("中止") { model.processor.cancel() }.buttonStyle(.bordered)
             }
         }
-        if model.settings.engine == .local, model.models.state != .ready {
-            Notice(icon: "arrow.down.circle", title: "議事録を作るモデルを入れてください", message: "一度入れれば、圏外でも議事録を作れます。") { LocalModelStatus() }
+        if model.transcriber.state != .ready {
+            Notice(icon: "waveform", title: "文字起こしのモデルを入れてください", message: "授業の後の文字起こしが正確になります。") {
+                LocalModelStatus(store: model.transcriber)
+            }
+        }
+        if model.settings.engine == .local, model.writer.state != .ready {
+            Notice(icon: "arrow.down.circle", title: "議事録を作るモデルを入れてください", message: "一度入れれば、圏外でも議事録を作れます。") {
+                LocalModelStatus(store: model.writer)
+            }
         }
         if let problem = model.syncProblem {
             Notice(icon: "arrow.triangle.2.circlepath", title: "同期できていません", message: problem) {

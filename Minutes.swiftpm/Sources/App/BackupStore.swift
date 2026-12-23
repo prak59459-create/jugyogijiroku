@@ -28,8 +28,8 @@ final class BackupStore {
         var place: BackupPlace?
         var record = BackupFolder.Record()
         var savedAt: Date?
-        /// 利用者がモデルを消した。写しも消したら false に戻す。
-        var dropsModel = false
+        /// 利用者が消したモデルのフォルダの名前。写しも消したら nil に戻す。
+        var dropped: Set<String>?
     }
 
     private(set) var state = State.idle
@@ -83,8 +83,8 @@ final class BackupStore {
     }
 
     /// 利用者がモデルを消した時に呼ぶ。次に起動した時に戻さないよう、写しも消す。
-    func dropModel() {
-        memory.dropsModel = true
+    func dropModel(_ folder: URL) {
+        memory.dropped = (memory.dropped ?? []).union([folder.lastPathComponent])
         schedule()
     }
 
@@ -166,22 +166,30 @@ final class BackupStore {
         state = .saving
         let old = memory, seenBefore = seen, busy = model.busyFolders, checks = needsCheck
         needsCheck = false
-        let weights = model.models.folder, hasModel = model.models.state == .ready
+        let models = model.models.map { (folder: $0.folder, isReady: $0.state == .ready) }
         let result = try await aside {
-            var opened = place, record = old.record, seen = seenBefore, failure: Error?, isRestored = false
+            var opened = place, record = old.record, seen = seenBefore, failure: Error?, restored: Set<URL> = []
             try opened.use { folder in
                 let backup = BackupFolder(source: source, folder: folder)
                 do { try backup.save(&record, seen: &seen, busy: busy, checksCopies: checks) } catch { failure = error }
-                if hasModel { backup.saveModel(weights) } else if old.dropsModel { backup.dropModel(weights) } else { isRestored = backup.restoreModel(to: weights) }
+                for model in models {
+                    if model.isReady {
+                        backup.saveModel(model.folder)
+                    } else if old.dropped?.contains(model.folder.lastPathComponent) == true {
+                        backup.dropModel(model.folder)
+                    } else if backup.restoreModel(to: model.folder) {
+                        restored.insert(model.folder)
+                    }
+                }
             }
-            return (place: opened, record: record, seen: seen, failure: failure, isRestored: isRestored)
+            return (place: opened, record: record, seen: seen, failure: failure, restored: restored)
         }
         seen = result.seen
-        if result.isRestored { model.models.restored() }
+        for store in model.models where result.restored.contains(store.folder) { store.restored() }
         guard memory.place == place else { return }
         memory.place = result.place
         memory.record = result.record
-        if memory.dropsModel == old.dropsModel { memory.dropsModel = false }
+        if memory.dropped == old.dropped { memory.dropped = nil }
         if result.failure == nil { memory.savedAt = Date() }
         try await write()
         if let failure = result.failure { throw failure }

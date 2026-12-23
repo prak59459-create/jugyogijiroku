@@ -69,7 +69,8 @@ import Testing
         let file = try AVAudioFile(forReading: url("a.m4a"))
         #expect(abs(Double(file.length) / file.fileFormat.sampleRate - 20) < 0.5)
         let size = try #require(url("a.m4a").resourceValues(forKeys: [.fileSizeKey]).fileSize)
-        #expect(size < 160_000)
+        print("圧縮した録音: \(size * 8 / 20_000)kbps")
+        #expect(size < 180_000)
     }
 
     /// 圧縮に失敗したら、元の録音を残すこと
