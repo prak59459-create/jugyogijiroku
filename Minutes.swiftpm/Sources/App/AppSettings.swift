@@ -71,6 +71,8 @@ struct AppSettings: Codable, Equatable {
     var linksPrevious = true
     /// 宿題の締切を、前の日の夜と当日の朝に知らせる
     var notifiesDeadlines = false
+    /// 学年が始まる月。前の学年の議事録は、一覧でしまっておく。
+    var schoolYearMonth = 4
 
     /// iPad のキーボードの代わりに、アプリの中のキーボードで打つ
     var appKeyboard = true
@@ -116,6 +118,7 @@ extension AppSettings {
         try read(.minutesRequest, &minutesRequest)
         try read(.linksPrevious, &linksPrevious)
         try read(.notifiesDeadlines, &notifiesDeadlines)
+        try read(.schoolYearMonth, &schoolYearMonth)
         try read(.appKeyboard, &appKeyboard)
         try read(.dimsWhenIdle, &dimsWhenIdle)
         try read(.onlyWhileCharging, &onlyWhileCharging)
@@ -152,6 +155,7 @@ extension AppSettings {
         take(\.minutesRequest)
         take(\.linksPrevious)
         take(\.notifiesDeadlines)
+        take(\.schoolYearMonth)
         take(\.appKeyboard)
         take(\.dimsWhenIdle)
         take(\.onlyWhileCharging)

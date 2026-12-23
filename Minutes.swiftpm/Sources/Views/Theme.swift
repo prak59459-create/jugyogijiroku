@@ -41,9 +41,11 @@ struct SubjectLabel: View {
 
     private static let colors: [Color] = [.red, .blue, .green, .orange, .purple, .teal, .brown, .pink, .indigo, .mint]
 
-    private var color: Color {
-        guard let index = model.settings.subjects.firstIndex(of: subject) else { return .gray }
-        return SubjectLabel.colors[index % SubjectLabel.colors.count]
+    private var color: Color { SubjectLabel.color(of: subject, in: model.settings.subjects) }
+
+    static func color(of subject: String, in subjects: [String]) -> Color {
+        guard let index = subjects.firstIndex(of: subject) else { return .gray }
+        return colors[index % colors.count]
     }
 
     var body: some View {

@@ -18,6 +18,7 @@ struct MinutesDetailView: View {
     @State private var isJoining = false
     @State private var isComparing = false
     @State private var isAsking = false
+    @State private var editsExtra = false
     /// 大事な言葉を隠して覚える
     @State private var hidesTerms = false
 
@@ -47,6 +48,10 @@ struct MinutesDetailView: View {
                 .pickerStyle(.segmented)
             }
             ToolbarItemGroup(placement: .primaryAction) {
+                let isFavorite = model.extras[id].favorite
+                Button(isFavorite ? "お気に入りから外す" : "お気に入りにする", systemImage: isFavorite ? "star.fill" : "star") {
+                    model.attempt { try model.extras.change(id) { $0.favorite.toggle() } }
+                }
                 if let minutes {
                     Button("直す", systemImage: "pencil") { editing = minutes }
                     Menu("覚える", systemImage: "graduationcap") {
@@ -78,6 +83,7 @@ struct MinutesDetailView: View {
         .sheet(isPresented: $isTrimming) { TrimView(id: id) }
         .sheet(isPresented: $isComparing) { CompareMinutes(id: id) }
         .sheet(isPresented: $isAsking) { AskSheet(id: id) }
+        .sheet(isPresented: $editsExtra) { ExtraEditor(id: id) }
         .fileImporter(isPresented: $isJoining, allowedContentTypes: [.audio, .movie]) { result in
             model.attempt { try model.join(result.get(), to: id) }
         }
@@ -131,6 +137,7 @@ struct MinutesDetailView: View {
     @ViewBuilder private func menu(_ lesson: Lesson?) -> some View {
         if let lesson {
             WriteMenu(id: id, title: model.library.minutes[id] == nil ? "議事録を作る" : "議事録を作り直す")
+            Button("単元とタグ", systemImage: "tag") { editsExtra = true }
             Menu("この授業の議事録の長さ", systemImage: "text.alignleft") {
                 Picker("長さ", selection: Binding(get: { lesson.length }, set: { length in model.attempt { try model.lessons.update(id) { $0.length = length } } })) {
                     Text("設定のとおり（\(model.settings.minutesLength.label)）").tag(MinutesLength?.none)

@@ -36,6 +36,7 @@ struct NotebookView: View {
                     SectionView(section: section, context: context)
                 }
                 MemoEditor(minutes: minutes)
+                RelatedList(minutes: minutes).padding(.leading, margin + 16).padding(.trailing, 24).padding(.bottom, 24)
                 if let thinking {
                     DisclosureGroup("AI が考えたこと") { ThinkingText(text: thinking).padding(.top, 10) }
                         .tint(Color.secondary)

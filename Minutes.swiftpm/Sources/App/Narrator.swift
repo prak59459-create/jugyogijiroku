@@ -25,6 +25,18 @@ final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
         synthesizer.speak(utterance)
     }
 
+    /// 短い文を読み上げる
+    func say(_ text: String) {
+        stop()
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = AVSpeechSynthesisVoice(language: "ja-JP")
+        utterance.rate = rate
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        reading = "answer"
+        synthesizer.speak(utterance)
+    }
+
     func stop() {
         synthesizer.stopSpeaking(at: .immediate)
         reading = nil

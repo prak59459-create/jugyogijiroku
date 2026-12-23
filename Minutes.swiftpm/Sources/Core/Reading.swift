@@ -4,7 +4,7 @@ import Foundation
 /// 文の読み。iPadOS に入っている日本語の辞書で、漢字も読む。
 enum Reading {
     private static let language: String = "ja"
-    private static var japanese: CFLocale? { CFLocaleCreate(kCFAllocatorDefault, language as CFString) }
+    private static var japanese: CFLocale? { CFLocaleCreate(kCFAllocatorDefault, CFLocaleIdentifier(rawValue: language as CFString)) }
 
     /// ローマ字の読み。空白と記号は除く。
     static func romaji(_ text: String) -> String {

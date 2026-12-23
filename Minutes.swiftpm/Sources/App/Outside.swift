@@ -86,7 +86,7 @@ struct CalendarEditor: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: EKEventEditViewController, context: Context) {}
 
-    @MainActor
+    /// EKEventEditViewDelegate は、メインスレッドに決まっていない
     final class Coordinator: NSObject, EKEventEditViewDelegate {
         let onFinish: () -> Void
 

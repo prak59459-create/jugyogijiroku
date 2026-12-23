@@ -14,6 +14,9 @@ final class AppModel {
     let lessons: LessonStore
     /// 一問一答のカードと、小テストの結果
     let study: StudyStore
+    /// お気に入り、単元、タグなど、授業ごとの付け足し
+    let extras: ExtrasStore
+    let meaning = MeaningIndex()
     let recorder: Recorder
     /// 議事録を書くモデル。どちらを使うかは設定で選ぶ。
     private let bonsai: ModelStore
@@ -83,6 +86,7 @@ final class AppModel {
         library = try Library(documents: documents, data: data)
         lessons = try LessonStore(documents: documents)
         study = StudyStore(data: data)
+        extras = ExtrasStore(data: data)
         bonsai = try ModelStore(.bonsai, data: data)
         lfm3 = try ModelStore(.lfm3, data: data)
         transcriber = try ModelStore(.transcriber, data: data)
@@ -104,6 +108,7 @@ final class AppModel {
         }
         lessons.onChange = { [weak self] in self?.backup.schedule() }
         study.onChange = { [weak self] in self?.backup.schedule() }
+        extras.onChange = { [weak self] in self?.backup.schedule() }
         recorder.onFinish = { [weak self] lesson in self?.finished(lesson) }
         for store in models { store.onFinish = { [weak self, weak store] in self?.installed(store) } }
         AppKeyboard.shared.start(data: data)
@@ -635,6 +640,7 @@ final class AppModel {
         if let old = read(AppSettings.self, "settings.json") { settings.fill(from: old) }
         if let words = read([TypingMemory.Word].self, "typing.json") { AppKeyboard.shared.remember(words) }
         if let old = read(StudyData.self, "study.json") { try study.absorb(old) }
+        if let old = read([String: LessonExtra].self, "extras.json") { try extras.absorb(old) }
         processor.kick()
     }
 
