@@ -75,7 +75,7 @@ import Testing
         // start は、ファイルの項目の名前にもある
         let latin = await measure("300 授業の文字起こしから英字を探す", under: 5) { ["DNA", "start"].flatMap { Search.find([$0], inFiles: files).keys } }
         #expect(latin.isEmpty)
-        let common = await measure("300 授業の文字起こしから、よく出る言葉を探す", under: 30) { Search.find(["教科書"], inFiles: files) }
+        let common = await measure("300 授業の文字起こしから、よく出る言葉を探す", under: 5) { Search.find(["教科書"], inFiles: files) }
         #expect(common.count == 300)
     }
 

@@ -36,11 +36,33 @@ enum Search {
         var found: [String: Hit] = [:]
         for file in files where !Task.isCancelled {
             // 読み解くのは遅いので、言葉の入っていないファイルを先に除く
-            guard let data = try? Data(contentsOf: file.url), data.withUnsafeBytes({ bytes in words.allSatisfy { $0.mayBeIn(bytes, isFile: true) } }),
-                  let transcript = try? JSONDecoder().decode(Transcript.self, from: data) else { continue }
-            found[file.id] = hit(words, transcript)
+            guard let data = try? Data(contentsOf: file.url), data.withUnsafeBytes({ bytes in words.allSatisfy { $0.mayBeIn(bytes, isFile: true) } }) else { continue }
+            if let hit = quickHit(words, data) {
+                found[file.id] = hit
+            } else if let transcript = try? JSONDecoder().decode(Transcript.self, from: data) {
+                found[file.id] = hit(words, transcript)
+            }
         }
         return found
+    }
+
+    /// よく出る言葉は、どのファイルにもある。全部を読み解くと遅いので、言葉のありそうな発言だけを、初めから順に読み解く。
+    private static func quickHit(_ words: [SearchWord], _ data: Data) -> Hit? {
+        data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Hit? in
+            let decoder = JSONDecoder(), starts = TextBytes.objectStarts(bytes)
+            var missing = words, first: Utterance?
+            for (index, start) in starts.enumerated() {
+                let next = index + 1 < starts.count ? starts[index + 1] : bytes.count
+                let part = UnsafeRawBufferPointer(rebasing: bytes[start..<next])
+                guard missing.contains(where: { $0.mayBeIn(part, isFile: true) }), let end = TextBytes.objectEnd(bytes, from: start),
+                      let utterance = try? decoder.decode(Utterance.self, from: Data(bytes[start..<end])) else { continue }
+                missing.removeAll { $0.isIn(utterance.text) }
+                if first == nil, missing.count < words.count { first = utterance }
+                if missing.isEmpty { break }
+            }
+            guard missing.isEmpty, let first else { return nil }
+            return Hit(snippet: snippet(words, first.text), time: first.start)
+        }
     }
 
     private static func hit(_ words: [SearchWord], _ minutes: Minutes) -> Hit? {

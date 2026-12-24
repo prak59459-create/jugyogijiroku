@@ -236,6 +236,27 @@ import Testing
         #expect(ids("teacher") == ["4"] && ids("START") == ["5"] && ids("end") == ["5"] && ids("speaker").isEmpty && ids("text").isEmpty)
         #expect(Search.find(["関数"], inFiles: files + [(id: "none", url: folder.url.appending(path: "none.json"))]).count == 2)
     }
+
+    /// 言葉のありそうな発言だけを読み解いても、全部を読み解いた時と同じ所を見つける
+    @Test func findsTheSamePlaceInFiles() throws {
+        let folder = try TemporaryFolder(), url = folder.url.appending(path: "transcript.json")
+        let texts = ["始めます", "中かっこは {", "}\" と \"} と {\"text\":\"光\"} を書く", "円記号 \\", "\\\"光\\", "光の屈折と\n反射", "屈折率", "ＡＢＣ と abc", "最後"]
+        var utterances = texts.enumerated().map { Utterance(start: Double($0) * 10, end: Double($0) * 10 + 5, speaker: $0 % 2 == 0 ? .teacher : .student, text: $1) }
+        utterances[0].original = "屈折を始めます"
+        utterances[1].full = "えー、反射の中かっこは {"
+        utterances[2].doubts = ["{", "光", "書く"]
+        utterances[5].original = "光の反射 {"
+        let transcript = Transcript(utterances: utterances, complete: true, topics: [Topic(start: 0, title: "屈折率")])
+        for encoder in [JSONEncoder(), JSONEncoder()].enumerated() {
+            if encoder.offset == 1 { encoder.element.outputFormatting = [.sortedKeys, .prettyPrinted] }
+            try encoder.element.encode(transcript).write(to: url)
+            for query in ["屈折", "光", "反射", "屈折率 光", "光 屈折率", "中かっこ", "{", "}", "\\", "\"", "abc", "ａｂｃ 最後", "書く", "えー", "text", "ない 光", "始めます 最後"] {
+                let terms = Search.terms(query)
+                #expect(Search.find(terms, inFiles: [(id: "a", url: url)])["a"] == Search.find(terms, in: transcript), "「\(query)」")
+            }
+        }
+        #expect(Search.find(["屈折"], inFiles: [(id: "a", url: url)])["a"]?.time == 50)
+    }
 }
 
 @Suite struct MarkdownFileTests {

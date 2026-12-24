@@ -27,10 +27,14 @@ enum TextBytes {
         return lines
     }
 
-    static func contains(_ word: [UInt8], in bytes: UnsafeRawBufferPointer) -> Bool {
-        word.withUnsafeBytes { part in
-            guard let start = bytes.baseAddress, let first = part.baseAddress else { return false }
-            return memmem(start, bytes.count, first, part.count) != nil
+    static func contains(_ word: [UInt8], in bytes: UnsafeRawBufferPointer) -> Bool { place(of: word, in: bytes, from: 0) != nil }
+
+    /// from から後で、初めに出てくる場所
+    private static func place(of word: [UInt8], in bytes: UnsafeRawBufferPointer, from: Int) -> Int? {
+        word.withUnsafeBytes { part -> Int? in
+            guard let start = bytes.baseAddress, let first = part.baseAddress, from < bytes.count,
+                  let found = memmem(start + from, bytes.count - from, first, part.count) else { return nil }
+            return start.distance(to: UnsafeRawPointer(found))
         }
     }
 
@@ -49,10 +53,43 @@ enum TextBytes {
         return false
     }
 
+    /// JSON の中の、{ } の始まる場所。文の中の " は \" と書かれるので、{" と項目の名前が続くのは、始まりだけ。「…{」で終わる文では、" の次が記号になる。
+    static func objectStarts(_ bytes: UnsafeRawBufferPointer) -> [Int] {
+        let head = Array("{\"".utf8)
+        var starts: [Int] = [], from = 0
+        while let place = place(of: head, in: bytes, from: from) {
+            from = place + head.count
+            if from < bytes.count, isLetter(bytes[from]) { starts.append(place) }
+        }
+        return starts
+    }
+
+    /// start の { と対になる } の、次の場所
+    static func objectEnd(_ bytes: UnsafeRawBufferPointer, from start: Int) -> Int? {
+        var place = start, depth = 0, isText = false
+        while place < bytes.count {
+            let byte = bytes[place]
+            if isText {
+                // \ の次の文字は、文の終わりの " ではない
+                if byte == 0x5C { place += 1 } else if byte == 0x22 { isText = false }
+            } else if byte == 0x22 {
+                isText = true
+            } else if byte == 0x7B {
+                depth += 1
+            } else if byte == 0x7D {
+                depth -= 1
+                if depth == 0 { return place + 1 }
+            }
+            place += 1
+        }
+        return nil
+    }
+
+    private static func isLetter(_ byte: UInt8) -> Bool { byte | 0x20 >= 0x61 && byte | 0x20 <= 0x7A }
+
     /// ファイルの項目の名前（"text":）か、話した人の印（"speaker":"teacher"）の中
     private static func isName(_ low: Int, _ high: Int, in bytes: UnsafeRawBufferPointer) -> Bool {
         func byte(_ place: Int) -> UInt8 { bytes.indices.contains(place) ? bytes[place] : 0 }
-        func isLetter(_ byte: UInt8) -> Bool { byte | 0x20 >= 0x61 && byte | 0x20 <= 0x7A }
         var low = low - 1, high = high
         while isLetter(byte(low)) { low -= 1 }
         while isLetter(byte(high)) { high += 1 }
