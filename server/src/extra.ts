@@ -29,8 +29,11 @@ export async function ensureTables(env: Env): Promise<void> {
 const hex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 const randomId = () => hex(crypto.getRandomValues(new Uint8Array(16)));
 
-/** 無料の枠では、1 回の通信で CPU を 10 ミリ秒しか使えない。10 万回では超えて止まるので、4 ミリ秒ほどで済む回数にする。 */
-const ITERATIONS = 20_000;
+/**
+ * 無料の枠では、1 回の通信で CPU を 10 ミリ秒しか使えない。公開したサーバーで測ると、2 万回でも超える時があった。
+ * 回数を変えると、前に作ったページのパスワードが合わなくなる。
+ */
+const ITERATIONS = 5_000;
 
 async function hashPassword(password: string, salt: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
