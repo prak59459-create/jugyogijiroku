@@ -77,12 +77,12 @@ jobs:
       fail-fast: false
       matrix:
         # 1 つ目は、iPad と同じ種類の CPU
-        os: [macos-26, macos-26-intel]
+        os: [macos-26]
     steps:
       - uses: actions/checkout@v5
       - run: xcodebuild -version && swift --version && sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
       - name: iPad 用にビルドして、時間のかかる所を調べる
-        run: Tests/ci/build_time.sh build/speed
+        run: Tests/ci/build_parts.sh
 
   gpu:
     needs: speed
