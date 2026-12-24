@@ -157,6 +157,8 @@ class ScreenTest: XCTestCase {
     func scroll(to element: XCUIElement) {
         for _ in 0..<10 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
         waitFor(element)
+        // 画面の下の帯（再生の道具など）の裏にあっても、押せることになっているので、もう少し送る
+        if element.frame.midY > app.frame.maxY - 90 { app.swipeUp(velocity: .slow) }
     }
 
     // MARK: 録音
