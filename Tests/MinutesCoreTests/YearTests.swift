@@ -98,19 +98,21 @@ import Testing
         #expect(near.count == 10 && near.allSatisfy { $0.line == "3" })
     }
 
-    /// カードをめくるたびに、全部のカードを書き直す
     @Test func reviewsCardsQuickly() async throws {
         let folder = try TemporaryFolder(), store = StudyStore(data: folder.url)
         let cards = Self.year.flatMap(CardMaker.cards(from:)), today = day("2028-03-01")
         try await measure("カードを足す", under: 3) { _ = try store.add(cards) }
-        try await measure("カードに答える", under: 1.5) { try store.change { $0.cards[cards[0].id]?.review(.good, on: today) } }
+        await measure("カードに答える", under: 0.1) { store.answer(cards[0].id, .good, on: today) }
+        await measure("答えを裏で書く", under: 3) { await store.writeAnswers() }
         let dates = Dictionary(uniqueKeysWithValues: Self.year.map { ($0.id, $0.date) })
         let chosen = await measure("今日のカードを選ぶ", under: 0.5) { ReviewPlan.today(Array(store.data.cards.values), dates: dates, on: today, new: 20) }
         #expect(chosen.count == 19 && chosen.allSatisfy { $0.minutesId >= "lesson-119" })
         let questions = await measure("小テストを作る", under: 0.5) { Quiz.make(from: cards, pool: cards) }
         #expect(questions.count == 10)
+        // 1 年の終わりには、ほとんどのカードに日付が付いている
+        try store.change { data in for id in data.cards.keys { data.cards[id]?.review(.good, on: today) } }
         let again = await measure("カードを読む", under: 3) { StudyStore(data: folder.url) }
-        #expect(again.data.cards.count == cards.count && again.data.cards[cards[0].id]?.reviews == 1)
+        #expect(again.data == store.data && again.data.cards[cards[0].id]?.reviews == 2)
     }
 
     /// 1 学期や 1 週間のまとめは、開いた時に作る

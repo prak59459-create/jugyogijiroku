@@ -131,6 +131,7 @@ final class AppModel {
         }
         lessons.onChange = { [weak self] in self?.scheduleBackup() }
         study.onChange = { [weak self] in self?.scheduleBackup() }
+        study.onFailure = { [weak self] error in self?.report(error) }
         extras.onChange = { [weak self] in self?.scheduleBackup() }
         attachments.onChange = { [weak self] in self?.scheduleBackup() }
         recorder.onFinish = { [weak self] lesson in self?.finished(lesson) }
@@ -256,6 +257,11 @@ final class AppModel {
             wakeTest.left(idle: dimmer.idle)
             recorder.enteredBackground(idle: dimmer.idle)
             processor.leftForeground()
+            let time = BackgroundTime()
+            Task {
+                await study.writeAnswers()
+                time.end()
+            }
             backup.enteredBackground()
             mirror.enteredBackground()
         @unknown default:

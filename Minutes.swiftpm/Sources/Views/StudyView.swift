@@ -106,7 +106,7 @@ struct ReviewSession: View {
     }
 
     private func review(_ card: Card, _ grade: Card.Grade) {
-        model.attempt { try model.study.change { $0.cards[card.id]?.review(grade, on: Day()) } }
+        model.study.answer(card.id, grade, on: Day())
         // 「もう一度」のカードは、終わりにもう一度出す
         if grade == .again { cards.append(card) }
         index += 1
@@ -222,7 +222,7 @@ private struct QuizSession: View {
         chosen = choice
         let isRight = choice == question.answer
         if isRight { correct += 1 }
-        model.attempt { try model.study.change { $0.cards[question.card.id]?.review(isRight ? .good : .again, on: Day()) } }
+        model.study.answer(question.card.id, isRight ? .good : .again, on: Day())
     }
 
     private func save(_ questions: [Quiz.Question]) {

@@ -78,7 +78,10 @@ extension AppModel {
     var readableMinutes: [Minutes] { library.minutes.values.filter { !isShut($0.id) } }
 
     /// 鍵のかかっていない授業のカード
-    var readableCards: [Card] { study.data.cards.values.filter { !isShut($0.minutesId) } }
+    var readableCards: [Card] {
+        let shut = Set(extras.items.keys.filter { isShut($0) })
+        return shut.isEmpty ? Array(study.data.cards.values) : study.data.cards.values.filter { !shut.contains($0.minutesId) }
+    }
 
     /// 今日の復習に出すカード
     func cardsForToday(_ today: Day) -> [Card] {

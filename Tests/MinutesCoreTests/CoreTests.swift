@@ -8,8 +8,8 @@ import Testing
         #expect(day("2027-04-12").description == "2027-04-12")
         #expect(day("2027-12-31").adding(1) == day("2028-01-01"))
         #expect(day("2027-04-12").days(until: day("2027-05-01")) == 19)
-        #expect(Day("2027-02-30") == nil)
-        #expect(Day("2027-4-1") == nil)
+        for text in ["2027-02-30", "2027-02-29", "2100-02-29", "2027-04-31", "2027-13-01", "2027-00-10", "2027-05-00", "2027-4-1", "二〇二七-04-12"] { #expect(Day(text) == nil, "\(text)") }
+        for text in ["2028-02-29", "2000-02-29", "2027-12-31", "2027-01-01", "2027-06-30"] { #expect(Day(text).map { Day($0.date) }?.description == text, "\(text)") }
     }
 
     @Test func acceptsImpossibleDatesFromServer() throws {

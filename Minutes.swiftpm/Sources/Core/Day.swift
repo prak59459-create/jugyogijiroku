@@ -21,10 +21,20 @@ struct Day: Hashable, Comparable, Codable, CustomStringConvertible {
 
     /// 「2027-04-12」の形だけを受け付ける。存在しない日付は nil。
     init?(_ text: String) {
-        guard let parts = Day.parts(text), let date = Day.date(parts) else { return nil }
-        let day = Day(date)
-        guard [day.year, day.month, day.day] == parts else { return nil }
-        self = day
+        guard let parts = Day.parts(text), parts[0] >= 1, parts[2] >= 1, parts[2] <= Day.length(ofMonth: parts[1], in: parts[0]) else { return nil }
+        year = parts[0]
+        month = parts[1]
+        day = parts[2]
+    }
+
+    /// その月の日数。Calendar で調べると、何千枚もあるカードの日付を読む時に待たせる。
+    private static func length(ofMonth month: Int, in year: Int) -> Int {
+        switch month {
+        case 2: year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 29 : 28
+        case 4, 6, 9, 11: 30
+        case 1...12: 31
+        default: 0
+        }
     }
 
     private static func parts(_ text: String) -> [Int]? {
@@ -41,6 +51,10 @@ struct Day: Hashable, Comparable, Codable, CustomStringConvertible {
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         let text = try container.decode(String.self)
+        if let day = Day(text) {
+            self = day
+            return
+        }
         // サーバーは桁数しか確かめないので、02-30 のような日付は翌月に読み替える
         guard let parts = Day.parts(text), let date = Day.date(parts) else {
             throw DecodingError.dataCorruptedError(in: container, debugDescription: "日付ではない: \(text)")

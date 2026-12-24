@@ -89,9 +89,10 @@ enum ReviewPlan {
             }
         }
         again.sort { ($0.due ?? today, $0.id) < ($1.due ?? today, $1.id) }
-        for id in fresh.keys.sorted(by: { (dates[$0] ?? .distantPast, $0) > (dates[$1] ?? .distantPast, $1) }) where left > 0 {
+        let lessons = fresh.keys.map { (date: dates[$0] ?? .distantPast, id: $0) }.sorted { ($0.date, $0.id) > ($1.date, $1.id) }
+        for lesson in lessons where left > 0 {
             // 授業に出てきた順
-            let chosen = (fresh[id] ?? []).sorted { ($0.time ?? .infinity, $0.id) < ($1.time ?? .infinity, $1.id) }.prefix(left)
+            let chosen = (fresh[lesson.id] ?? []).sorted { ($0.time ?? .infinity, $0.id) < ($1.time ?? .infinity, $1.id) }.prefix(left)
             again += chosen
             left -= chosen.count
         }
@@ -151,7 +152,13 @@ struct StudyData: Codable, Equatable, Sendable {
 final class StudyStore {
     private(set) var data = StudyData()
     @ObservationIgnored var onChange: () -> Void = {}
+    /// 裏で書けなかった時に呼ぶ
+    @ObservationIgnored var onFailure: (any Error) -> Void = { _ in }
     @ObservationIgnored private let file: URL
+    /// 前の記録が後から書かれないように、1 つの列で順に書く
+    @ObservationIgnored private let queue = DispatchQueue(label: "study")
+    /// まだ書いていない答えがある
+    @ObservationIgnored private var waiting: Task<Void, Never>?
 
     init(data folder: URL) {
         file = folder.appending(path: "study.json")
@@ -162,9 +169,36 @@ final class StudyStore {
         var new = data
         edit(&new)
         guard new != data else { return }
-        try JSONFile.write(new, to: file)
+        let file = file
+        try queue.sync { try JSONFile.write(new, to: file) }
+        // 待っていた答えも、一緒に書いた
+        waiting?.cancel()
+        waiting = nil
         data = new
         onChange()
+    }
+
+    /// カードに答えた。カードが何千枚もあると書くのに時間がかかるので、次のカードを待たせないように、少し後に裏で書く。
+    func answer(_ id: String, _ grade: Card.Grade, on today: Day) {
+        data.cards[id]?.review(grade, on: today)
+        waiting?.cancel()
+        waiting = Task {
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { await writeAnswers() }
+        }
+    }
+
+    /// まだ書いていない答えを、今書く
+    func writeAnswers() async {
+        guard waiting != nil else { return }
+        waiting = nil
+        let new = data, file = file
+        do {
+            try await queue.run { try JSONFile.write(new, to: file) }
+            onChange()
+        } catch {
+            onFailure(error)
+        }
     }
 
     /// 議事録からカードを作って足す。答えたことのあるカードは、そのまま残す。足した数を返す。
@@ -185,7 +219,7 @@ final class StudyStore {
 
 extension Day {
     /// 並べる時に、まだ日付のないものを先にするための日
-    static var distantPast: Day { Day("1900-01-01") ?? Day() }
+    static let distantPast = Day("1900-01-01") ?? Day()
 }
 
 /// 議事録からカードを作る

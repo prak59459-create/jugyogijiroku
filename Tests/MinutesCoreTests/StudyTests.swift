@@ -159,4 +159,23 @@ import Testing
         #expect(again.data.cards["c"]?.reviews == 1)
         #expect(again.data.cards.values.map { $0.isDue(on: day("2027-04-12")) } == [false] && again.data.cards.values.map { $0.isDue(on: day("2027-04-13")) } == [true])
     }
+
+    /// 答えは後で裏で書く。その前にほかの変更があれば、一緒に書く。
+    @Test func writesAnswersLater() async throws {
+        let store = StudyStore(data: folder.url), today = day("2027-04-12")
+        try store.add(["a", "b"].map { Card(id: $0, minutesId: "m", subject: "理科", front: $0, back: "") })
+        let changes = Log<Int>()
+        store.onChange = { changes.add(1) }
+        store.answer("a", .good, on: today)
+        #expect(store.data.cards["a"]?.reviews == 1 && changes.values.isEmpty)
+        await store.writeAnswers()
+        #expect(StudyStore(data: folder.url).data.cards["a"]?.reviews == 1 && changes.values.count == 1)
+        store.answer("b", .good, on: today)
+        try store.change { $0.results.append(QuizResult(date: today, subject: "理科", total: 1, correct: 1)) }
+        let again = StudyStore(data: folder.url).data
+        #expect(again.cards["b"]?.reviews == 1 && again.results.count == 1)
+        // もう書いてあるので、何もしない
+        await store.writeAnswers()
+        #expect(changes.values.count == 2)
+    }
 }
