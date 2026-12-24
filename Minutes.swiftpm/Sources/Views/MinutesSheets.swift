@@ -110,7 +110,7 @@ struct SourcesSheet: View {
         let sources = SourceFinder.sources(for: line, in: utterances, limit: 4)
         NavigationStack {
             List {
-                Section("議事録の行") { Text(NoteLine(line).text) }
+                Section("議事録の行") { Text(NoteLine(line).plain) }
                 Section("元の発言") {
                     if sources.isEmpty { Text("授業の中に、同じ言葉が見つかりませんでした。").foregroundStyle(.secondary) }
                     ForEach(sources) { utterance in
@@ -298,7 +298,7 @@ struct EmphasisPage: View {
         }
         .navigationTitle("テストに出る所")
         .toolbar {
-            Picker("科目", selection: $subject) {
+            ToolbarPicker(title: "科目", current: subject.isEmpty ? "全科目" : subject, selection: $subject) {
                 Text("全科目").tag("")
                 ForEach(model.settings.subjects, id: \.self) { Text($0).tag($0) }
             }

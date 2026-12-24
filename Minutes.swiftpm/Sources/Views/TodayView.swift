@@ -283,7 +283,7 @@ private struct BriefingNotice: View {
 
     private func points(_ minutes: Minutes) -> String {
         let section = MinutesText.sections(of: minutes.body).first { $0.heading == SubjectTemplate.keyPoints }
-        let lines = (section?.lines ?? []).map { MinutesText.withoutTimes(NoteLine($0).text) }.filter { !$0.isEmpty }
+        let lines = (section?.lines ?? []).map { MinutesText.withoutTimes(NoteLine($0).plain) }.filter { !$0.isEmpty }
         return lines.prefix(5).map { "・" + $0 }.joined(separator: "\n")
     }
 }

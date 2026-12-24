@@ -305,7 +305,9 @@ struct TermPage: View {
                     homework: Array(model.library.homework.values), timetable: model.settings.timetable, today: Day())
                 TermSheet(review: review).padding(28).frame(maxWidth: 860).frame(maxWidth: .infinity)
                     .toolbar {
-                        Picker("学期", selection: Binding(get: { shown }, set: { term = $0 })) { ForEach(terms) { Text($0.label).tag($0) } }
+                        ToolbarPicker(title: "学期", current: shown.label, selection: Binding(get: { shown }, set: { term = $0 })) {
+                            ForEach(terms) { Text($0.label).tag($0) }
+                        }
                         SheetShareButton(name: "ふりかえり_\(shown.label)") { TermSheet(review: review).padding(28) }
                     }
             } else {

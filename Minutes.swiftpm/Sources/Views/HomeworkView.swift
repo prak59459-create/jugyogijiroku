@@ -235,6 +235,23 @@ private struct FinishedHomework: View {
     }
 }
 
+/// 画面の上の道具の所で、1 つを選ぶメニュー。Picker をそのまま置くと、横いっぱいに広がってしまう。
+struct ToolbarPicker<Value: Hashable, Choices: View>: View {
+    var title: String
+    /// 今、選んでいるものの名前
+    var current: String
+    @Binding var selection: Value
+    @ViewBuilder var choices: Choices
+
+    var body: some View {
+        Menu(current) {
+            Picker(title, selection: $selection) { choices }.pickerStyle(.inline)
+        }
+        .accessibilityLabel(title)
+        .accessibilityValue(current)
+    }
+}
+
 struct SubjectPicker: View {
     @Binding var subject: String
     @Environment(AppModel.self) private var model

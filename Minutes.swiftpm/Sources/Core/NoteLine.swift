@@ -32,6 +32,9 @@ struct NoteLine: Equatable {
         times = rest.times
     }
 
+    /// 太字の印（**）を除いた文。飾りを読まない所に出す時に使う。
+    var plain: String { text.replacingOccurrences(of: "**", with: "") }
+
     /// 行の初めの記号と、その次の場所
     private static func kind(_ units: [UInt16], _ start: Int) -> (kind: Kind, end: Int) {
         guard start < units.count else { return (.text, start) }

@@ -117,12 +117,14 @@ import Testing
         for text in texts(parts, length: 12, count: 700) { #expect(Letters.runs(of: text) == slowRuns(text), "「\(text)」") }
     }
 
-    /// つなげて読んでも、1 つずつ読んだ時と同じ
+    /// つなげて読んでも、1 つずつ読んだ時と同じ所に、同じ読みが入る
     @Test func readsManyWordsLikeOne() {
-        let words = ["屈折", "荘園", "光合成", "墾田永年私財法", "DNA", "", "三平方の定理", "はる", "カタカナ", "・", "生物", "上手", "市場", "2次関数", "二酸化炭素", "太宰治"]
+        let words = ["屈折", "荘園", "墾田永年私財法", "DNA", "", "三平方の定理", "はる", "カタカナ", "・", "生物", "上手", "市場", "2次関数", "二酸化炭素", "太宰治"]
         #expect(Reading.romaji(all: words) == words.map { Reading.romaji($0) })
         #expect(Reading.romaji(all: []).isEmpty)
-        let many = (0..<1100).map { words[$0 % words.count] }
-        #expect(Reading.romaji(all: many)[1056] == Reading.romaji("屈折") && Reading.romaji(all: many).count == 1100)
+        // 500 語ずつに分ける境目でも、ずれない
+        let many = (0..<1100).map { words[$0 % words.count] }, readings = Reading.romaji(all: many)
+        #expect(readings.count == 1100)
+        for place in [0, 499, 500, 501, 999, 1000, 1099] { #expect(readings[place] == Reading.romaji(many[place]), "\(place)「\(many[place])」") }
     }
 }

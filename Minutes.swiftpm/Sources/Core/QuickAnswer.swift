@@ -125,7 +125,7 @@ enum QuickAnswer {
             }
             // 日付がなくても、範囲が書かれていれば出す
             let written = lessons.filter { question.subject == nil || $0.subject == subject }.sorted { $0.date > $1.date }.compactMap { item -> String? in
-                let lines = MinutesText.sections(of: item.body).first { $0.heading == SubjectTemplate.exam }?.lines.map { NoteLine($0).text }.filter { !$0.isEmpty } ?? []
+                let lines = MinutesText.sections(of: item.body).first { $0.heading == SubjectTemplate.exam }?.lines.map { NoteLine($0).plain }.filter { !$0.isEmpty } ?? []
                 return lines.isEmpty ? nil : "・\(item.subject)（\(item.date.label)の授業）：" + lines.joined(separator: "、")
             }
             guard !written.isEmpty else { return "\(topic)テストのことは、議事録に書かれていませんでした。" }
@@ -143,7 +143,7 @@ enum QuickAnswer {
             guard !found.isEmpty else { return "\(named)\(topic)授業の議事録は見つかりませんでした。" }
             let lines = found.map { item -> String in
                 let point = MinutesText.sections(of: item.body).first { $0.heading == SubjectTemplate.keyPoints }?.lines
-                    .map { NoteLine($0).text }.first { !$0.isEmpty }
+                    .map { NoteLine($0).plain }.first { !$0.isEmpty }
                 return "・\(item.date.label) \(periodLabel(item.period)) \(item.subject)「\(item.title)」" + (point.map { "\n　\($0)" } ?? "")
             }
             return "\(named)\(topic)授業です。\n" + lines.joined(separator: "\n")

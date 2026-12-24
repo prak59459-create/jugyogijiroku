@@ -38,7 +38,7 @@ import Testing
     }
 
     private let minutes = [
-        Minutes(id: "a", date: day("2027-04-12"), period: 2, subject: "理科", title: "光の屈折", body: "## 要点\n\n- 光は屈折する [02:10]\n- 屈折角は入射角より小さい\n\n## テスト範囲\n\n- 中間テスト（2027-05-10）: 光"),
+        Minutes(id: "a", date: day("2027-04-12"), period: 2, subject: "理科", title: "光の屈折", body: "## 要点\n\n- 光は屈折する [02:10]\n- **屈折角**は入射角より小さい\n\n## テスト範囲\n\n- 中間テスト（2027-05-10）: 光"),
         Minutes(id: "b", date: day("2027-04-14"), period: 1, subject: "数学", title: "一次関数", body: "## 要点\n\n- 傾きと切片"),
         Minutes(id: "c", date: day("2027-04-05"), period: 1, subject: "理科", title: "光の直進", body: "## 要点\n\n- 光はまっすぐ進む"),
     ]

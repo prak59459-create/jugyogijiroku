@@ -45,8 +45,10 @@ enum TextBytes {
         for head in [first, first - 0x20] {
             var place = 0
             while place + word.count <= bytes.count, let found = memchr(start + place, Int32(head), bytes.count - word.count - place + 1) {
-                let low = start.distance(to: UnsafeRawPointer(found)), high = low + word.count
-                if word.indices.allSatisfy({ bytes[low + $0] | 0x20 == word[$0] }), !isFile || !isName(low, high, in: bytes) { return true }
+                let low = start.distance(to: UnsafeRawPointer(found))
+                var same = 1
+                while same < word.count, bytes[low + same] | 0x20 == word[same] { same += 1 }
+                if same == word.count, !isFile || !isName(low, low + same, in: bytes) { return true }
                 place = low + 1
             }
         }

@@ -20,6 +20,7 @@ enum Reading {
     }
 
     /// たくさんの言葉の、ローマ字の読み。1 つずつ読むと、そのたびに辞書の用意がいるので、行に分けてつなげて読む。
+    /// 前後に言葉があるので、「光合成」を「ひかりごうせい」と読むような間違いも減る。
     static func romaji(all words: [String]) -> [String] {
         guard let locale = japanese else { return words.map { _ in "" } }
         var readings: [String] = []

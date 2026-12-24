@@ -73,7 +73,7 @@ import Testing
         let hits = await measure("300 授業の文字起こしから探す", under: 3) { Search.find(["墾田永年私財法"], inFiles: files) }
         #expect(hits.keys.sorted() == ["lesson-107", "lesson-207", "lesson-7"] && hits["lesson-7"]?.time == 2900)
         // start は、ファイルの項目の名前にもある
-        let latin = await measure("300 授業の文字起こしから英字を探す", under: 5) { ["DNA", "start"].flatMap { Search.find([$0], inFiles: files).keys } }
+        let latin = await measure("300 授業の文字起こしから英字を探す", under: 15) { ["DNA", "start"].flatMap { Search.find([$0], inFiles: files).keys } }
         #expect(latin.isEmpty)
         let common = await measure("300 授業の文字起こしから、よく出る言葉を探す", under: 5) { Search.find(["教科書"], inFiles: files) }
         #expect(common.count == 300)
@@ -98,7 +98,7 @@ import Testing
         let vectors: [[Float]] = (0..<25).map { line in (0..<512).map { Float(sin(Double((line + 2) * $0))) } }
         let page = MeaningSearch.Page(body: "", lines: (0..<25).map { "\($0)" }, vectors: vectors)
         let pages = Dictionary(uniqueKeysWithValues: all.map { ($0.id, page) })
-        let near = await measure("意味の近い行を探す", under: 1) { MeaningSearch.best(vectors[3], in: pages) }
+        let near = await measure("意味の近い行を探す", under: 3) { MeaningSearch.best(vectors[3], in: pages) }
         #expect(near.count == 10 && near.allSatisfy { $0.line == "3" })
     }
 

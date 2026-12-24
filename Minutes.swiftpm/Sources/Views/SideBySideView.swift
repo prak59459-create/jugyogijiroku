@@ -112,7 +112,7 @@ private struct LessonChooser: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("やめる") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
-                    Picker("科目", selection: $subject) {
+                    ToolbarPicker(title: "科目", current: subject.isEmpty ? "全科目" : subject, selection: $subject) {
                         Text("全科目").tag("")
                         ForEach(model.settings.subjects, id: \.self) { Text($0).tag($0) }
                     }

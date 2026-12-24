@@ -240,7 +240,7 @@ enum CardMaker {
             if termHeadings.contains(section.heading) {
                 for line in section.lines {
                     let note = NoteLine(line)
-                    let text = MinutesText.withoutTimes(note.text).replacingOccurrences(of: "**", with: "")
+                    let text = MinutesText.withoutTimes(note.plain)
                     guard let colon = text.firstIndex(where: { isColon($0) }) else { continue }
                     let term = text[..<colon].trimmingCharacters(in: .whitespaces)
                     if term.count <= 40 { add(term, String(text[text.index(after: colon)...]), time: note.times.first, english: section.heading == "単語・熟語") }
@@ -248,12 +248,12 @@ enum CardMaker {
             } else if section.heading == SubjectTemplate.questions {
                 var question: (text: String, time: Double?)?
                 for line in section.lines {
-                    let note = NoteLine(line)
-                    guard note.text.count > 2, isColon(note.text.dropFirst().first) else { continue }
-                    if note.text.hasPrefix("Q") {
-                        question = (String(note.text.dropFirst(2)), note.times.first)
-                    } else if note.text.hasPrefix("A"), let asked = question {
-                        add(asked.text, String(note.text.dropFirst(2)), time: asked.time ?? note.times.first, english: false)
+                    let note = NoteLine(line), text = note.plain
+                    guard text.count > 2, isColon(text.dropFirst().first) else { continue }
+                    if text.hasPrefix("Q") {
+                        question = (String(text.dropFirst(2)), note.times.first)
+                    } else if text.hasPrefix("A"), let asked = question {
+                        add(asked.text, String(text.dropFirst(2)), time: asked.time ?? note.times.first, english: false)
                         question = nil
                     }
                 }
@@ -280,7 +280,7 @@ enum CardMaker {
     static func cards(fromAnswer output: String, minutes: Minutes) -> [Card] {
         var cards: [Card] = [], question: String?
         for line in output.components(separatedBy: .newlines) {
-            let text = NoteLine(line).text
+            let text = NoteLine(line).plain
             if let match = text.firstMatch(of: #/^(?:Q|問)\s*[0-9]*\s*[:：.]\s*(.+)$/#) {
                 question = String(match.1)
             } else if let match = text.firstMatch(of: #/^(?:A|答)\s*[0-9]*\s*[:：.]\s*(.+)$/#), let asked = question {
@@ -441,7 +441,7 @@ enum Narration {
         for section in MinutesText.sections(of: minutes.body) where section.heading != SubjectTemplate.memo {
             if !section.heading.isEmpty { lines.append(section.heading) }
             for line in section.lines where !line.trimmingCharacters(in: .whitespaces).isEmpty && !MinutesText.isTableRow(line) {
-                let text = MinutesText.withoutTimes(NoteLine(line).text).replacing("**", with: "")
+                let text = MinutesText.withoutTimes(NoteLine(line).plain)
                 lines.append(text)
             }
         }

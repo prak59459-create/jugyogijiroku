@@ -51,7 +51,7 @@ enum MeaningSearch {
     /// 意味を比べる行。短いものと、自分のメモは使わない。
     static func lines(of minutes: Minutes) -> [String] {
         MinutesText.sections(of: minutes.body).filter { $0.heading != SubjectTemplate.memo }.flatMap(\.lines)
-            .map { MinutesText.withoutTimes(NoteLine($0).text).replacing("**", with: "") }.filter { $0.count >= 6 }
+            .map { MinutesText.withoutTimes(NoteLine($0).plain) }.filter { $0.count >= 6 }
     }
 
     /// 意味の近い行のある議事録を、近い順に count 個。近くないものは出さないように、全部の行の平均よりはっきり高いものだけにする。

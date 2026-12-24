@@ -123,7 +123,12 @@ final class NotebookPrinter: UIPrintPageRenderer {
             style.firstLineHeadIndent = indent
             style.headIndent = indent + (block.marker.isEmpty ? 0 : 12)
             let main: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: style]
-            result.append(NSAttributedString(string: block.marker + block.text, attributes: main))
+            var strong = main
+            strong[.font] = UIFont.boldSystemFont(ofSize: font.pointSize)
+            // 「**」で囲んだ所は太字
+            for (index, part) in (block.marker + block.text).components(separatedBy: "**").enumerated() where !part.isEmpty {
+                result.append(NSAttributedString(string: part, attributes: index % 2 == 1 ? strong : main))
+            }
             if !block.times.isEmpty {
                 let times = block.times.map { Clock.text($0) }.joined(separator: " ")
                 let small: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 8), .foregroundColor: UIColor.gray, .paragraphStyle: style]

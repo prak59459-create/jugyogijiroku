@@ -187,13 +187,7 @@ private struct QuizSession: View {
                 Text("\(index + 1) / \(questions.count)").foregroundStyle(.secondary)
                 Text(question.card.front).font(.title2.bold()).multilineTextAlignment(.center).accessibilityIdentifier("question")
                 ForEach(question.choices, id: \.self) { choice in
-                    Button { choose(choice, question) } label: {
-                        Text(choice).frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .accessibilityIdentifier("choice")
-                    .buttonStyle(.bordered)
-                    .tint(color(choice, question))
-                    .disabled(chosen != nil)
+                    ChoiceButton(text: choice, verdict: verdict(choice, question)) { choose(choice, question) }
                 }
                 if chosen != nil {
                     Button("次へ") {
@@ -212,13 +206,14 @@ private struct QuizSession: View {
         .onAppear { if self.questions == nil { self.questions = Quiz.make(from: cards, pool: pool) } }
     }
 
-    private func color(_ choice: String, _ question: Quiz.Question) -> Color {
-        guard let chosen else { return .accentColor }
-        if choice == question.answer { return .green }
-        return choice == chosen ? .red : .secondary
+    private func verdict(_ choice: String, _ question: Quiz.Question) -> ChoiceButton.Verdict? {
+        guard let chosen else { return nil }
+        if choice == question.answer { return .right }
+        return choice == chosen ? .wrong : .other
     }
 
     private func choose(_ choice: String, _ question: Quiz.Question) {
+        guard chosen == nil else { return }
         chosen = choice
         let isRight = choice == question.answer
         if isRight { correct += 1 }
@@ -230,6 +225,50 @@ private struct QuizSession: View {
         isSaved = true
         let name = subject.isEmpty ? (questions.first?.card.subject ?? "") : subject
         model.attempt { try model.study.change { $0.results.append(QuizResult(date: Day(), subject: name, total: questions.count, correct: correct)) } }
+    }
+}
+
+/// 小テストの答えの 1 つ。答えた後は、正しい答えを緑で、間違えて選んだ答えを赤で塗る。
+private struct ChoiceButton: View {
+    enum Verdict { case right, wrong, other }
+
+    var text: String
+    /// 答える前は nil
+    var verdict: Verdict?
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if verdict == .right { Image(systemName: "checkmark.circle.fill").accessibilityLabel("正解") }
+                if verdict == .wrong { Image(systemName: "xmark.circle.fill").accessibilityLabel("間違い") }
+                Text(text)
+            }
+            .foregroundStyle(ink)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(paper, in: .rect(cornerRadius: 28))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("choice")
+    }
+
+    private var ink: Color {
+        switch verdict {
+        case .right, .wrong: .white
+        case .other: .secondary
+        case nil: .accentColor
+        }
+    }
+
+    private var paper: Color {
+        switch verdict {
+        case .right: Color(red: 0.08, green: 0.45, blue: 0.20)
+        case .wrong: Mark.Kind.exam.color
+        case .other: Paper.rule.opacity(0.4)
+        case nil: Color.accentColor.opacity(0.14)
+        }
     }
 }
 
@@ -451,7 +490,7 @@ struct ExplainSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("議事録の行") { Text(NoteLine(line).text) }
+                Section("議事録の行") { Text(NoteLine(line).plain) }
                 Section(easier ? "やさしく言いかえると" : "くわしく説明すると") {
                     if let answer { Text(answer).textSelection(.enabled) } else { ProgressView() }
                 }

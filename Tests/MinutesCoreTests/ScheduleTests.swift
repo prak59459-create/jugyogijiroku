@@ -77,7 +77,7 @@ import Testing
         timetable[tuesday.weekday, 2] = "理科"
         let minutes = [
             Minutes(id: "s1", date: day("2027-04-06"), period: 2, subject: "理科", title: "前", body: "## 次回\n\n- 定規を持ってくる。"),
-            Minutes(id: "s2", date: day("2027-04-12"), period: 2, subject: "理科", title: "光", body: "## 次回\n\n- 凸レンズ。分度器を持ってくる。[47:00]\n- 復習\n\n## テスト範囲\n\n- 中間テスト（2027-05-10）: 98ページから149ページ\n- 期末（2027-03-01）"),
+            Minutes(id: "s2", date: day("2027-04-12"), period: 2, subject: "理科", title: "光", body: "## 次回\n\n- 凸レンズ。**分度器**を持ってくる。[47:00]\n- 復習\n\n## テスト範囲\n\n- 中間テスト（2027-05-10）: 98ページから149ページ\n- 期末（2027-03-01）"),
         ]
         let items = Belongings.items(on: tuesday, timetable: timetable, minutes: minutes)
         #expect(items.count == 1 && items.first?.text == "凸レンズ。分度器を持ってくる。")

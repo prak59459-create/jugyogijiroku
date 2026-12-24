@@ -131,7 +131,7 @@ struct Newspaper: Equatable, Sendable {
         guard !ours.isEmpty else { return nil }
         let points = ours.map { item -> (minutes: Minutes, points: [String]) in
             let lines = MinutesText.sections(of: item.body).first { $0.heading == SubjectTemplate.keyPoints }?.lines ?? []
-            return (item, lines.map { NoteLine($0).text }.filter { !$0.isEmpty })
+            return (item, lines.map { NoteLine($0).plain }.filter { !$0.isEmpty })
         }
         var subjects: [String] = []
         for item in ours where !subjects.contains(item.subject) { subjects.append(item.subject) }

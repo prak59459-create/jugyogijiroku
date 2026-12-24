@@ -30,7 +30,7 @@ import Testing
         #expect(cards.last?.back == "一つ一つの光は法則どおりに反射する。" && cards.last?.time == 560)
         // 何度作っても同じ id
         #expect(CardMaker.cards(from: minutes).map(\.id) == cards.map(\.id))
-        let made = CardMaker.cards(fromAnswer: "Q: 光が曲がることを何と言う？\nA: 屈折\n\nQ1. 入射角と等しいのは？\nA1. 反射角", minutes: minutes)
+        let made = CardMaker.cards(fromAnswer: "**Q:** 光が曲がることを何と言う？\n**A:** 屈折\n\nQ1. 入射角と等しいのは？\nA1. 反射角", minutes: minutes)
         #expect(made.map(\.front) == ["光が曲がることを何と言う？", "入射角と等しいのは？"] && made.map(\.back) == ["屈折", "反射角"])
         #expect(CardMaker.prompt(for: minutes).user.contains("Q: 問い"))
     }

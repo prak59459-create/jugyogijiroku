@@ -139,7 +139,7 @@ enum Belongings {
             guard let last = minutes.filter({ $0.subject == subject && $0.date < day }).max(by: { $0.date < $1.date }) else { continue }
             let lines = MinutesText.sections(of: last.body).first { $0.heading == SubjectTemplate.next }?.lines ?? []
             for line in lines {
-                let text = NoteLine(line).text
+                let text = NoteLine(line).plain
                 if !text.isEmpty, text.contains(words) { found.append((subject, text)) }
             }
         }
@@ -159,7 +159,7 @@ enum ExamDates {
     static func written(in minutes: Minutes) -> [Exam] {
         let lines = MinutesText.sections(of: minutes.body).first { $0.heading == SubjectTemplate.exam }?.lines ?? []
         return lines.compactMap { line -> Exam? in
-            let text = NoteLine(line).text
+            let text = NoteLine(line).plain
             guard text.contains("-"), let match = text.firstMatch(of: #/[0-9]{4}-[0-9]{2}-[0-9]{2}/#), let day = Day(String(match.0)) else { return nil }
             return Exam(subject: minutes.subject, day: day, text: text)
         }
