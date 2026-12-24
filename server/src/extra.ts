@@ -29,10 +29,13 @@ export async function ensureTables(env: Env): Promise<void> {
 const hex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 const randomId = () => hex(crypto.getRandomValues(new Uint8Array(16)));
 
+/** 無料の枠では、1 回の通信で CPU を 10 ミリ秒しか使えない。10 万回では超えて止まるので、4 ミリ秒ほどで済む回数にする。 */
+const ITERATIONS = 20_000;
+
 async function hashPassword(password: string, salt: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 100_000 },
+    { name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: ITERATIONS },
     key,
     256,
   );
@@ -84,7 +87,8 @@ interface ShareRow {
 }
 
 const WINDOW_MS = 15 * 60 * 1000;
-const MAX_SHARE_ATTEMPTS = 10;
+/** 学校の Wi-Fi では、クラスの全員が同じ IP に見える。打ち間違いが重なっても止まらないようにする。 */
+const MAX_SHARE_ATTEMPTS = 20;
 
 /** /s/:id。パスワードを入れた人にだけ、議事録を見せる。 */
 export async function sharePage(request: Request, env: Env): Promise<Response> {
@@ -101,13 +105,15 @@ export async function sharePage(request: Request, env: Env): Promise<Response> {
   const password = new URLSearchParams(text).get('password') ?? '';
   const ip = `share:${network(request.headers.get('CF-Connecting-IP') ?? 'unknown')}`;
   const now = Date.now();
-  const [, , counted] = await env.DB.batch<{ n: number }>([
+  const [, added, counted] = await env.DB.batch<{ n: number }>([
     env.DB.prepare('DELETE FROM auth_attempts WHERE at < ?').bind(now - WINDOW_MS),
     env.DB.prepare('INSERT INTO auth_attempts (ip, at) VALUES (?, ?)').bind(ip, now),
     env.DB.prepare('SELECT COUNT(*) AS n FROM auth_attempts WHERE ip = ?').bind(ip),
   ]);
   if (counted.results[0].n > MAX_SHARE_ATTEMPTS) return page(429, row.title, form('失敗が続いたため、15分ほど待ってください。'));
   if ((await hashPassword(password, row.salt)) !== row.hash) return page(401, row.title, form('パスワードが違います。'));
+  // 正しく入れた人の分は、失敗に数えない
+  await env.DB.prepare('DELETE FROM auth_attempts WHERE rowid = ?').bind(added.meta.last_row_id).run();
   return page(200, row.title, `<article>${renderMarkdown(row.body)}</article>`);
 }
 
@@ -247,15 +253,15 @@ export async function getTranscript(env: Env, id: string) {
 
 export async function searchTranscripts(env: Env, query: string, limit: number) {
   await ensureTables(env);
+  // 全文を受け取ると無料の枠の CPU を使い切るので、前後の文だけを取り出す
   const { results } = await env.DB.prepare(
-    `SELECT id, date, subject, text FROM transcripts WHERE instr(lower(text), lower(?)) > 0 ORDER BY date DESC LIMIT ?`,
+    `SELECT id, date, subject, substr(text, max(place - 60, 1), place + ?2 - max(place - 60, 1)) AS snippet
+     FROM (SELECT id, date, subject, text, instr(lower(text), lower(?1)) AS place FROM transcripts)
+     WHERE place > 0 ORDER BY date DESC LIMIT ?3`,
   )
-    .bind(query, limit)
-    .all<{ id: string; date: string; subject: string; text: string }>();
-  return results.map((r) => {
-    const at = r.text.toLowerCase().indexOf(query.toLowerCase());
-    return { id: r.id, date: r.date, subject: r.subject, snippet: r.text.slice(Math.max(at - 60, 0), at + query.length + 120) };
-  });
+    .bind(query, [...query].length + 120, limit)
+    .all<{ id: string; date: string; subject: string; snippet: string }>();
+  return results;
 }
 
 // MARK: 時間割と辞書（アプリが送ったものを AI が読む）

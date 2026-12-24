@@ -215,7 +215,14 @@ test('文字起こしを AI が読める', async () => {
   assert.deepEqual([first.length, first.text, first.hasMore], [text.length, text.slice(0, 100), true]);
   const rest = (await call(ai, 'get_transcript', { id: 'm5', offset: 100, limit: 50000 })).value;
   assert.equal(first.text + rest.text, text);
-  assert.equal((await call(ai, 'search_transcripts', { query: '屈折です' })).value[0].id, 'm5');
+  assert.deepEqual((await call(ai, 'search_transcripts', { query: '屈折です' })).value, [
+    { id: 'm5', date: '2027-04-10', subject: '理科', snippet: text.slice(0, text.indexOf('屈折です') + 4 + 120) },
+  ]);
+  const late = '前の話。'.repeat(50) + 'DNAの話です。' + '後の話。'.repeat(50);
+  await app('PUT', 'transcripts/m6', { date: '2027-04-11', subject: '理科', text: late });
+  const at = late.indexOf('DNA');
+  assert.equal((await call(ai, 'search_transcripts', { query: 'dna' })).value[0].snippet, late.slice(at - 60, at + 3 + 120));
+  assert.equal((await app('DELETE', 'transcripts/m6')).status, 204);
   assert.equal((await call(ai, 'get_transcript', { id: 'nothing' })).error, true);
   assert.equal((await app('DELETE', 'transcripts/m5')).status, 204);
   assert.equal((await call(ai, 'get_transcript', { id: 'm5' })).error, true);
@@ -253,6 +260,11 @@ test('クラスに見せるページはパスワードを入れた人だけが�
   assert.equal(shown.status, 200);
   assert.ok(html.includes('<strong>屈折</strong>') && html.includes('<td>焦点</td>'));
   assert.ok(html.includes('&lt;script&gt;') && !html.includes('<script>'));
+  // 同じ Wi-Fi のクラス全員が見ても止まらない。間違いが続くと止まる。
+  for (let i = 0; i < 30; i++) assert.equal((await post('class-123')).status, 200);
+  const failed = [];
+  for (let i = 0; i < 20; i++) failed.push((await post('wrong')).status);
+  assert.deepEqual([failed.filter((s) => s === 401).length, failed.at(-1), (await post('class-123')).status], [19, 429, 429]);
   assert.equal((await app('GET', 'shares')).value[0].id, share.id);
   assert.equal((await app('DELETE', `shares/${share.id}`)).status, 204);
   assert.equal((await fetch(`${BASE}${share.path}`)).status, 404);
