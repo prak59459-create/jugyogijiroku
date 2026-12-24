@@ -57,51 +57,13 @@ private struct MinutesDetail: View {
         .navigationTitle(minutes?.title ?? lesson?.subject ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("表示", selection: Binding(get: { page }, set: { chosenPage = $0 })) {
-                    ForEach(Page.allCases, id: \.self) { Text($0.rawValue) }
-                }
-                .pickerStyle(.segmented)
-            }
+            ToolbarItem(placement: .principal) { pagePicker(page) }
             ToolbarItemGroup(placement: .primaryAction) {
-                let isFavorite = model.extras[id].favorite
-                Button(isFavorite ? "お気に入りから外す" : "お気に入りにする", systemImage: isFavorite ? "star.fill" : "star") {
-                    model.attempt { try model.extras.change(id) { $0.favorite.toggle() } }
-                }
-                if minutes != nil, page == .minutes {
-                    Menu {
-                        Toggle("議事録に手書きする", systemImage: "pencil.tip", isOn: $isInking)
-                        Toggle("指でも書く", systemImage: "hand.draw", isOn: $fingerDraws)
-                    } label: {
-                        Label("手書き", systemImage: isInking ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle")
-                    } primaryAction: {
-                        isInking.toggle()
-                    }
-                    .accessibilityLabel(isInking ? "手書きを終える" : "手書きする")
-                }
+                favoriteButton
+                if minutes != nil, page == .minutes { inkMenu }
                 if let minutes {
                     Button("直す", systemImage: "pencil") { editing = minutes }
-                    Menu("覚える", systemImage: "graduationcap") {
-                        Toggle("大事な言葉を隠す", systemImage: "eye.slash", isOn: $hidesTerms)
-                        Button("この授業に質問する", systemImage: "questionmark.bubble") { isAsking = true }
-                        Button("AI にカードを作らせる", systemImage: "rectangle.stack.badge.plus") { makeCards(minutes) }
-                        if lesson.map({ model.lessons.audioURL($0.id) != nil }) == true {
-                            Button("大事な所だけ聞く", systemImage: "star.circle") { model.playHighlights(id) }
-                        }
-                        if model.narrator.reading == id {
-                            Button("読み上げを止める", systemImage: "stop.circle") { model.narrator.stop() }
-                        } else {
-                            Button("議事録を読み上げる", systemImage: "speaker.wave.2") {
-                                model.player.pause()
-                                model.narrator.read(minutes)
-                            }
-                        }
-                        Picker("読み上げの速さ", selection: Binding(get: { model.narrator.rate }, set: { model.narrator.rate = $0 })) {
-                            Text("ゆっくり").tag(Float(0.4))
-                            Text("ふつう").tag(Float(0.5))
-                            Text("速い").tag(Float(0.58))
-                        }
-                    }
+                    Menu("覚える", systemImage: "graduationcap") { studyMenu(minutes, hasLesson: lesson != nil) }
                 }
                 Button("渡す・印刷する", systemImage: "square.and.arrow.up") { isSharing = true }
                 Menu("その他", systemImage: "ellipsis.circle") { menu(lesson) }
@@ -124,13 +86,67 @@ private struct MinutesDetail: View {
             Text("元に戻せません。")
         }
         .confirmationDialog("音声だけを消しますか？", isPresented: $confirmsAudioDelete, titleVisibility: .visible) {
-            Button("音声を消す", role: .destructive) {
-                if model.player.lessonID == id { model.player.unload() }
-                model.attempt { try model.lessons.deleteAudio(id) }
-            }
+            Button("音声を消す", role: .destructive) { deleteAudio() }
         } message: {
             Text("議事録と文字起こしは残ります。音声は元に戻せません。")
         }
+    }
+
+    private func pagePicker(_ page: Page) -> some View {
+        Picker("表示", selection: Binding(get: { page }, set: { chosenPage = $0 })) {
+            ForEach(Page.allCases, id: \.self) { Text($0.rawValue) }
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private var favoriteButton: some View {
+        let isFavorite = model.extras[id].favorite
+        let title: String = isFavorite ? "お気に入りから外す" : "お気に入りにする"
+        let symbol: String = isFavorite ? "star.fill" : "star"
+        return Button(title, systemImage: symbol) {
+            model.attempt { try model.extras.change(id) { $0.favorite.toggle() } }
+        }
+    }
+
+    private var inkMenu: some View {
+        let symbol: String = isInking ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle"
+        let action: String = isInking ? "手書きを終える" : "手書きする"
+        return Menu {
+            Toggle("議事録に手書きする", systemImage: "pencil.tip", isOn: $isInking)
+            Toggle("指でも書く", systemImage: "hand.draw", isOn: $fingerDraws)
+        } label: {
+            Label("手書き", systemImage: symbol)
+        } primaryAction: {
+            isInking.toggle()
+        }
+        .accessibilityLabel(action)
+    }
+
+    @ViewBuilder private func studyMenu(_ minutes: Minutes, hasLesson: Bool) -> some View {
+        Toggle("大事な言葉を隠す", systemImage: "eye.slash", isOn: $hidesTerms)
+        Button("この授業に質問する", systemImage: "questionmark.bubble") { isAsking = true }
+        Button("AI にカードを作らせる", systemImage: "rectangle.stack.badge.plus") { makeCards(minutes) }
+        if hasLesson, model.lessons.audioURL(id) != nil {
+            Button("大事な所だけ聞く", systemImage: "star.circle") { model.playHighlights(id) }
+        }
+        if model.narrator.reading == id {
+            Button("読み上げを止める", systemImage: "stop.circle") { model.narrator.stop() }
+        } else {
+            Button("議事録を読み上げる", systemImage: "speaker.wave.2") {
+                model.player.pause()
+                model.narrator.read(minutes)
+            }
+        }
+        Picker("読み上げの速さ", selection: Binding(get: { model.narrator.rate }, set: { model.narrator.rate = $0 })) {
+            Text("ゆっくり").tag(Float(0.4))
+            Text("ふつう").tag(Float(0.5))
+            Text("速い").tag(Float(0.58))
+        }
+    }
+
+    private func deleteAudio() {
+        if model.player.lessonID == id { model.player.unload() }
+        model.attempt { try model.lessons.deleteAudio(id) }
     }
 
     /// AI に一問一答を作らせて、復習のカードに足す
@@ -216,7 +232,13 @@ struct WriteMenu: View {
             }
             if engines.isEmpty { Button("使う AI を設定する") { model.screen = .settings } }
         }
-        .disabled((model.lessons.lessons[id]?.stage).map { $0 == .recording || $0 == .recorded } ?? true)
+        .disabled(isTooEarly)
+    }
+
+    /// 文字起こしが、まだできていない
+    private var isTooEarly: Bool {
+        guard let stage = model.lessons.lessons[id]?.stage else { return true }
+        return stage == .recording || stage == .recorded
     }
 }
 

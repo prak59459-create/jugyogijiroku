@@ -64,6 +64,7 @@ struct CalendarPage: View {
     var body: some View {
         let first = Day(String(format: "%04d-%02d-01", month.year, month.month)) ?? month
         let offset = first.weekday - 1, count = Day.calendar.range(of: .day, in: .month, for: first.date)?.count ?? 30
+        let weeks = (offset + count + 6) / 7
         let byDay = Dictionary(grouping: model.entries, by: \.date)
         List {
             Section {
@@ -77,27 +78,13 @@ struct CalendarPage: View {
                 .buttonStyle(.borderless)
                 Grid(horizontalSpacing: 4, verticalSpacing: 4) {
                     GridRow { ForEach(Day.weekdayNames, id: \.self) { Text($0).font(.caption).frame(maxWidth: .infinity) } }
-                    ForEach(0..<((offset + count + 6) / 7), id: \.self) { week in
+                    ForEach(0..<weeks, id: \.self) { week in
+                        let start: Int = week * 7 - offset
                         GridRow {
                             ForEach(0..<7, id: \.self) { column in
-                                let number = week * 7 + column - offset + 1
-                                if number >= 1, number <= count {
-                                    let day = first.adding(number - 1), entries = byDay[day] ?? []
-                                    Button { chosen = day } label: {
-                                        VStack(spacing: 2) {
-                                            Text("\(number)").font(.callout)
-                                            HStack(spacing: 2) {
-                                                ForEach(entries.prefix(4)) { entry in
-                                                    Circle().fill(SubjectLabel.color(of: entry.subject, in: model.settings.templates)).frame(width: 6, height: 6)
-                                                }
-                                            }
-                                            .frame(height: 6)
-                                        }
-                                        .frame(maxWidth: .infinity, minHeight: 44)
-                                        .background(chosen == day ? Color.accentColor.opacity(0.2) : .clear, in: .rect(cornerRadius: 8))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("\(day.label)、授業 \(entries.count)")
+                                if start + column >= 0, start + column < count {
+                                    let day = first.adding(start + column)
+                                    dayButton(day, byDay[day] ?? [])
                                 } else {
                                     Color.clear.frame(height: 44)
                                 }
@@ -107,16 +94,37 @@ struct CalendarPage: View {
                 }
             }
             if let chosen {
-                Section(chosen.label) {
-                    let entries = byDay[chosen] ?? []
-                    if entries.isEmpty { Text("この日の議事録はありません。").foregroundStyle(.secondary) }
-                    ForEach(entries) { entry in
-                        Button("\(periodLabel(entry.period)) \(entry.subject) \(entry.title)") { model.open(entry.id) }
-                    }
-                }
+                Section(chosen.label) { list(byDay[chosen] ?? []) }
             }
         }
         .navigationTitle("カレンダー")
+    }
+
+    private func dayButton(_ day: Day, _ entries: [AppModel.Entry]) -> some View {
+        let back: Color = chosen == day ? Color.accentColor.opacity(0.2) : Color.clear
+        return Button { chosen = day } label: {
+            VStack(spacing: 2) {
+                Text(String(day.day)).font(.callout)
+                HStack(spacing: 2) {
+                    ForEach(entries.prefix(4)) { entry in
+                        Circle().fill(SubjectLabel.color(of: entry.subject, in: model.settings.templates)).frame(width: 6, height: 6)
+                    }
+                }
+                .frame(height: 6)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(back, in: .rect(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(day.label)、授業 \(entries.count)")
+    }
+
+    @ViewBuilder private func list(_ entries: [AppModel.Entry]) -> some View {
+        if entries.isEmpty { Text("この日の議事録はありません。").foregroundStyle(.secondary) }
+        ForEach(entries) { entry in
+            let title: String = [periodLabel(entry.period), entry.subject, entry.title].joined(separator: " ")
+            Button(title) { model.open(entry.id) }
+        }
     }
 }
 
@@ -158,12 +166,10 @@ struct TermIndexPage: View {
     @State private var query = ""
 
     var body: some View {
-        List((entries ?? []).filter { query.isEmpty || $0.term.contains(query) }) { entry in
+        List(shown) { entry in
             DisclosureGroup("\(entry.term)（\(entry.lessons.count)）") {
                 ForEach(entry.lessons, id: \.self) { id in
-                    if let minutes = model.library.minutes[id] {
-                        Button("\(minutes.date.label) \(minutes.subject) \(minutes.title)") { model.open(id) }
-                    }
+                    if let minutes = model.library.minutes[id] { lessonButton(minutes) }
                 }
             }
         }
@@ -178,11 +184,24 @@ struct TermIndexPage: View {
             TextField("用語を絞り込む", text: $query).textFieldStyle(.roundedBorder).padding(.horizontal).padding(.bottom, 6)
         }
         .navigationTitle("用語の索引")
-        .task {
-            let terms = model.settings.glossary.entries.map(\.word) + model.readableCards.map(\.front).filter { $0.count <= 12 }
-            let minutes = model.readableMinutes
-            entries = await Task.detached(priority: .userInitiated) { TermIndex.build(terms: terms, minutes: minutes) }.value
-        }
+        .task { await read() }
+    }
+
+    private var shown: [TermIndex.Entry] {
+        let entries = self.entries ?? []
+        return query.isEmpty ? entries : entries.filter { $0.term.contains(query) }
+    }
+
+    private func lessonButton(_ minutes: Minutes) -> some View {
+        let title: String = [minutes.date.label, minutes.subject, minutes.title].joined(separator: " ")
+        return Button(title) { model.open(minutes.id) }
+    }
+
+    private func read() async {
+        var terms: [String] = model.settings.glossary.entries.map(\.word)
+        terms += model.readableCards.map(\.front).filter { $0.count <= 12 }
+        let words = terms, minutes = model.readableMinutes
+        entries = await Task.detached(priority: .userInitiated) { TermIndex.build(terms: words, minutes: minutes) }.value
     }
 }
 
@@ -196,9 +215,9 @@ struct BulkEditor: View {
     var body: some View {
         NavigationStack {
             List(model.entries) { entry in
-                Toggle(isOn: Binding(get: { chosen.contains(entry.id) }, set: { if $0 { chosen.insert(entry.id) } else { chosen.remove(entry.id) } })) {
+                Toggle(isOn: isChosen(entry.id)) {
                     Text(entry.title.isEmpty ? "（題名なし）" : entry.title)
-                    Text("\(entry.date.label) \(periodLabel(entry.period)) \(entry.subject)")
+                    Text([entry.date.label, periodLabel(entry.period), entry.subject].joined(separator: " "))
                 }
             }
             .navigationTitle("まとめて選ぶ（\(chosen.count)）")
@@ -206,21 +225,7 @@ struct BulkEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("閉じる") { dismiss() } }
                 ToolbarItemGroup(placement: .bottomBar) {
-                    Menu("作り直す", systemImage: "sparkles") {
-                        ForEach(SummaryEngine.allCases.filter { model.canSummarize(with: $0) }) { engine in
-                            Button("\(engine.label)で議事録を作り直す") {
-                                for id in chosen where model.lessons.lessons[id]?.stage == .summarized || model.lessons.lessons[id]?.stage == .transcribed {
-                                    model.processor.request(.summarize(engine), for: id)
-                                }
-                                dismiss()
-                            }
-                        }
-                        Button("文字起こしをやり直す") {
-                            for id in chosen where model.lessons.audioURL(id) != nil { model.processor.request(.transcribe, for: id) }
-                            dismiss()
-                        }
-                    }
-                    .disabled(chosen.isEmpty)
+                    Menu("作り直す", systemImage: "sparkles") { redoChoices }.disabled(chosen.isEmpty)
                     Spacer()
                     Button("消す", systemImage: "trash", role: .destructive) { confirmsDelete = true }.disabled(chosen.isEmpty)
                 }
@@ -238,6 +243,33 @@ struct BulkEditor: View {
     }
 }
 
+extension BulkEditor {
+    private func isChosen(_ id: String) -> Binding<Bool> {
+        Binding(get: { chosen.contains(id) }, set: { isOn in
+            if isOn { chosen.insert(id) } else { chosen.remove(id) }
+        })
+    }
+
+    @ViewBuilder private var redoChoices: some View {
+        let engines: [SummaryEngine] = SummaryEngine.allCases.filter { model.canSummarize(with: $0) }
+        ForEach(engines) { engine in
+            Button(engine.label + "で議事録を作り直す") { rewrite(with: engine) }
+        }
+        Button("文字起こしをやり直す") {
+            for id in chosen where model.lessons.audioURL(id) != nil { model.processor.request(.transcribe, for: id) }
+            dismiss()
+        }
+    }
+
+    private func rewrite(with engine: SummaryEngine) {
+        for id in chosen {
+            guard let stage = model.lessons.lessons[id]?.stage, stage == .summarized || stage == .transcribed else { continue }
+            model.processor.request(.summarize(engine), for: id)
+        }
+        dismiss()
+    }
+}
+
 /// 同じ言葉がたくさん出てくる授業
 struct RelatedList: View {
     let minutes: Minutes
@@ -252,7 +284,7 @@ struct RelatedList: View {
                 ForEach(shown) { item in
                     Button { model.open(item.minutes.id) } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(item.minutes.date.label) \(item.minutes.subject) \(item.minutes.title)")
+                            Text([item.minutes.date.label, item.minutes.subject, item.minutes.title].joined(separator: " "))
                             Text(item.shared.joined(separator: "、")).font(.caption).foregroundStyle(.secondary)
                         }
                     }

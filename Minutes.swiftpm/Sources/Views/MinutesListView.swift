@@ -42,50 +42,14 @@ struct MinutesListView: View {
                     ForEach(model.settings.subjects, id: \.self) { Text($0).tag($0) }
                 }
                 Button("聞いて探す", systemImage: "questionmark.bubble") { asks = true }
-                Menu("絞り込む", systemImage: "line.3.horizontal.decrease.circle") {
-                    Toggle("お気に入りだけ", systemImage: "star", isOn: $favoritesOnly)
-                    Toggle("前の学年も出す", systemImage: "archivebox", isOn: $showsOldYears)
-                    Picker("単元とタグ", selection: $group) {
-                        Text("すべて").tag("")
-                        ForEach(model.extras.units, id: \.self) { Text("単元: \($0)").tag("unit:" + $0) }
-                        ForEach(model.extras.tags, id: \.self) { Text("タグ: \($0)").tag("tag:" + $0) }
-                    }
-                }
-                Menu("見方", systemImage: "square.grid.2x2") {
-                    Button("カレンダーで見る", systemImage: "calendar") { page = .calendar }
-                    Button("科目ごとに 1 冊で読む", systemImage: "book.closed") { page = .book }
-                    Button("用語の索引", systemImage: "character.book.closed") { page = .index }
-                    Button("まとめて選ぶ", systemImage: "checklist") { page = .bulk }
-                }
-                Menu("まとめ", systemImage: "rectangle.stack") {
-                    Button("テストに出る所", systemImage: "exclamationmark.bubble") { showsEmphasis = true }
-                    Button("単元のまとめを作る", systemImage: "books.vertical") { digest = .unit }
-                    Button("今週のまとめを作る", systemImage: "calendar") { digest = .week }
-                }
+                Menu("絞り込む", systemImage: "line.3.horizontal.decrease.circle") { filters }
+                Menu("見方", systemImage: "square.grid.2x2") { pages }
+                Menu("まとめ", systemImage: "rectangle.stack") { digests }
             }
-            .sheet(item: Binding(get: { digest.map { DigestChoice(kind: $0) } }, set: { digest = $0?.kind })) { DigestSheet(kind: $0.kind) }
+            .sheet(item: digestChoice) { DigestSheet(kind: $0.kind) }
             .sheet(isPresented: $asks) { QuickAskSheet() }
-            .sheet(item: $page) { page in
-                if page == .bulk {
-                    BulkEditor()
-                } else {
-                    NavigationStack {
-                        Group {
-                            switch page {
-                            case .calendar: CalendarPage()
-                            case .book: BookPage()
-                            case .index, .bulk: TermIndexPage()
-                            }
-                        }
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("閉じる") { self.page = nil } } }
-                    }
-                }
-            }
-            .sheet(isPresented: $showsEmphasis) {
-                NavigationStack {
-                    EmphasisPage().toolbar { ToolbarItem(placement: .confirmationAction) { Button("閉じる") { showsEmphasis = false } } }
-                }
-            }
+            .sheet(item: $page) { PageSheet(page: $0) }
+            .sheet(isPresented: $showsEmphasis) { EmphasisSheet() }
         } detail: {
             if let id = model.opened {
                 MinutesDetailView(id: id).id(id)
@@ -98,6 +62,33 @@ struct MinutesListView: View {
         // 見つけた議事録を開いたら、キーボードをしまう
         .onChange(of: model.opened) { isTyping = false }
         .onChange(of: model.wantsSearch, initial: true) { focusSearch() }
+    }
+
+    @ViewBuilder private var filters: some View {
+        Toggle("お気に入りだけ", systemImage: "star", isOn: $favoritesOnly)
+        Toggle("前の学年も出す", systemImage: "archivebox", isOn: $showsOldYears)
+        Picker("単元とタグ", selection: $group) {
+            Text("すべて").tag("")
+            ForEach(model.extras.units, id: \.self) { unit in Text("単元: " + unit).tag("unit:" + unit) }
+            ForEach(model.extras.tags, id: \.self) { tag in Text("タグ: " + tag).tag("tag:" + tag) }
+        }
+    }
+
+    @ViewBuilder private var pages: some View {
+        Button("カレンダーで見る", systemImage: "calendar") { page = .calendar }
+        Button("科目ごとに 1 冊で読む", systemImage: "book.closed") { page = .book }
+        Button("用語の索引", systemImage: "character.book.closed") { page = .index }
+        Button("まとめて選ぶ", systemImage: "checklist") { page = .bulk }
+    }
+
+    @ViewBuilder private var digests: some View {
+        Button("テストに出る所", systemImage: "exclamationmark.bubble") { showsEmphasis = true }
+        Button("単元のまとめを作る", systemImage: "books.vertical") { digest = .unit }
+        Button("今週のまとめを作る", systemImage: "calendar") { digest = .week }
+    }
+
+    private var digestChoice: Binding<DigestChoice?> {
+        Binding(get: { digest.map { DigestChoice(kind: $0) } }, set: { digest = $0?.kind })
     }
 
     /// 外付けのキーボードの ⌘F
@@ -171,6 +162,39 @@ struct MinutesListView: View {
 private enum ListPage: String, Identifiable {
     case calendar, book, index, bulk
     var id: String { rawValue }
+}
+
+private struct PageSheet: View {
+    let page: ListPage
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        if page == .bulk {
+            BulkEditor()
+        } else {
+            NavigationStack {
+                content.toolbar { ToolbarItem(placement: .confirmationAction) { Button("閉じる") { dismiss() } } }
+            }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch page {
+        case .calendar: CalendarPage()
+        case .book: BookPage()
+        case .index, .bulk: TermIndexPage()
+        }
+    }
+}
+
+private struct EmphasisSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            EmphasisPage().toolbar { ToolbarItem(placement: .confirmationAction) { Button("閉じる") { dismiss() } } }
+        }
+    }
 }
 
 /// シートに渡すための、まとめの種類

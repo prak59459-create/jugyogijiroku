@@ -37,7 +37,7 @@ struct ShareSheet: View {
                     if kind.canHideNames {
                         Toggle("人の名前を伏せる", isOn: $hidesNames)
                     }
-                    if kind == .pdf || kind == .absent {
+                    if isPrintable {
                         Picker("紙", selection: $model.settings.paper) {
                             ForEach(PaperSize.allCases) { Text($0.label).tag($0) }
                         }
@@ -60,20 +60,9 @@ struct ShareSheet: View {
                             Label("渡す（AirDrop、メッセージ、ファイルなど）", systemImage: "square.and.arrow.up")
                         }
                     } else {
-                        Button {
-                            make()
-                        } label: {
-                            HStack {
-                                Label("ファイルを作る", systemImage: "doc.badge.plus")
-                                if isMaking {
-                                    Spacer()
-                                    ProgressView()
-                                }
-                            }
-                        }
-                        .disabled(isMaking)
+                        makeButton
                     }
-                    if kind == .pdf || kind == .absent {
+                    if isPrintable {
                         Button("印刷する", systemImage: "printer") {
                             model.printMinutes(id, absent: kind == .absent, hidesNames: hidesNames)
                         }
@@ -82,9 +71,7 @@ struct ShareSheet: View {
                 }
                 if model.library.minutes[id] != nil {
                     Section {
-                        Button(copied ? "コピーしました" : "AI に貼る文をコピー", systemImage: copied ? "checkmark" : "doc.on.clipboard") {
-                            copyForAI()
-                        }
+                        copyButton
                     } footer: {
                         Text("ChatGPT などのチャットに貼ると、名前を伏せた議事録について質問できます。")
                     }
@@ -104,6 +91,29 @@ struct ShareSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("閉じる") { dismiss() } }
             }
         }
+    }
+
+    private var isPrintable: Bool { kind == .pdf || kind == .absent }
+
+    private var makeButton: some View {
+        Button {
+            make()
+        } label: {
+            HStack {
+                Label("ファイルを作る", systemImage: "doc.badge.plus")
+                if isMaking {
+                    Spacer()
+                    ProgressView()
+                }
+            }
+        }
+        .disabled(isMaking)
+    }
+
+    private var copyButton: some View {
+        let title: String = copied ? "コピーしました" : "AI に貼る文をコピー"
+        let symbol: String = copied ? "checkmark" : "doc.on.clipboard"
+        return Button(title, systemImage: symbol) { copyForAI() }
     }
 
     private var choice: Choice {

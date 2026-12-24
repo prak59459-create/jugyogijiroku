@@ -51,36 +51,41 @@ struct RewriteSheet: View {
             Form {
                 Section("どう直すか") {
                     ForEach(Self.choices, id: \.self) { choice in
-                        Button(choice) { request = choice }.foregroundStyle(request == choice ? Color.accentColor : Paper.ink)
+                        let color: Color = request == choice ? Color.accentColor : Paper.ink
+                        Button(choice) { request = choice }.foregroundStyle(color)
                     }
                     TextField("自分で頼む（例: 図の説明を足して）", text: $request, axis: .vertical)
                 }
                 Section {
-                    Picker("使う AI", selection: $engine) {
-                        Text("設定のとおり").tag(SummaryEngine?.none)
-                        ForEach(SummaryEngine.allCases.filter { model.canSummarize(with: $0) }) { Text($0.label).tag(SummaryEngine?.some($0)) }
-                    }
-                    if isWorking { HStack(spacing: 10) { ProgressView(); Text("書き直しています") } }
+                    EnginePicker(engine: $engine)
+                    if isWorking { Working(label: "書き直しています") }
                     if let problem { Text(problem).foregroundStyle(.red) }
                     if before != nil {
                         Label("書き直しました。", systemImage: "checkmark.circle").foregroundStyle(.green)
-                        Button("元に戻す", systemImage: "arrow.uturn.backward") {
-                            if let before { model.restore(id, body: before) }
-                            self.before = nil
-                        }
+                        Button("元に戻す", systemImage: "arrow.uturn.backward") { restore() }
                     }
                 }
             }
             .navigationTitle("「\(heading)」を書き直させる")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(before == nil ? "やめる" : "閉じる") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("書き直させる") { run() }.disabled(request.trimmingCharacters(in: .whitespaces).isEmpty || isWorking)
-                }
+                ToolbarItem(placement: .cancellationAction) { closeButton }
+                ToolbarItem(placement: .confirmationAction) { Button("書き直させる") { run() }.disabled(!canRun) }
             }
         }
         .interactiveDismissDisabled(isWorking)
+    }
+
+    private var closeButton: some View {
+        let title: String = before == nil ? "やめる" : "閉じる"
+        return Button(title) { dismiss() }
+    }
+
+    private var canRun: Bool { !isWorking && !request.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    private func restore() {
+        if let before { model.restore(id, body: before) }
+        before = nil
     }
 
     private func run() {
@@ -178,6 +183,32 @@ struct CompareMinutes: View {
     }
 }
 
+/// どの AI に頼むかを選ぶ。nil は、設定のとおり。
+struct EnginePicker: View {
+    @Binding var engine: SummaryEngine?
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let engines: [SummaryEngine] = SummaryEngine.allCases.filter { model.canSummarize(with: $0) }
+        Picker("使う AI", selection: $engine) {
+            Text("設定のとおり").tag(SummaryEngine?.none)
+            ForEach(engines) { Text($0.label).tag(SummaryEngine?.some($0)) }
+        }
+    }
+}
+
+/// 待っている間の印
+struct Working: View {
+    let label: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ProgressView()
+            Text(label)
+        }
+    }
+}
+
 /// 何回分かの議事録や、1 週間の議事録をまとめる
 struct DigestSheet: View {
     enum Kind { case unit, week }
@@ -202,9 +233,9 @@ struct DigestSheet: View {
                     }
                     Section("まとめる授業（\(chosen.count)）") {
                         ForEach(candidates) { minutes in
-                            Toggle(isOn: Binding(get: { chosen.contains(minutes.id) }, set: { if $0 { chosen.insert(minutes.id) } else { chosen.remove(minutes.id) } })) {
+                            Toggle(isOn: isChosen(minutes.id)) {
                                 Text(minutes.title)
-                                Text("\(minutes.date.label) \(periodLabel(minutes.period))")
+                                Text(minutes.date.label + " " + periodLabel(minutes.period))
                             }
                         }
                     }
@@ -214,26 +245,35 @@ struct DigestSheet: View {
                     }
                 }
                 Section {
-                    Picker("使う AI", selection: $engine) {
-                        Text("設定のとおり").tag(SummaryEngine?.none)
-                        ForEach(SummaryEngine.allCases.filter { model.canSummarize(with: $0) }) { Text($0.label).tag(SummaryEngine?.some($0)) }
-                    }
-                    if isWorking { HStack(spacing: 10) { ProgressView(); Text("まとめています") } }
+                    EnginePicker(engine: $engine)
+                    if isWorking { Working(label: "まとめています") }
                     if let problem { Text(problem).foregroundStyle(.red) }
                 }
             }
-            .navigationTitle(kind == .unit ? "単元のまとめを作る" : "今週のまとめを作る")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("やめる") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("作る") { run() }.disabled(isWorking || kind == .unit && (chosen.count < 2 || unit.trimmingCharacters(in: .whitespaces).isEmpty))
-                }
+                ToolbarItem(placement: .confirmationAction) { Button("作る") { run() }.disabled(!canRun) }
             }
             .onAppear { if subject.isEmpty { subject = model.settings.subjects.first ?? "" } }
             .onChange(of: subject) { chosen = Set(candidates.suffix(4).map(\.id)) }
         }
         .interactiveDismissDisabled(isWorking)
+    }
+
+    private var title: String { kind == .unit ? "単元のまとめを作る" : "今週のまとめを作る" }
+
+    private var canRun: Bool {
+        if isWorking { return false }
+        if kind == .week { return true }
+        return chosen.count >= 2 && !unit.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private func isChosen(_ id: String) -> Binding<Bool> {
+        Binding(get: { chosen.contains(id) }, set: { isOn in
+            if isOn { chosen.insert(id) } else { chosen.remove(id) }
+        })
     }
 
     private var candidates: [Minutes] {
@@ -274,18 +314,11 @@ struct EmphasisPage: View {
 
     var body: some View {
         List {
-            ForEach(found.filter { subject.isEmpty || $0.lesson.subject == subject }) { group in
+            ForEach(shown) { group in
                 Section {
-                    ForEach(group.items, id: \.self) { item in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Button(Clock.text(item.time), systemImage: "play.circle") { model.play(group.lesson.id, from: item.time) }
-                                .monospacedDigit().buttonStyle(.borderless)
-                            if item.kind == .exam { Text("テスト").font(.caption.bold()).foregroundStyle(Mark.Kind.exam.color) }
-                            Text(item.text)
-                        }
-                    }
+                    ForEach(group.items, id: \.self) { item in row(item, in: group.lesson.id) }
                 } header: {
-                    Button("\(group.lesson.date.label) \(group.lesson.subject) \(model.library.minutes[group.lesson.id]?.title ?? "")") { model.open(group.lesson.id) }
+                    Button(name(group.lesson)) { model.open(group.lesson.id) }
                 }
             }
         }
@@ -304,6 +337,22 @@ struct EmphasisPage: View {
             }
         }
         .task { await read() }
+    }
+
+    private var shown: [Group] { subject.isEmpty ? found : found.filter { $0.lesson.subject == subject } }
+
+    private func name(_ lesson: Lesson) -> String {
+        let title: String = model.library.minutes[lesson.id]?.title ?? ""
+        return [lesson.date.label, lesson.subject, title].joined(separator: " ")
+    }
+
+    private func row(_ item: Emphasis, in id: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Button(Clock.text(item.time), systemImage: "play.circle") { model.play(id, from: item.time) }
+                .monospacedDigit().buttonStyle(.borderless)
+            if item.kind == .exam { Text("テスト").font(.caption.bold()).foregroundStyle(Mark.Kind.exam.color) }
+            Text(item.text)
+        }
     }
 
     private func read() async {

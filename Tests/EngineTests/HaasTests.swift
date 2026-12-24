@@ -500,11 +500,12 @@ struct RealHaasTests {
     }
 
     /// 1 秒ずつ間をあけた 5 つの文。2 番目と 4 番目、1 番目と 5 番目は同じ録音。
-    @Test(.timeLimit(.minutes(20))) func hearsLikeOfficialProgram() throws {
+    /// 音を直してから聞く時は、1/1000 の大きさで録れていても、同じように聞き取れる。直さないと、2 番目と 4 番目を聞き落とす。
+    @Test(.timeLimit(.minutes(20)), arguments: [false, true]) func hearsLikeOfficialProgram(cleans: Bool) throws {
         let clips = try [1, 2, 3, 2, 1].map { number in
             // 16 ビット、16kHz、モノラルの WAV。先頭の 44 バイトは見出し。
             let data = Data(try Data(contentsOf: fixtures.appending(path: "speech-\(number).wav")).dropFirst(44))
-            return data.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 32768 } }
+            return data.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 32768 * (cleans ? 0.001 : 1) } }
         }
         var waiting = clips.flatMap { [$0, [Float](repeating: 0, count: 16000)] }
         waiting.removeLast()
@@ -512,7 +513,7 @@ struct RealHaasTests {
         let transcriber = try HaasTranscriber(url: source)
         var pieces: [HaasTranscriber.Piece] = []
         let time = try ContinuousClock().measure {
-            pieces = try transcriber.transcribe(.init(words: [.init(written: "CEP", readings: ["シーイーピー"])])) {
+            pieces = try transcriber.transcribe(.init(words: [.init(written: "CEP", readings: ["シーイーピー"])], cleans: cleans)) {
                 waiting.isEmpty ? nil : waiting.removeFirst()
             } checkpoint: { _, _ in }
         }
@@ -520,7 +521,7 @@ struct RealHaasTests {
         #expect(pieces.map(\.text) == [
             "マルテリーにとっては、四年間で五度目のCEPです。", "今シーズン最初の発病例が報告されたのは7月下旬でした。",
             "宇宙にある人工衛星は通話を受信して、ほぼ瞬時にそれを反映します。", "今シーズン最初の発病例が報告されたのは7月下旬でした。",
-            "マルテリーにとっては、4年間で五度目のCEPです。",
+            "マルテリーにとっては、4年間で\(cleans ? "5" : "五")度目のCEPです。",
         ])
         // 録音の頭からの、声の始まりの時刻
         for (piece, start) in zip(pieces, [2.24, 10.8, 19.84, 28.4, 37.52]) { #expect(abs(piece.start - start) < 0.3, "\(piece)") }

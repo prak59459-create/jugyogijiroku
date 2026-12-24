@@ -58,15 +58,11 @@ private struct HeatMap: View {
             HStack(alignment: .top, spacing: 4) {
                 ForEach(0..<HeatMap.weeks, id: \.self) { week in
                     let monday = first.adding(week * 7)
+                    // 月の変わる週にだけ、月を書く
+                    let month: String = week == 0 || monday.day <= 7 ? "\(monday.month)月" : " "
                     VStack(spacing: 4) {
-                        // 月の変わる週にだけ、月を書く
-                        Text(week == 0 || monday.day <= 7 ? "\(monday.month)月" : " ").font(.caption2).foregroundStyle(.secondary).fixedSize()
-                            .frame(width: 22, height: 16, alignment: .leading)
-                        ForEach(0..<7, id: \.self) { offset in
-                            let day = monday.adding(offset)
-                            RoundedRectangle(cornerRadius: 4).fill(day > today ? .clear : HeatMap.color(counts[day] ?? 0)).frame(width: 22, height: 22)
-                                .overlay { if day == today { RoundedRectangle(cornerRadius: 4).stroke(Paper.ink, lineWidth: 1.5) } }
-                        }
+                        Text(month).font(.caption2).foregroundStyle(.secondary).fixedSize().frame(width: 22, height: 16, alignment: .leading)
+                        ForEach(0..<7, id: \.self) { offset in square(monday.adding(offset)) }
                     }
                 }
             }
@@ -75,6 +71,12 @@ private struct HeatMap: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("この半年に録った日のカレンダー")
         .accessibilityValue("\(days)日")
+    }
+
+    private func square(_ day: Day) -> some View {
+        let color: Color = day > today ? Color.clear : HeatMap.color(counts[day] ?? 0)
+        return RoundedRectangle(cornerRadius: 4).fill(color).frame(width: 22, height: 22)
+            .overlay { if day == today { RoundedRectangle(cornerRadius: 4).stroke(Paper.ink, lineWidth: 1.5) } }
     }
 
     static func color(_ count: Int) -> Color {

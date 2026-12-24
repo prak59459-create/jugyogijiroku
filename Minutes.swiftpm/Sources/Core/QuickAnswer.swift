@@ -93,61 +93,97 @@ enum QuickAnswer {
     private static func single(_ day: Day, _ when: String) -> (range: ClosedRange<Day>, when: String) { (day...day, when) }
 
     static func answer(_ question: Question, homework: [Homework], minutes: [Minutes], timetable: Timetable, today: Day) -> String {
-        let subject = question.subject ?? "", lessons = minutes.filter { !MinutesDigest.isDigest($0.id) }
-        let named = question.when.isEmpty ? "" : question.when + "の"
-        let topic = subject.isEmpty ? "" : subject + "の"
+        let lessons = minutes.filter { !MinutesDigest.isDigest($0.id) }
         switch question.kind {
-        case .homework:
-            let dates = Dictionary(lessons.map { ($0.id, $0.date) }) { first, _ in first }
-            let found = homework.filter { item in
-                guard question.subject == nil || item.subject == subject else { return false }
-                guard let range = question.range else { return !item.done }
-                let given = item.minutesId.flatMap { dates[$0] }
-                let isGiven = given.map { range.contains($0) } ?? false, isDue = item.due.map { range.contains($0) } ?? false
-                return isGiven || isDue
-            }
-            .sorted { ($0.due ?? .distantFuture, $0.subject) < ($1.due ?? .distantFuture, $1.subject) }
-            guard !found.isEmpty else { return "\(named)\(topic)宿題は見つかりませんでした。" }
-            let lines = found.map { item -> String in
-                let due = item.due.map { "（\($0.label)まで）" } ?? ""
-                return "・\(item.subject)：\(item.text)\(due)\(item.done ? "（終わった）" : "")"
-            }
-            return "\(named)\(topic)宿題は\(found.count)件です。\n" + lines.joined(separator: "\n")
-        case .exam:
-            var exams = ExamDates.upcoming(lessons, from: today).filter { question.subject == nil || $0.subject == subject }
-            if let range = question.range { exams = exams.filter { range.contains($0.day) } }
-            if !exams.isEmpty {
-                let lines = exams.map { exam -> String in
-                    let days = today.days(until: exam.day)
-                    return "・\(exam.subject)：\(exam.day.label)（\(days == 0 ? "今日" : "あと\(days)日")）\(exam.text)"
-                }
-                return "\(topic)テストは\(exams.count)件です。\n" + lines.joined(separator: "\n")
-            }
-            // 日付がなくても、範囲が書かれていれば出す
-            let written = lessons.filter { question.subject == nil || $0.subject == subject }.sorted { $0.date > $1.date }.compactMap { item -> String? in
-                let lines = MinutesText.sections(of: item.body).first { $0.heading == SubjectTemplate.exam }?.lines.map { NoteLine($0).plain }.filter { !$0.isEmpty } ?? []
-                return lines.isEmpty ? nil : "・\(item.subject)（\(item.date.label)の授業）：" + lines.joined(separator: "、")
-            }
-            guard !written.isEmpty else { return "\(topic)テストのことは、議事録に書かれていませんでした。" }
-            return "\(topic)テスト範囲が書かれた授業です。\n" + written.prefix(3).joined(separator: "\n")
-        case .belongings:
-            let day = question.range?.lowerBound ?? today.adding(1)
-            let items = Belongings.items(on: day, timetable: timetable, minutes: lessons).filter { question.subject == nil || $0.subject == subject }
-            guard !items.isEmpty else { return "\(day.label)の\(topic)持ち物は、議事録に書かれていませんでした。" }
-            return "\(day.label)の\(topic)持ち物です。\n" + items.map { "・\($0.subject)：\($0.text)" }.joined(separator: "\n")
-        case .lessons:
-            var found = lessons.filter { question.subject == nil || $0.subject == subject }
-            if let range = question.range { found = found.filter { range.contains($0.date) } }
-            found.sort { ($0.date, $0.period ?? 0) > ($1.date, $1.period ?? 0) }
-            if question.latest || question.range == nil { found = Array(found.prefix(question.latest ? 1 : 3)) }
-            guard !found.isEmpty else { return "\(named)\(topic)授業の議事録は見つかりませんでした。" }
-            let lines = found.map { item -> String in
-                let point = MinutesText.sections(of: item.body).first { $0.heading == SubjectTemplate.keyPoints }?.lines
-                    .map { NoteLine($0).plain }.first { !$0.isEmpty }
-                return "・\(item.date.label) \(periodLabel(item.period)) \(item.subject)「\(item.title)」" + (point.map { "\n　\($0)" } ?? "")
-            }
-            return "\(named)\(topic)授業です。\n" + lines.joined(separator: "\n")
+        case .homework: return aboutHomework(question, homework, lessons)
+        case .exam: return aboutExams(question, lessons, today)
+        case .belongings: return aboutBelongings(question, lessons, timetable, today)
+        case .lessons: return aboutLessons(question, lessons)
         }
+    }
+
+    /// 科目を言われていなければ、どの科目でもよい
+    private static func isAbout(_ question: Question, _ subject: String) -> Bool { question.subject.map { $0 == subject } ?? true }
+    private static func about(_ word: String?) -> String {
+        guard let word, !word.isEmpty else { return "" }
+        return word + "の"
+    }
+
+    private static func list(_ title: String, _ lines: [String]) -> String { title + "\n" + lines.joined(separator: "\n") }
+
+    private static func aboutHomework(_ question: Question, _ homework: [Homework], _ lessons: [Minutes]) -> String {
+        var dates: [String: Day] = [:]
+        for lesson in lessons { dates[lesson.id] = lesson.date }
+        var found = homework.filter { item in
+            guard isAbout(question, item.subject) else { return false }
+            guard let range = question.range else { return !item.done }
+            if let id = item.minutesId, let given = dates[id], range.contains(given) { return true }
+            guard let due = item.due else { return false }
+            return range.contains(due)
+        }
+        found.sort { a, b in
+            let first: Day = a.due ?? Day.distantFuture, second: Day = b.due ?? Day.distantFuture
+            return first == second ? a.subject < b.subject : first < second
+        }
+        let target = about(question.when) + about(question.subject)
+        guard !found.isEmpty else { return "\(target)宿題は見つかりませんでした。" }
+        let lines = found.map { item -> String in
+            var line = "・\(item.subject)：\(item.text)"
+            if let due = item.due { line += "（\(due.label)まで）" }
+            if item.done { line += "（終わった）" }
+            return line
+        }
+        return list("\(target)宿題は\(found.count)件です。", lines)
+    }
+
+    private static func aboutExams(_ question: Question, _ lessons: [Minutes], _ today: Day) -> String {
+        let topic = about(question.subject)
+        var exams = ExamDates.upcoming(lessons, from: today).filter { isAbout(question, $0.subject) }
+        if let range = question.range { exams = exams.filter { range.contains($0.day) } }
+        if !exams.isEmpty {
+            let lines = exams.map { exam -> String in
+                let days = today.days(until: exam.day)
+                let left: String = days == 0 ? "今日" : "あと\(days)日"
+                return "・\(exam.subject)：\(exam.day.label)（\(left)）\(exam.text)"
+            }
+            return list("\(topic)テストは\(exams.count)件です。", lines)
+        }
+        // 日付がなくても、範囲が書かれていれば出す
+        var written: [String] = []
+        for item in lessons.filter({ isAbout(question, $0.subject) }).sorted(by: { $0.date > $1.date }) {
+            let lines = points(of: item, under: SubjectTemplate.exam)
+            if !lines.isEmpty { written.append("・\(item.subject)（\(item.date.label)の授業）：" + lines.joined(separator: "、")) }
+        }
+        guard !written.isEmpty else { return "\(topic)テストのことは、議事録に書かれていませんでした。" }
+        return list("\(topic)テスト範囲が書かれた授業です。", Array(written.prefix(3)))
+    }
+
+    private static func aboutBelongings(_ question: Question, _ lessons: [Minutes], _ timetable: Timetable, _ today: Day) -> String {
+        let topic = about(question.subject), day: Day = question.range?.lowerBound ?? today.adding(1)
+        let items = Belongings.items(on: day, timetable: timetable, minutes: lessons).filter { isAbout(question, $0.subject) }
+        guard !items.isEmpty else { return "\(day.label)の\(topic)持ち物は、議事録に書かれていませんでした。" }
+        return list("\(day.label)の\(topic)持ち物です。", items.map { "・\($0.subject)：\($0.text)" })
+    }
+
+    private static func aboutLessons(_ question: Question, _ lessons: [Minutes]) -> String {
+        var found = lessons.filter { isAbout(question, $0.subject) }
+        if let range = question.range { found = found.filter { range.contains($0.date) } }
+        found.sort { a, b in a.date == b.date ? (a.period ?? 0) > (b.period ?? 0) : a.date > b.date }
+        if question.latest { found = Array(found.prefix(1)) } else if question.range == nil { found = Array(found.prefix(3)) }
+        let target = about(question.when) + about(question.subject)
+        guard !found.isEmpty else { return "\(target)授業の議事録は見つかりませんでした。" }
+        let lines = found.map { item -> String in
+            let line = "・\(item.date.label) \(periodLabel(item.period)) \(item.subject)「\(item.title)」"
+            guard let point = points(of: item, under: SubjectTemplate.keyPoints).first else { return line }
+            return line + "\n　" + point
+        }
+        return list("\(target)授業です。", lines)
+    }
+
+    /// 見出しの下に書かれた行
+    private static func points(of minutes: Minutes, under heading: String) -> [String] {
+        guard let section = MinutesText.sections(of: minutes.body).first(where: { $0.heading == heading }) else { return [] }
+        return section.lines.map { NoteLine($0).plain }.filter { !$0.isEmpty }
     }
 }
 

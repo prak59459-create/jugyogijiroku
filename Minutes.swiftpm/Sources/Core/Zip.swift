@@ -59,7 +59,11 @@ struct ZipWriter {
     }
 
     private func le16(_ value: UInt16) -> Data { Data([UInt8(value & 0xFF), UInt8(value >> 8)]) }
-    private func le32(_ value: UInt32) -> Data { Data((0..<4).map { UInt8((value >> (8 * $0)) & 0xFF) }) }
+    private func le32(_ value: UInt32) -> Data {
+        var bytes = le16(UInt16(value & 0xFFFF))
+        bytes.append(le16(UInt16(value >> 16)))
+        return bytes
+    }
 }
 
 /// ZipWriter で作った、縮めていない ZIP を読む
@@ -72,16 +76,20 @@ enum ZipReader {
         let bytes = [UInt8](data)
         func u16(_ at: Int) throws -> Int {
             guard at + 2 <= bytes.count else { throw Failure.broken }
-            return Int(bytes[at]) | Int(bytes[at + 1]) << 8
+            let low = Int(bytes[at]), high = Int(bytes[at + 1])
+            return low | (high << 8)
         }
         func u32(_ at: Int) throws -> Int {
             guard at + 4 <= bytes.count else { throw Failure.broken }
-            return try u16(at) | u16(at + 2) << 16
+            let low = try u16(at), high = try u16(at + 2)
+            return low | (high << 16)
         }
         // 最後の目次の場所を、後ろから探す
-        guard bytes.count >= 22, let end = stride(from: bytes.count - 22, through: max(0, bytes.count - 65_557), by: -1).first(where: { at in
-            bytes[at] == 0x50 && bytes[at + 1] == 0x4B && bytes[at + 2] == 0x05 && bytes[at + 3] == 0x06
-        }) else { throw Failure.broken }
+        let mark: [UInt8] = [0x50, 0x4B, 0x05, 0x06]
+        guard bytes.count >= 22 else { throw Failure.broken }
+        let last = bytes.count - 22, first = max(0, bytes.count - 65_557)
+        guard let end = stride(from: last, through: first, by: -1).first(where: { at in bytes[at] == mark[0] && bytes[at..<(at + 4)].elementsEqual(mark) })
+        else { throw Failure.broken }
         let total = try u16(end + 10)
         var at = try u32(end + 16)
         var entries: [String: Data] = [:]
@@ -93,7 +101,8 @@ enum ZipReader {
             let name = String(decoding: bytes[(at + 46)..<(at + 46 + nameLength)], as: UTF8.self)
             guard method == 0 else { throw Failure.compressed }
             guard try u32(offset) == 0x0403_4B50 else { throw Failure.broken }
-            let start = try offset + 30 + u16(offset + 26) + u16(offset + 28)
+            let nameSize = try u16(offset + 26), extraSize = try u16(offset + 28)
+            let start = offset + 30 + nameSize + extraSize
             guard start + size <= bytes.count else { throw Failure.broken }
             entries[name] = Data(bytes[start..<(start + size)])
             at += 46 + nameLength + extra + comment

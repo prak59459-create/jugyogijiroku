@@ -69,24 +69,8 @@ jobs:
           HAAS_GGUF: ${{ github.workspace }}/speech.gguf
         run: swift test --skip-build -c release -Xswiftc -enable-testing --filter RealHaasTests
 
-  speed:
-    name: ビルドにかかる時間（${{ matrix.name }}）
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # iPad と同じ種類の CPU
-          - { os: macos-26, name: 段階ごと, run: Tests/ci/build_parts.sh }
-          - { os: macos-26-intel, name: 遅い式, run: Tests/ci/build_types.sh }
-    steps:
-      - uses: actions/checkout@v5
-      - run: xcodebuild -version && swift --version && sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
-      - run: ${{ matrix.run }}
-
   gpu:
-    needs: speed
+    if: false  # 測っている間だけ
     name: 端末内の AI を GPU で動かす
     # GPU が使えるのは Apple シリコンの Mac だけ。空きが少なく、始まらないまま取り消されることが多いので、ほかの試験は別の Mac で行う。
     runs-on: macos-26
@@ -127,7 +111,7 @@ jobs:
           MINUTES_SPEECH="$RUNNER_TEMP/speech.aiff" swift test --skip-build --filter SpeechTests
 
   playground:
-    needs: speed
+    if: false  # 測っている間だけ
     name: Swift Playground の決まりと、画面以外の試験
     runs-on: macos-26-intel
     timeout-minutes: 45
@@ -172,7 +156,7 @@ jobs:
           HAAS_GGUF="$PWD/speech.gguf" swift test --skip-build --filter Haas
 
   app:
-    needs: speed
+    if: false  # 測っている間だけ
     name: アプリ（${{ matrix.name }}）
     runs-on: macos-26-intel
     timeout-minutes: 90

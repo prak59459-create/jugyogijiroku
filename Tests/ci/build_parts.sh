@@ -12,7 +12,7 @@ measure() {
   shift
   mkdir -p "$work/out"
   (cd "$work/out" && /usr/bin/time -l swiftc "${common[@]}" "$@" > "$work/log" 2> "$work/time") || grep -m3 "error" "$work/log" "$work/time"
-  awk -v name="$name" '/ real /{real=$1; user=$3; system=$5} /maximum resident/{memory=$1/1e6} END{printf "%-44s 時間 %6.1f 秒  CPU %6.1f 秒  メモリ %5.0f MB\n", name, real, user+system, memory}' "$work/time"
+  awk -v name="$name" '/ real /{wall=$1; cpu=$3+$5} /maximum resident/{memory=$1/1e6} END{printf "%-44s 時間 %6.1f 秒  CPU %6.1f 秒  メモリ %5.0f MB\n", name, wall, cpu, memory}' "$work/time"
   rm -rf "$work/out"
 }
 

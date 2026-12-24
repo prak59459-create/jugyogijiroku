@@ -160,19 +160,23 @@ extension AppModel {
         let names = hidesNames && kind.canHideNames ? library.names : nil
         let folder = FileManager.default.temporaryDirectory.appending(path: "Export/\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var name = minutes.map { MinutesExport.fileName($0) } ?? lessons.lessons[id].map { "\($0.date)_\($0.subject)" } ?? "授業"
+        var name = "授業"
+        if let minutes {
+            name = MinutesExport.fileName(minutes)
+        } else if let lesson = lessons.lessons[id] {
+            name = "\(lesson.date)_\(lesson.subject)"
+        }
         let data: Data
         switch kind {
         case .lesson:
             data = try await lessonPackage(id, includesAudio: includesAudio)
         case .cards:
-            let cards = study.data.cards.values.filter { $0.minutesId == id }.map { (card: Card) -> Card in
-                var shown = card
-                if let names {
-                    shown.front = names.mask(card.front)
-                    shown.back = names.mask(card.back)
+            var cards: [Card] = study.data.cards.values.filter { $0.minutesId == id }
+            if let names {
+                for index in cards.indices {
+                    cards[index].front = names.mask(cards[index].front)
+                    cards[index].back = names.mask(cards[index].back)
                 }
-                return shown
             }
             data = Data(MinutesExport.ankiTable(cards).utf8)
             name += "_カード"

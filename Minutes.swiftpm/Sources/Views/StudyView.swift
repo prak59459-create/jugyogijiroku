@@ -87,9 +87,7 @@ struct ReviewSession: View {
                         Button("授業のこの所を聞く", systemImage: "play.circle") { model.play(card.minutesId, from: time) }
                     }
                     HStack(spacing: 12) {
-                        ForEach(Card.Grade.allCases, id: \.self) { grade in
-                            Button(grade.label) { review(card, grade) }.buttonStyle(.borderedProminent).tint(grade == .again ? Color.red : Color.accentColor)
-                        }
+                        ForEach(Card.Grade.allCases, id: \.self) { grade in button(card, grade) }
                     }
                 } else {
                     HStack(spacing: 12) {
@@ -103,6 +101,11 @@ struct ReviewSession: View {
         }
         .cardPage()
         .navigationTitle("復習")
+    }
+
+    private func button(_ card: Card, _ grade: Card.Grade) -> some View {
+        let color: Color = grade == .again ? Color.red : Color.accentColor
+        return Button(grade.label) { review(card, grade) }.buttonStyle(.borderedProminent).tint(color)
     }
 
     private func review(_ card: Card, _ grade: Card.Grade) {

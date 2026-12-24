@@ -173,37 +173,9 @@ struct ToolRunner: View {
                         }
                     }
                 }
-                if let tool {
-                    Section {
-                        if !tool.note.isEmpty { Text(tool.note).font(.footnote).foregroundStyle(.secondary) }
-                        ForEach(tool.fields) { field in fieldEditor(field) }
-                        Button {
-                            Task { await run(tool) }
-                        } label: {
-                            HStack {
-                                Label("使う", systemImage: "play.fill")
-                                if isBusy {
-                                    Spacer()
-                                    ProgressView()
-                                }
-                            }
-                        }
-                        .disabled(isBusy || tool.arguments(inputs) == nil)
-                    }
-                }
+                if let tool { toolSection(tool) }
                 if let problem { Text(problem).foregroundStyle(.red) }
-                if let result {
-                    Section(isError ? "道具のエラー" : "結果") {
-                        Text(result).textSelection(.enabled)
-                        Button("コピー", systemImage: "doc.on.doc") { UIPasteboard.general.string = result }
-                        if model.library.minutes[id] != nil, !isError {
-                            Button("自分のメモに貼る", systemImage: "note.text.badge.plus") {
-                                model.addToMemo("【\(toolName) の結果】\n" + result, of: id)
-                                dismiss()
-                            }
-                        }
-                    }
-                }
+                if let result { resultSection(result) }
             }
             .navigationTitle("ほかの MCP の道具")
             .navigationBarTitleDisplayMode(.inline)
@@ -215,6 +187,39 @@ struct ToolRunner: View {
             .onChange(of: toolName) {
                 inputs = [:]
                 result = nil
+            }
+        }
+    }
+
+    private func toolSection(_ tool: MCPTool) -> some View {
+        Section {
+            if !tool.note.isEmpty { Text(tool.note).font(.footnote).foregroundStyle(.secondary) }
+            ForEach(tool.fields) { field in fieldEditor(field) }
+            Button {
+                Task { await run(tool) }
+            } label: {
+                HStack {
+                    Label("使う", systemImage: "play.fill")
+                    if isBusy {
+                        Spacer()
+                        ProgressView()
+                    }
+                }
+            }
+            .disabled(isBusy || tool.arguments(inputs) == nil)
+        }
+    }
+
+    private func resultSection(_ result: String) -> some View {
+        let title: String = isError ? "道具のエラー" : "結果"
+        return Section(title) {
+            Text(result).textSelection(.enabled)
+            Button("コピー", systemImage: "doc.on.doc") { UIPasteboard.general.string = result }
+            if model.library.minutes[id] != nil, !isError {
+                Button("自分のメモに貼る", systemImage: "note.text.badge.plus") {
+                    model.addToMemo("【\(toolName) の結果】\n" + result, of: id)
+                    dismiss()
+                }
             }
         }
     }

@@ -35,50 +35,60 @@ struct AttachmentsSection: View {
             if !photos.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(spacing: 12) {
-                        ForEach(photos) { item in
-                            Button { shown = item } label: { AttachmentThumbnail(id: id, item: item) }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    if let time = item.time { Button("\(Clock.text(time)) から再生", systemImage: "play") { model.play(id, from: time) } }
-                                    Button("外す", systemImage: "trash", role: .destructive) { model.attempt { try model.attachments.remove(item, from: id) } }
-                                }
-                        }
+                        ForEach(photos) { photo($0) }
                     }
                 }
             }
-            ForEach(files) { item in
-                HStack {
-                    Button { preview = model.attachments.url(item, in: id) } label: {
-                        Label(item.title.isEmpty ? "PDF" : item.title, systemImage: "doc.richtext")
-                    }
-                    Spacer()
-                    Button("外す", systemImage: "xmark.circle", role: .destructive) { model.attempt { try model.attachments.remove(item, from: id) } }
-                        .labelStyle(.iconOnly).foregroundStyle(.secondary)
-                }
-            }
+            ForEach(files) { file($0) }
         }
         .padding(.leading, margin + 16).padding(.trailing, 24)
-        .onChange(of: picked) {
-            let chosen = picked
-            picked = []
-            Task {
-                for item in chosen {
-                    if let data = try? await item.loadTransferable(type: Data.self) { model.attachPhoto(data, to: id) }
-                }
-            }
-        }
-        .sheet(isPresented: $takesPhoto) {
-            CameraPicker { image in
-                takesPhoto = false
-                if let data = image?.jpegData(compressionQuality: 0.9) { model.attachPhoto(data, to: id, time: model.recorder.lesson?.id == id ? model.recorder.seconds : nil) }
-            }
-            .ignoresSafeArea()
-        }
+        .onChange(of: picked) { attachPicked() }
+        .sheet(isPresented: $takesPhoto) { CameraPicker { attach($0) }.ignoresSafeArea() }
         .fileImporter(isPresented: $importsFile, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { urls.forEach { model.attachFile($0, to: id) } }
         }
         .sheet(item: $shown) { AttachmentViewer(id: id, item: $0) }
         .quickLookPreview($preview)
+    }
+
+    private func photo(_ item: Attachment) -> some View {
+        Button { shown = item } label: { AttachmentThumbnail(id: id, item: item) }
+            .buttonStyle(.plain)
+            .contextMenu {
+                if let time = item.time { Button("\(Clock.text(time)) から再生", systemImage: "play") { model.play(id, from: time) } }
+                Button("外す", systemImage: "trash", role: .destructive) { remove(item) }
+            }
+    }
+
+    private func file(_ item: Attachment) -> some View {
+        let title: String = item.title.isEmpty ? "PDF" : item.title
+        return HStack {
+            Button { preview = model.attachments.url(item, in: id) } label: { Label(title, systemImage: "doc.richtext") }
+            Spacer()
+            Button("外す", systemImage: "xmark.circle", role: .destructive) { remove(item) }
+                .labelStyle(.iconOnly).foregroundStyle(.secondary)
+        }
+    }
+
+    private func remove(_ item: Attachment) {
+        model.attempt { try model.attachments.remove(item, from: id) }
+    }
+
+    private func attach(_ image: UIImage?) {
+        takesPhoto = false
+        guard let data = image?.jpegData(compressionQuality: 0.9) else { return }
+        let time: Double? = model.recorder.lesson?.id == id ? model.recorder.seconds : nil
+        model.attachPhoto(data, to: id, time: time)
+    }
+
+    private func attachPicked() {
+        let chosen = picked
+        picked = []
+        Task {
+            for item in chosen {
+                if let data = try? await item.loadTransferable(type: Data.self) { model.attachPhoto(data, to: id) }
+            }
+        }
     }
 }
 
@@ -140,7 +150,7 @@ struct AttachmentViewer: View {
                     Text(item.text).textSelection(.enabled).padding().frame(maxWidth: 900, alignment: .leading)
                 }
             }
-            .navigationTitle(item.time.map { "\(AttachmentText.label(item.kind))（\(Clock.text($0))）" } ?? AttachmentText.label(item.kind))
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let time = item.time {
@@ -162,6 +172,14 @@ struct AttachmentViewer: View {
                 }.value
             }
         }
+    }
+}
+
+extension AttachmentViewer {
+    private var title: String {
+        let label = AttachmentText.label(item.kind)
+        guard let time = item.time else { return label }
+        return "\(label)（\(Clock.text(time))）"
     }
 }
 
@@ -341,11 +359,7 @@ struct TableMaker: View {
                         Grid(horizontalSpacing: 6, verticalSpacing: 6) {
                             ForEach(0..<rows, id: \.self) { row in
                                 GridRow {
-                                    ForEach(0..<columns, id: \.self) { column in
-                                        TextField(row == 0 ? "見出し" : "", text: cell(row, column))
-                                            .textFieldStyle(.roundedBorder).frame(width: 150)
-                                            .fontWeight(row == 0 ? .bold : .regular)
-                                    }
+                                    ForEach(0..<columns, id: \.self) { column in field(row, column) }
                                 }
                             }
                         }
@@ -358,7 +372,6 @@ struct TableMaker: View {
                 ToolbarItem(placement: .cancellationAction) { Button("やめる") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("入れる") {
-                        let table = (0..<rows).map { row in (0..<columns).map { column in value(row, column) } }
                         onInsert(MinutesText.table(table))
                         dismiss()
                     }
@@ -367,7 +380,17 @@ struct TableMaker: View {
         }
     }
 
+    private func field(_ row: Int, _ column: Int) -> some View {
+        let hint: String = row == 0 ? "見出し" : ""
+        let weight: Font.Weight = row == 0 ? Font.Weight.bold : Font.Weight.regular
+        return TextField(hint, text: cell(row, column)).textFieldStyle(.roundedBorder).frame(width: 150).fontWeight(weight)
+    }
+
     private func value(_ row: Int, _ column: Int) -> String { row < cells.count && column < cells[row].count ? cells[row][column] : "" }
+
+    private var table: [[String]] {
+        (0..<rows).map { row -> [String] in (0..<columns).map { column -> String in value(row, column) } }
+    }
 
     private func cell(_ row: Int, _ column: Int) -> Binding<String> {
         Binding(get: { value(row, column) }, set: { text in

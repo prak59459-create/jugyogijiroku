@@ -29,13 +29,7 @@ struct NotebookView: View {
 
     var body: some View {
         let sections = MinutesText.sections(of: minutes.body).filter { $0.heading != SubjectTemplate.memo }
-        let hidden = hidesTerms ? Set(model.study.data.cards.values.filter { $0.minutesId == minutes.id }.map(\.front)) : []
-        let marks = Dictionary((model.extras[minutes.id].marks ?? []).map { ($0.line, $0.color) }) { _, last in last }
-        let context = NotebookContext(
-            id: minutes.id, isMath: minutes.subject.contains("数学"), aiLines: aiLines, isRecorded: transcript != nil, doubtful: facts.doubtful,
-            hidden: hidden, marks: marks, changed: revision?.changed ?? [],
-            rewrite: { rewriting = $0 }, trace: { tracing = $0 }, explain: { explaining = ($0, $1) },
-            mark: { line, color in mark(line, color) })
+        let context = self.context
         let hasInk = isInking || model.attachments.drawing(for: minutes.id) != nil
         ScrollView {
             NotebookPage {
@@ -82,15 +76,30 @@ struct NotebookView: View {
             }
             if !Task.isCancelled { facts = found }
         }
-        .sheet(item: Binding(get: { rewriting.map { Named(name: $0) } }, set: { rewriting = $0?.name })) { heading in
-            RewriteSheet(id: minutes.id, heading: heading.name)
-        }
-        .sheet(item: Binding(get: { tracing.map { Named(name: $0) } }, set: { tracing = $0?.name })) { line in
-            SourcesSheet(id: minutes.id, line: line.name, utterances: transcript?.utterances ?? [])
-        }
-        .sheet(item: Binding(get: { explaining.map { Named(name: ($0.easier ? "1" : "0") + $0.line) } }, set: { if $0 == nil { explaining = nil } })) { item in
+        .sheet(item: named($rewriting)) { heading in RewriteSheet(id: minutes.id, heading: heading.name) }
+        .sheet(item: named($tracing)) { line in SourcesSheet(id: minutes.id, line: line.name, utterances: transcript?.utterances ?? []) }
+        .sheet(item: explained) { item in
             ExplainSheet(line: String(item.name.dropFirst()), subject: minutes.subject, easier: item.name.hasPrefix("1"))
         }
+    }
+
+    private var context: NotebookContext {
+        let hidden: Set<String> = hidesTerms ? Set(model.study.data.cards.values.filter { $0.minutesId == minutes.id }.map(\.front)) : []
+        var marks: [String: LineMark.Color] = [:]
+        for mark in model.extras[minutes.id].marks ?? [] { marks[mark.line] = mark.color }
+        return NotebookContext(
+            id: minutes.id, isMath: minutes.subject.contains("数学"), aiLines: aiLines, isRecorded: transcript != nil, doubtful: facts.doubtful,
+            hidden: hidden, marks: marks, changed: revision?.changed ?? [],
+            rewrite: { rewriting = $0 }, trace: { tracing = $0 }, explain: { explaining = ($0, $1) },
+            mark: { line, color in mark(line, color) })
+    }
+
+    private func named(_ text: Binding<String?>) -> Binding<Named?> {
+        Binding(get: { text.wrappedValue.map { Named(name: $0) } }, set: { text.wrappedValue = $0?.name })
+    }
+
+    private var explained: Binding<Named?> {
+        Binding(get: { explaining.map { Named(name: ($0.easier ? "1" : "0") + $0.line) } }, set: { if $0 == nil { explaining = nil } })
     }
 
     /// 線を引く。同じ行の線は 1 つだけ。
@@ -340,7 +349,10 @@ private struct LineView: View {
     @ScaledMetric(relativeTo: .footnote) private var margin = NotebookView.marginWidth
 
     var body: some View {
-        let note = NoteLine(line)
+        let note = NoteLine(line), key = MinutesText.lineKey(line)
+        let ink: Color = isOwn ? Paper.pen : Paper.ink
+        let doubt: Color = isDoubtful ? Color.orange.opacity(0.08) : Color.clear
+        let change: Color = context.changed.contains(key) ? Color.purple.opacity(0.12) : Color.clear
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             // 時刻が続く時は、押し間違えないように離す
             VStack(alignment: .trailing, spacing: 12) {
@@ -361,27 +373,29 @@ private struct LineView: View {
             .padding(.leading, CGFloat(note.indent) * 22)
             Spacer(minLength: 24)
         }
-        .foregroundStyle(isOwn ? Paper.pen : Paper.ink)
+        .foregroundStyle(ink)
         .padding(.vertical, CGFloat(model.settings.lineGap.padding))
-        .background(isDoubtful ? Color.orange.opacity(0.08) : .clear)
-        .background(context.changed.contains(MinutesText.lineKey(line)) ? Color.purple.opacity(0.12) : .clear)
+        .background(doubt)
+        .background(change)
         .background(alignment: .leading) {
-            if let color = context.marks[MinutesText.lineKey(line)] { color.tint.opacity(0.3).padding(.leading, margin + 8) }
+            if let color = context.marks[key] { color.tint.opacity(0.3).padding(.leading, margin + 8) }
         }
         .overlay(alignment: .bottom) { if model.settings.ruling == .lines { Rectangle().fill(Paper.rule).frame(height: 1) } }
-        .contextMenu {
-            Menu("マーカー", systemImage: "highlighter") {
-                ForEach(LineMark.Color.allCases, id: \.self) { color in
-                    Button(color.label) { context.mark(line, color) }
-                }
-                if context.marks[MinutesText.lineKey(line)] != nil { Button("線を消す", role: .destructive) { context.mark(line, nil) } }
+        .contextMenu { choices(isMarked: context.marks[key] != nil) }
+    }
+
+    @ViewBuilder private func choices(isMarked: Bool) -> some View {
+        Menu("マーカー", systemImage: "highlighter") {
+            ForEach(LineMark.Color.allCases, id: \.self) { color in
+                Button(color.label) { context.mark(line, color) }
             }
-            if context.isRecorded {
-                Button("元の発言を見る", systemImage: "quote.bubble") { context.trace(line) }
-                if !heading.isEmpty { Button("この所を書き直させる", systemImage: "wand.and.sparkles") { context.rewrite(heading) } }
-                Button("やさしく言いかえる", systemImage: "face.smiling") { context.explain(line, true) }
-                Button("くわしく説明する", systemImage: "text.magnifyingglass") { context.explain(line, false) }
-            }
+            if isMarked { Button("線を消す", role: .destructive) { context.mark(line, nil) } }
+        }
+        if context.isRecorded {
+            Button("元の発言を見る", systemImage: "quote.bubble") { context.trace(line) }
+            if !heading.isEmpty { Button("この所を書き直させる", systemImage: "wand.and.sparkles") { context.rewrite(heading) } }
+            Button("やさしく言いかえる", systemImage: "face.smiling") { context.explain(line, true) }
+            Button("くわしく説明する", systemImage: "text.magnifyingglass") { context.explain(line, false) }
         }
     }
 
@@ -448,18 +462,17 @@ private struct TableBlock: View {
             Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                     GridRow {
-                        ForEach(0..<columns, id: \.self) { column in
-                            Text(markdown: column < row.count ? row[column] : "")
-                                .font(index == 0 ? .subheadline.bold() : .subheadline)
-                                .padding(8)
-                                .frame(minWidth: 80, alignment: .leading)
-                                .background(index == 0 ? Paper.rule.opacity(0.5) : .clear)
-                                .border(Paper.rule)
-                        }
+                        ForEach(0..<columns, id: \.self) { column in cell(column < row.count ? row[column] : "", isHeader: index == 0) }
                     }
                 }
             }
         }
+    }
+
+    private func cell(_ text: String, isHeader: Bool) -> some View {
+        let font: Font = isHeader ? Font.subheadline.bold() : Font.subheadline
+        let back: Color = isHeader ? Paper.rule.opacity(0.5) : Color.clear
+        return Text(markdown: text).font(font).padding(8).frame(minWidth: 80, alignment: .leading).background(back).border(Paper.rule)
     }
 }
 

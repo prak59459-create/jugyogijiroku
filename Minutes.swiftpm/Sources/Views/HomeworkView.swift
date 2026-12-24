@@ -14,28 +14,7 @@ struct HomeworkView: View {
             List {
                 ForEach(groups(today), id: \.title) { group in
                     Section(group.title) {
-                        ForEach(group.items) { item in
-                            HomeworkRow(item: item, today: today)
-                                .swipeActions {
-                                    Button("消す", role: .destructive) { model.attempt { try model.library.delete(.homework, id: item.id) } }
-                                    Button("直す") { editing = item }
-                                }
-                                .contextMenu {
-                                    Button("直す", systemImage: "pencil") { editing = item }
-                                    if let id = item.minutesId, model.library.minutes[id] != nil {
-                                        Button("議事録を開く", systemImage: "book") { model.open(id) }
-                                    }
-                                    if !item.done {
-                                        Menu("進み具合", systemImage: "chart.bar") {
-                                            ForEach([0, 25, 50, 75], id: \.self) { value in
-                                                Button(value == 0 ? "まだ" : "\(value)%") { setProgress(item, value) }
-                                            }
-                                        }
-                                    }
-                                    if item.due != nil { Button("カレンダーに入れる", systemImage: "calendar.badge.plus") { adding = item } }
-                                    Button("リマインダーに入れる", systemImage: "checklist") { remind([item]) }
-                                }
-                        }
+                        ForEach(group.items) { item in row(item, today) }
                     }
                 }
             }
@@ -47,29 +26,62 @@ struct HomeworkView: View {
             .navigationTitle("宿題")
             .toolbar {
                 Button("足す", systemImage: "plus") { editing = Homework(subject: model.settings.subjects.first ?? "", text: "") }
-                Menu("ほか", systemImage: "ellipsis.circle") {
-                    @Bindable var model = model
-                    Toggle("締切を知らせる（前の日の夜と当日の朝）", systemImage: "bell", isOn: $model.settings.notifiesDeadlines)
-                    ShareLink(item: CalendarExport(events: events), preview: SharePreview("宿題とテスト")) {
-                        Label("まとめてカレンダーに入れる", systemImage: "calendar")
-                    }
-                    Button("まだの宿題をリマインダーに入れる", systemImage: "checklist") {
-                        let reminded = Set(model.study.data.reminded ?? [])
-                        remind(model.library.homework.values.filter { !$0.done && !reminded.contains($0.id) })
-                    }
-                    Button("終えた宿題の記録", systemImage: "clock.arrow.circlepath") { showsHistory = true }
-                }
+                Menu("ほか", systemImage: "ellipsis.circle") { menu }
             }
             .sheet(item: $editing) { HomeworkEditor(item: $0) }
-            .sheet(item: $adding) { item in
-                CalendarEditor(title: "\(item.subject)の宿題: \(item.text)", day: item.due ?? Day(), note: item.text) { adding = nil }
-            }
+            .sheet(item: $adding) { calendarEditor($0) }
             .sheet(isPresented: $showsHistory) { FinishedHomework() }
             .task(id: model.library.minutes) {
                 let found = await model.index.exams(in: Array(model.library.minutes.values))
                 if !Task.isCancelled { exams = found }
             }
         }
+    }
+
+    private func row(_ item: Homework, _ today: Day) -> some View {
+        HomeworkRow(item: item, today: today)
+            .swipeActions {
+                Button("消す", role: .destructive) { model.attempt { try model.library.delete(.homework, id: item.id) } }
+                Button("直す") { editing = item }
+            }
+            .contextMenu { choices(item) }
+    }
+
+    @ViewBuilder private func choices(_ item: Homework) -> some View {
+        Button("直す", systemImage: "pencil") { editing = item }
+        if let id = item.minutesId, model.library.minutes[id] != nil {
+            Button("議事録を開く", systemImage: "book") { model.open(id) }
+        }
+        if !item.done { Menu("進み具合", systemImage: "chart.bar") { progressChoices(item) } }
+        if item.due != nil { Button("カレンダーに入れる", systemImage: "calendar.badge.plus") { adding = item } }
+        Button("リマインダーに入れる", systemImage: "checklist") { remind([item]) }
+    }
+
+    @ViewBuilder private func progressChoices(_ item: Homework) -> some View {
+        Button("まだ") { setProgress(item, 0) }
+        Button("25%") { setProgress(item, 25) }
+        Button("50%") { setProgress(item, 50) }
+        Button("75%") { setProgress(item, 75) }
+    }
+
+    @ViewBuilder private var menu: some View {
+        @Bindable var model = model
+        Toggle("締切を知らせる（前の日の夜と当日の朝）", systemImage: "bell", isOn: $model.settings.notifiesDeadlines)
+        ShareLink(item: CalendarExport(events: events), preview: SharePreview("宿題とテスト")) {
+            Label("まとめてカレンダーに入れる", systemImage: "calendar")
+        }
+        Button("まだの宿題をリマインダーに入れる", systemImage: "checklist") { remindAll() }
+        Button("終えた宿題の記録", systemImage: "clock.arrow.circlepath") { showsHistory = true }
+    }
+
+    private func remindAll() {
+        let reminded = Set(model.study.data.reminded ?? [])
+        remind(model.library.homework.values.filter { !$0.done && !reminded.contains($0.id) })
+    }
+
+    private func calendarEditor(_ item: Homework) -> some View {
+        let title = "\(item.subject)の宿題: \(item.text)"
+        return CalendarEditor(title: title, day: item.due ?? Day(), note: item.text) { adding = nil }
     }
 
     /// 宿題の締切と、議事録に書かれたテストの日

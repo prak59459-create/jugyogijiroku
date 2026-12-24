@@ -37,12 +37,7 @@ struct TranscriptView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     header(isLive: !new.isEmpty, voices: voices, asides: asides, topics: topics, reader: reader)
                     ForEach(utterances) { utterance in
-                        if let topic = heads[utterance.id] {
-                            Text(topic.title).font(.title3.bold()).foregroundStyle(Paper.ink)
-                                .padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 6)
-                                .accessibilityAddTraits(.isHeader)
-                                .id(topic)
-                        }
+                        if let topic = heads[utterance.id] { heading(topic).id(topic) }
                         row(utterance, marks: found[utterance.id] ?? [], voices: voices)
                         if let shown = photos[utterance.id] { PhotoStrip(id: id, items: shown) }
                     }
@@ -63,6 +58,12 @@ struct TranscriptView: View {
         .sheet(item: $editing) { utterance in
             UtteranceEditor(id: id, utterance: utterance) { old, new in save(utterance, old: old, new: new) }
         }
+    }
+
+    private func heading(_ topic: Topic) -> some View {
+        Text(topic.title).font(.title3.bold()).foregroundStyle(Paper.ink)
+            .padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 6)
+            .accessibilityAddTraits(.isHeader)
     }
 
     // MARK: 上の行
@@ -120,18 +121,7 @@ struct TranscriptView: View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             // 1 行の発言でも押しやすいように、押せる所を上下に広げる。見た目の高さは変えない。
             TimeButton(time: utterance.start) { model.play(id, from: utterance.start) }.frame(width: timeWidth, alignment: .trailing)
-            Button {
-                if voices.isEmpty { change(utterance) { $0.speaker = utterance.speaker.other } } else { naming = utterance.id }
-            } label: {
-                Text(name(of: utterance, voices: voices)).padding(.vertical, 7).frame(minWidth: nameWidth, alignment: .leading).contentShape(.rect)
-            }
-            .padding(.vertical, -7)
-            .tint(utterance.speaker == .teacher ? Color.secondary : .green)
-            .accessibilityHint(voices.isEmpty ? "話した人を切り替えます" : "話した人を直します")
-            .confirmationDialog(
-                "\(Clock.text(utterance.start)) に話した人", isPresented: Binding(get: { naming == utterance.id }, set: { if !$0 { naming = nil } }),
-                titleVisibility: .visible
-            ) { choices(utterance, voices: voices) }
+            speakerButton(utterance, voices: voices)
             VStack(alignment: .leading, spacing: 6) {
                 if !marks.isEmpty || utterance.original != nil {
                     HStack(spacing: 8) {
@@ -139,13 +129,7 @@ struct TranscriptView: View {
                         if utterance.original != nil { Label("直した", systemImage: "wand.and.sparkles").font(.caption).foregroundStyle(.secondary) }
                     }
                 }
-                Button { editing = utterance } label: {
-                    Text(styled(utterance)).foregroundStyle(utterance.aside == true ? Color.secondary : Paper.ink).multilineTextAlignment(.leading)
-                        .padding(.vertical, 7).contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .padding(.vertical, -7)
-                .accessibilityHint("直します")
+                textButton(utterance)
                 if let other = utterance.other {
                     Text("もう 1 つの聞き方: \(other)").font(.subheadline).foregroundStyle(.orange)
                 }
@@ -153,21 +137,49 @@ struct TranscriptView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(utterance.id == current ? Color.yellow.opacity(0.2) : .clear)
-        .contextMenu {
-            Button("直す", systemImage: "pencil") { editing = utterance }
-            if let original = utterance.original {
-                Button("元の文に戻す", systemImage: "arrow.uturn.backward") {
-                    change(utterance) {
-                        $0.text = original
-                        $0.original = nil
-                    }
+        .background(utterance.id == current ? Color.yellow.opacity(0.2) : Color.clear)
+        .contextMenu { menu(utterance) }
+    }
+
+    private func speakerButton(_ utterance: Utterance, voices: [Int]) -> some View {
+        let tint: Color = utterance.speaker == .teacher ? Color.secondary : Color.green
+        let hint: String = voices.isEmpty ? "話した人を切り替えます" : "話した人を直します"
+        let isNaming = Binding<Bool>(get: { naming == utterance.id }, set: { if !$0 { naming = nil } })
+        return Button {
+            if voices.isEmpty { change(utterance) { $0.speaker = utterance.speaker.other } } else { naming = utterance.id }
+        } label: {
+            Text(name(of: utterance, voices: voices)).padding(.vertical, 7).frame(minWidth: nameWidth, alignment: .leading).contentShape(.rect)
+        }
+        .padding(.vertical, -7)
+        .tint(tint)
+        .accessibilityHint(hint)
+        .confirmationDialog("\(Clock.text(utterance.start)) に話した人", isPresented: isNaming, titleVisibility: .visible) { choices(utterance, voices: voices) }
+    }
+
+    private func textButton(_ utterance: Utterance) -> some View {
+        let ink: Color = utterance.aside == true ? Color.secondary : Paper.ink
+        return Button { editing = utterance } label: {
+            Text(styled(utterance)).foregroundStyle(ink).multilineTextAlignment(.leading).padding(.vertical, 7).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -7)
+        .accessibilityHint("直します")
+    }
+
+    @ViewBuilder private func menu(_ utterance: Utterance) -> some View {
+        Button("直す", systemImage: "pencil") { editing = utterance }
+        if let original = utterance.original {
+            Button("元の文に戻す", systemImage: "arrow.uturn.backward") {
+                change(utterance) {
+                    $0.text = original
+                    $0.original = nil
                 }
             }
-            Button(
-                utterance.aside == true ? "授業の会話に戻す" : "授業と関係ない会話にする",
-                systemImage: utterance.aside == true ? "eye" : "eye.slash"
-            ) { change(utterance) { $0.aside = utterance.aside == true ? nil : true } }
+        }
+        if utterance.aside == true {
+            Button("授業の会話に戻す", systemImage: "eye") { change(utterance) { $0.aside = nil } }
+        } else {
+            Button("授業と関係ない会話にする", systemImage: "eye.slash") { change(utterance) { $0.aside = true } }
         }
     }
 

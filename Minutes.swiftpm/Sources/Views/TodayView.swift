@@ -53,29 +53,21 @@ private struct TodayTimetable: View {
         let slots = timetable.slots(on: today)
         let current = timetable.period(at: now)?.number
         let entries = model.entries.filter { $0.date == today }
+        // 時間割と違う科目や、時間外に録音したもの
+        let others = entries.filter { entry in !slots.contains { slot in TodayTimetable.isSame(entry, slot) } }
         VStack(spacing: 0) {
             if slots.isEmpty {
-                Text(timetable.isEmpty ? "時間割を登録すると、ここに今日の授業が出ます。" : timetable.holiday(on: today).map { "今日は\($0)です。" } ?? "今日の授業はありません。")
-                    .foregroundStyle(.secondary).padding(24)
+                Text(emptyText(timetable, today)).foregroundStyle(.secondary).padding(24)
                 if timetable.isEmpty {
                     Button("時間割を登録する") { model.screen = .settings }.padding(.bottom, 24)
                 }
             }
             ForEach(slots) { slot in
-                SlotRow(slot: slot, isCurrent: slot.id == current, entries: entries.filter { $0.period == slot.id && $0.subject == slot.subject })
+                SlotRow(slot: slot, isCurrent: slot.id == current, entries: entries.filter { TodayTimetable.isSame($0, slot) })
                 Divider()
             }
-            // 時間割と違う科目や、時間外に録音したもの
-            ForEach(entries.filter { entry in !slots.contains { $0.id == entry.period && $0.subject == entry.subject } }) { entry in
-                HStack(spacing: 16) {
-                    Text(entry.period.map { "\($0)" } ?? "–").font(.title2.bold()).frame(width: numberWidth)
-                    VStack(alignment: .leading, spacing: 6) {
-                        SubjectLabel(subject: entry.subject).font(.title3.bold())
-                        EntryLink(entry: entry)
-                    }
-                    Spacer()
-                }
-                .padding(16)
+            ForEach(others) { entry in
+                row(entry)
                 Divider()
             }
             Menu("ほかの授業を録音する", systemImage: "mic.badge.plus") {
@@ -91,6 +83,29 @@ private struct TodayTimetable: View {
         .frame(maxWidth: .infinity)
         .background(Paper.card, in: .rect(cornerRadius: 14))
     }
+
+    private static func isSame(_ entry: AppModel.Entry, _ slot: Timetable.Slot) -> Bool {
+        entry.period == slot.id && entry.subject == slot.subject
+    }
+
+    private func emptyText(_ timetable: Timetable, _ today: Day) -> String {
+        if timetable.isEmpty { return "時間割を登録すると、ここに今日の授業が出ます。" }
+        guard let holiday = timetable.holiday(on: today) else { return "今日の授業はありません。" }
+        return "今日は\(holiday)です。"
+    }
+
+    private func row(_ entry: AppModel.Entry) -> some View {
+        let number: String = entry.period.map { String($0) } ?? "–"
+        return HStack(spacing: 16) {
+            Text(number).font(.title2.bold()).frame(width: numberWidth)
+            VStack(alignment: .leading, spacing: 6) {
+                SubjectLabel(subject: entry.subject).font(.title3.bold())
+                EntryLink(entry: entry)
+            }
+            Spacer()
+        }
+        .padding(16)
+    }
 }
 
 private struct SlotRow: View {
@@ -101,26 +116,33 @@ private struct SlotRow: View {
     @ScaledMetric(relativeTo: .title2) private var numberWidth: CGFloat = 44
 
     var body: some View {
+        let color: Color = isCurrent ? Color.red.opacity(0.06) : Color.clear
         HStack(spacing: 16) {
-            Text("\(slot.period.number)").font(.title2.bold()).frame(width: numberWidth).accessibilityLabel("\(slot.period.number)時間目")
+            Text(String(slot.period.number)).font(.title2.bold()).frame(width: numberWidth).accessibilityLabel("\(slot.period.number)時間目")
             VStack(alignment: .leading, spacing: 6) {
                 SubjectLabel(subject: slot.subject).font(.title3.bold())
-                Text([slot.period.label, slot.teacher, slot.room].filter { !$0.isEmpty }.joined(separator: "　")).font(.subheadline).foregroundStyle(.secondary)
+                Text(place).font(.subheadline).foregroundStyle(.secondary)
                 ForEach(entries) { EntryLink(entry: $0) }
             }
             Spacer()
-            let button = Button("録音", systemImage: "mic.fill") { model.record(subject: slot.subject, period: slot.period.number) }
-            Group {
-                if isCurrent {
-                    button.buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
-                } else {
-                    button.buttonStyle(.bordered)
-                }
-            }
-            .disabled(model.recorder.isActive)
+            recordButton.disabled(model.recorder.isActive)
         }
         .padding(16)
-        .background(isCurrent ? Color.red.opacity(0.06) : .clear)
+        .background(color)
+    }
+
+    private var place: String {
+        let parts: [String] = [slot.period.label, slot.teacher, slot.room]
+        return parts.filter { !$0.isEmpty }.joined(separator: "　")
+    }
+
+    @ViewBuilder private var recordButton: some View {
+        let button = Button("録音", systemImage: "mic.fill") { model.record(subject: slot.subject, period: slot.period.number) }
+        if isCurrent {
+            button.buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
+        } else {
+            button.buttonStyle(.bordered)
+        }
     }
 }
 
