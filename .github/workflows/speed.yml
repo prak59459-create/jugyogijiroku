@@ -15,8 +15,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-26-intel, name: 遅い式, run: Tests/ci/build_types.sh }
-          - { os: macos-26-intel, name: ファイルごと, run: Tests/ci/build_files.sh }
           - { os: macos-26-intel, name: 部品の準備, run: Tests/ci/build_imports.sh }
     steps:
       - uses: actions/checkout@v5

@@ -4,28 +4,31 @@ set -uo pipefail
 cd "$(dirname "$0")/../../Minutes.swiftpm"
 sdk=$(xcrun --sdk iphoneos --show-sdk-path)
 work=$(mktemp -d)
+# 準備したものの中に場所が書かれるので、いつも同じ場所に置く
+cache="$work/cache"
 now() { perl -MTime::HiRes=time -e 'printf "%.1f", time'; }
-check() { swiftc -typecheck -sdk "$sdk" -target arm64-apple-ios26.0 -swift-version 5 -module-cache-path "$1" "$2" > "$2.log" 2>&1 || head -3 "$2.log"; }
 
 measure() {
-  local name=$1 cache=$2 start
-  shift 2
+  local name=$1 start end
+  shift
   printf 'import %s\n' "$@" > "$work/$name.swift"
   start=$(now)
-  check "$cache" "$work/$name.swift"
-  echo "$name $(echo "$(now) - $start" | bc) 秒、$(find "$cache" -type f | wc -l | tr -d ' ') 個、$(du -sm "$cache" | cut -f1) MB"
+  swiftc -typecheck -sdk "$sdk" -target arm64-apple-ios26.0 -swift-version 5 -module-cache-path "$cache" "$work/$name.swift" 2>&1 | grep -m2 "error"
+  end=$(now)
+  echo "$name $(echo "$end - $start" | bc) 秒、$(find "$cache" -type f | wc -l | tr -d ' ') 個、$(du -sm "$cache" | cut -f1) MB"
 }
 
-measure Foundation "$work/base" Foundation
-measure UIKit "$work/base" Foundation UIKit
-measure SwiftUI "$work/base" Foundation UIKit SwiftUI
-measure SwiftUI-2 "$work/base" Foundation UIKit SwiftUI
-extra() {
-  cp -R "$work/base" "$work/cache-$1"
-  measure "$1" "$work/cache-$1" Foundation UIKit SwiftUI "$1"
-  rm -rf "$work/cache-$1"
-}
-export -f extra measure check now
-export work sdk
-grep -rhoE "^(@preconcurrency )?import [A-Za-z_]+" --include='*.swift' Sources | sed 's/.*import //' | sort -u | grep -vE "^(Foundation|UIKit|SwiftUI)$" \
-  | xargs -P 2 -I{} bash -c 'extra {}' | sort -k2 -rn
+measure Foundation Foundation
+measure UIKit Foundation UIKit
+measure SwiftUI Foundation UIKit SwiftUI
+measure SwiftUI-2 Foundation UIKit SwiftUI
+cp -Rp "$cache" "$work/base"
+for name in $(grep -rhoE "^(@preconcurrency )?import [A-Za-z_]+" --include='*.swift' Sources | sed 's/.*import //' | sort -u | grep -vE "^(Foundation|UIKit|SwiftUI)$"); do
+  rm -rf "$cache"
+  cp -Rp "$work/base" "$cache"
+  measure "$name" Foundation UIKit SwiftUI "$name"
+done
+rm -rf "$cache"
+cp -Rp "$work/base" "$cache"
+measure All $(grep -rhoE "^(@preconcurrency )?import [A-Za-z_]+" --include='*.swift' Sources | sed 's/.*import //' | sort -u)
+find "$cache" -name '*.swiftmodule' -exec du -k {} + | sort -rn | head -40
