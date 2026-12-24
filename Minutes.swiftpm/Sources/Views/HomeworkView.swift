@@ -132,7 +132,7 @@ struct HomeworkRow: View {
             HomeworkCheck(item: item)
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.text).strikethrough(item.done)
-                HStack(spacing: 12) {
+                WrapLayout(spacing: 12, lineSpacing: 2) {
                     SubjectLabel(subject: item.subject)
                     if let due = item.due {
                         Text("\(due.label)まで").foregroundStyle(!item.done && today.days(until: due) <= 1 ? Color.red : .secondary)
@@ -219,7 +219,7 @@ private struct FinishedHomework: View {
             List(items) { item in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.text)
-                    HStack(spacing: 12) {
+                    WrapLayout(spacing: 12, lineSpacing: 2) {
                         SubjectLabel(subject: item.subject)
                         if let day = finished[item.id] { Text("\(day.label)に終えた") }
                         if let due = item.due { Text("締切 \(due.label)").foregroundStyle(.secondary) }

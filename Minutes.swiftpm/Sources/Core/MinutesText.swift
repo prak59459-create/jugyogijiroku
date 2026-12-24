@@ -12,7 +12,7 @@ enum MinutesText {
 
     static func sections(of body: String) -> [Section] {
         var sections = [Section(heading: "", lines: [])]
-        for line in body.components(separatedBy: "\n") {
+        for line in body.splitLines {
             if let heading = heading(line) {
                 sections.append(Section(heading: heading, lines: []))
             } else {
@@ -37,7 +37,7 @@ enum MinutesText {
     }
 
     /// [12:34] のような時刻を除いた文
-    static func withoutTimes(_ text: String) -> String { text.replacing(#/\s*[\[【［][0-9:\-–〜~\s]+[\]】］]/#, with: "") }
+    static func withoutTimes(_ text: String) -> String { LineReader.withoutTimes(text) }
 
     // MARK: 自分のメモ
 

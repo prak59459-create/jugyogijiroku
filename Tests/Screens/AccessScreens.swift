@@ -74,18 +74,28 @@ final class AccessScreens: ScreenTest {
     }
 
     private func audit(_ page: String, for kind: XCUIAccessibilityAuditType) throws {
+        var found = try find(kind)
+        if kind == .textClipped, !found.isEmpty {
+            // 文字を大きくして調べるので、画面の下の端に隠れた文も、切れたとされる。少し送っても見つかるものだけが、本当に切れている。
+            app.swipeUp()
+            let again = Set(try find(kind).map(\.text))
+            found.removeAll { !again.contains($0.text) }
+        }
+        for item in found where !issues.contains("\(page): \(item.line)") { issues.append("\(page): \(item.line)") }
+    }
+
+    /// 見つけた所の文と、記録に残す 1 行
+    private func find(_ kind: XCUIAccessibilityAuditType) throws -> [(text: String, line: String)] {
         var found: [XCUIAccessibilityAuditIssue] = []
         // 見つけた所の名前を調べるには時間がかかり、検査が時間切れになるので、検査が終わってから調べる
         try app.performAccessibilityAudit(for: kind) { issue in
             found.append(issue)
             return true
         }
-        for issue in found.prefix(12) {
-            let element = issue.element.map { "\($0.elementType.rawValue)「\($0.label)」\($0.frame)" } ?? "-"
-            let line = "\(page): \(issue.compactDescription) \(element)"
-            if !issues.contains(line) { issues.append(line) }
+        return found.prefix(12).map { issue in
+            let text = issue.element?.label ?? "-", place = issue.element.map { "\($0.elementType.rawValue) \($0.frame)" } ?? ""
+            return (text, "\(issue.compactDescription)「\(text)」\(place)（全部で \(found.count) 個）")
         }
-        if found.count > 12 { issues.append("\(page): \(found.first?.compactDescription ?? "") などが、ほかに \(found.count - 12) 個") }
     }
 
     /// 文字の大きさの設定が、どの文にも効き、いちばん大きくしても途中で切れない。
@@ -93,6 +103,7 @@ final class AccessScreens: ScreenTest {
     func testTextSizes() throws {
         let usual = try texts(at: "UICTContentSizeCategoryL", screens: 2)
         let largest = try texts(at: "UICTContentSizeCategoryAccessibilityXXXL", screens: 5)
+        var compared = 0
         for (page, shown) in usual.sorted(by: { $0.key < $1.key }) {
             let large = largest[page] ?? Shown(), both = shown.heights.filter { large.heights[$0.key] != nil }
             // 上のバーの 5 つは、どの画面にもある
@@ -104,10 +115,12 @@ final class AccessScreens: ScreenTest {
                 issues.append("\(page): 文字が大きくならない「\(text)」\(height) → \(new)")
             }
             for (text, sizes) in shown.frames.sorted(by: { $0.key < $1.key }) {
-                guard let cut = large.frames[text]?.first(where: { isCut($0, usual: sizes) }) else { continue }
-                issues.append("\(page): 文が切れている「\(text)」\(sizes[0]) → \(cut)")
+                let results = (large.frames[text] ?? []).compactMap { isCut(text, $0, usual: sizes) }
+                if !results.isEmpty { compared += 1 }
+                if results.contains(true) { issues.append("\(page): 文が切れている「\(text)」\(sizes) → \(large.frames[text] ?? [])") }
             }
         }
+        if compared < 30 { issues.append("切れていないか比べられた文が \(compared) 個しかない") }
         check()
     }
 
@@ -119,29 +132,35 @@ final class AccessScreens: ScreenTest {
         var frames: [String: [CGSize]] = [:]
     }
 
-    /// 文字の種類ごとの、1 行の高さと、いちばん大きい時に文字が何倍になるか
-    private static let styles: [(line: CGFloat, largest: CGFloat, scale: CGFloat)] = {
+    /// 文字の種類ごとの、ふつうの大きさと、いちばん大きい時の字
+    private static let fonts: [(usual: UIFont, largest: UIFont)] = {
         let all: [UIFont.TextStyle] = [.caption2, .caption1, .footnote, .subheadline, .callout, .body, .title3, .title2, .title1, .largeTitle]
         return all.map { style in
             let usual = UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
             let largest = UIFont.preferredFont(
                 forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge))
-            return (usual.lineHeight, largest.lineHeight, largest.pointSize / usual.pointSize)
+            return (usual, largest)
         }
     }()
 
     /// いちばん大きい時の枠に、文が入りきらない。ふつうの大きさで 1 行に収まっている時の幅から、要る幅を求めて比べる。
-    private func isCut(_ large: CGSize, usual: [CGSize]) -> Bool {
-        var needs: [Bool] = []
+    /// 枠の中に絵や余白がある時は、文の幅が分からないので nil。
+    private func isCut(_ text: String, _ large: CGSize, usual: [CGSize]) -> Bool? {
+        func width(_ font: UIFont) -> CGFloat { (text as NSString).size(withAttributes: [.font: font]).width }
+        var results: [Bool] = []
         for size in usual {
-            for style in Self.styles where abs(style.line - size.height) < 0.7 {
-                let lines = max(1, (large.height / style.largest).rounded())
+            for font in Self.fonts where abs(font.usual.lineHeight - size.height) < 0.7 {
+                let natural = width(font.usual)
+                // 太字は、少し広い
+                guard natural > 0, size.width < natural * 1.07 + 1 else { continue }
+                let lines = max(1, (large.height / font.largest.lineHeight).rounded())
                 // 枠に合わせて小さくした文字
-                let shrink = min(1, large.height / (lines * style.largest))
-                needs.append(size.width * style.scale * shrink > large.width * lines * 1.06)
+                let shrink = min(1, large.height / (lines * font.largest.lineHeight))
+                results.append(size.width * width(font.largest) / natural * shrink > large.width * lines * 1.04 + 4)
             }
         }
-        return !needs.isEmpty && !needs.contains(false)
+        // 同じ文が、違う大きさの字で出ていることもある
+        return results.isEmpty ? nil : !results.contains(false)
     }
 
     /// 画面ごとの、見えた文とボタン。1 画面ずつ下へ送りながら集める。

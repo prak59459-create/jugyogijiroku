@@ -15,7 +15,8 @@ struct ModelsPage: View {
                     Toggle("「えー」「あのー」などを省く", isOn: $model.settings.omitsFillers)
                 }
             } header: {
-                Text("文字起こし（\(model.transcriber.model.name)）")
+                // モデルの名前は、VoiceOver では 1 文字ずつ読まれて分かりにくい
+                Text("文字起こし（\(model.transcriber.model.name)）").accessibilityLabel("文字起こしのモデル")
             } footer: {
                 Text("モデルを入れると、授業の後の文字起こしが、iPadOS のものからこのモデルに変わります。音声は iPad の外に出ません。前の授業は、「その他」の「文字起こしをやり直す」で作り直せます。もう一度聞く時は、短く区切って聞き、はっきり聞こえた方の文を使います。時間は2倍近くかかります。")
             }

@@ -240,18 +240,20 @@ enum CardMaker {
             if termHeadings.contains(section.heading) {
                 for line in section.lines {
                     let note = NoteLine(line)
-                    let text = MinutesText.withoutTimes(note.text).replacing("**", with: "")
-                    guard let match = text.firstMatch(of: #/^(.{1,40}?)\s*[:：]\s*(.+)$/#) else { continue }
-                    add(String(match.1), String(match.2), time: note.times.first, english: section.heading == "単語・熟語")
+                    let text = MinutesText.withoutTimes(note.text).replacingOccurrences(of: "**", with: "")
+                    guard let colon = text.firstIndex(where: { isColon($0) }) else { continue }
+                    let term = text[..<colon].trimmingCharacters(in: .whitespaces)
+                    if term.count <= 40 { add(term, String(text[text.index(after: colon)...]), time: note.times.first, english: section.heading == "単語・熟語") }
                 }
             } else if section.heading == SubjectTemplate.questions {
                 var question: (text: String, time: Double?)?
                 for line in section.lines {
                     let note = NoteLine(line)
-                    if let match = note.text.firstMatch(of: #/^Q[:：]\s*(.+)$/#) {
-                        question = (String(match.1), note.times.first)
-                    } else if let match = note.text.firstMatch(of: #/^A[:：]\s*(.+)$/#), let asked = question {
-                        add(asked.text, String(match.1), time: asked.time ?? note.times.first, english: false)
+                    guard note.text.count > 2, isColon(note.text.dropFirst().first) else { continue }
+                    if note.text.hasPrefix("Q") {
+                        question = (String(note.text.dropFirst(2)), note.times.first)
+                    } else if note.text.hasPrefix("A"), let asked = question {
+                        add(asked.text, String(note.text.dropFirst(2)), time: asked.time ?? note.times.first, english: false)
                         question = nil
                     }
                 }
@@ -259,6 +261,8 @@ enum CardMaker {
         }
         return cards
     }
+
+    private static func isColon(_ character: Character?) -> Bool { character == Character(":") || character == Character("：") }
 
     /// AI にカードを作らせる
     static func prompt(for minutes: Minutes) -> Prompt {

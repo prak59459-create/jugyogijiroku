@@ -107,7 +107,7 @@ struct NotebookView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 14) {
+            WrapLayout(spacing: 14, lineSpacing: 4) {
                 Text("\(String(minutes.date.year))年\(minutes.date.label)")
                 Text(periodLabel(minutes.period))
                 SubjectLabel(subject: minutes.subject)

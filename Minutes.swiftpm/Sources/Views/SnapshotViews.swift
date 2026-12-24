@@ -64,7 +64,7 @@ private struct SnapshotDetail: View {
     private func row(_ item: Snapshots.Difference.Item) -> some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 10) {
+                WrapLayout(spacing: 10, lineSpacing: 2) {
                     SubjectLabel(subject: item.minutes.subject)
                     Text("\(item.minutes.date.label) \(periodLabel(item.minutes.period))").foregroundStyle(.secondary)
                     if item.isGone { Text("消した").foregroundStyle(.red) }

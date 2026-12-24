@@ -132,7 +132,7 @@ struct TimetableEditor: View {
                     if let icon = subject.isEmpty || typeSize.isAccessibilitySize ? nil : SubjectLabel.icon(of: subject, in: model.settings.templates) {
                         Image(systemName: icon).imageScale(.small).foregroundStyle(color)
                     }
-                    Text(subject.isEmpty ? "–" : subject).lineCap(1).minimumScaleFactor(0.6).multilineTextAlignment(.center)
+                    Text(subject.isEmpty ? "–" : subject).lineCap(1).minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.6).multilineTextAlignment(.center)
                 }
                 if let room = detail?.room, !room.isEmpty { Text(room).font(.caption2).foregroundStyle(.secondary).lineCap(1) }
             }

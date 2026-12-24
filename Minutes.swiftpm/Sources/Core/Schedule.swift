@@ -160,7 +160,7 @@ enum ExamDates {
         let lines = MinutesText.sections(of: minutes.body).first { $0.heading == SubjectTemplate.exam }?.lines ?? []
         return lines.compactMap { line -> Exam? in
             let text = NoteLine(line).text
-            guard let match = text.firstMatch(of: #/[0-9]{4}-[0-9]{2}-[0-9]{2}/#), let day = Day(String(match.0)) else { return nil }
+            guard text.contains("-"), let match = text.firstMatch(of: #/[0-9]{4}-[0-9]{2}-[0-9]{2}/#), let day = Day(String(match.0)) else { return nil }
             return Exam(subject: minutes.subject, day: day, text: text)
         }
     }

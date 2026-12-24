@@ -94,7 +94,7 @@ private struct LessonChooser: View {
                     dismiss()
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 10) {
+                        WrapLayout(spacing: 10, lineSpacing: 2) {
                             SubjectLabel(subject: entry.subject)
                             Text("\(entry.date.label) \(periodLabel(entry.period))").foregroundStyle(.secondary)
                         }

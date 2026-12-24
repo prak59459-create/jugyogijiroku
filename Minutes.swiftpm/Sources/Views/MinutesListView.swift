@@ -136,16 +136,17 @@ struct MinutesListView: View {
         // 入力の途中では探さない
         try? await Task.sleep(for: .milliseconds(250))
         if Task.isCancelled { return }
-        let minutes = model.library.minutes
-        var found = await Task.detached(priority: .userInitiated) { minutes.compactMapValues { Search.find(terms, in: $0) } }.value
-        if Task.isCancelled { return }
-        // 板書やプリントの写真、PDF、手書きの文字
-        for (id, items) in model.attachments.items where found[id] == nil {
-            let text = AttachmentText.searchable(items)
-            if terms.allSatisfy({ text.range(of: $0, options: [.caseInsensitive, .widthInsensitive]) != nil }) {
-                found[id] = Search.Hit(snippet: "写真・プリント: " + Search.snippet(terms, in: text))
+        let minutes = model.library.minutes, attachments = model.attachments.items
+        var found = await Task.detached(priority: .userInitiated) { () -> [String: Search.Hit] in
+            var found = Search.find(terms, in: minutes)
+            // 板書やプリントの写真、PDF、手書きの文字
+            for (id, items) in attachments where found[id] == nil {
+                guard let hit = Search.find(terms, in: AttachmentText.searchable(items)) else { continue }
+                found[id] = Search.Hit(snippet: "写真・プリント: " + hit.snippet)
             }
-        }
+            return found
+        }.value
+        if Task.isCancelled { return }
         hits = found
         // 文字起こしは、新しい授業から探して、見つかった分から出す
         let lessons = model.lessons.lessons.values.sorted { $0.startedAt > $1.startedAt }
@@ -232,7 +233,7 @@ private struct EntryRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
+            WrapLayout(spacing: 8, lineSpacing: 2) {
                 if model.extras[entry.id].favorite { Image(systemName: "star.fill").foregroundStyle(.orange).accessibilityLabel("お気に入り") }
                 SubjectLabel(subject: entry.subject)
                 Text(periodLabel(entry.period)).foregroundStyle(.secondary)

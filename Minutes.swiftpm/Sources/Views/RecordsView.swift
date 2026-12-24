@@ -172,16 +172,25 @@ struct WordRankingPage: View {
 
 /// 1 週間の授業新聞
 struct NewspaperPage: View {
+    private struct Made: Sendable {
+        /// 議事録のある週。新しい順。
+        var weeks: [Day]
+        var week: Day
+        var paper: Newspaper?
+    }
+
     @Environment(AppModel.self) private var model
+    /// 選んだ週。nil の時は、いちばん新しい週。
     @State private var week: Day?
+    /// nil の間は、作っている途中
+    @State private var made: Made?
 
     var body: some View {
-        let minutes = model.readableMinutes, weeks = Newspaper.weeks(minutes)
-        let shown = week ?? weeks.first ?? Day()
-        let paper = Newspaper.make(week: shown, minutes: minutes, lessons: Array(model.lessons.lessons.values), homework: Array(model.library.homework.values))
         ScrollView {
-            if let paper {
+            if let paper = made?.paper {
                 NewspaperSheet(paper: paper, isWide: true).padding(28).frame(maxWidth: 960).frame(maxWidth: .infinity)
+            } else if made == nil {
+                ProgressView().padding(.top, 80).frame(maxWidth: .infinity)
             } else {
                 ContentUnavailableView("まだ授業新聞はありません", systemImage: "newspaper", description: Text("議事録ができると、その週に習ったことを1枚にまとめます。")).padding(.top, 80)
             }
@@ -190,12 +199,23 @@ struct NewspaperPage: View {
         .navigationTitle("授業新聞")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let index = weeks.firstIndex(of: shown) {
-                Button("前の週", systemImage: "chevron.left") { week = weeks[index + 1] }.disabled(index + 1 >= weeks.count)
-                Button("次の週", systemImage: "chevron.right") { week = weeks[index - 1] }.disabled(index == 0)
+            if let made, let index = made.weeks.firstIndex(of: made.week) {
+                Button("前の週", systemImage: "chevron.left") { week = made.weeks[index + 1] }.disabled(index + 1 >= made.weeks.count)
+                Button("次の週", systemImage: "chevron.right") { week = made.weeks[index - 1] }.disabled(index == 0)
             }
-            if let paper { SheetShareButton(name: "授業新聞_\(paper.monday)") { NewspaperSheet(paper: paper, isWide: false).padding(28) } }
+            if let paper = made?.paper { SheetShareButton(name: "授業新聞_\(paper.monday)") { NewspaperSheet(paper: paper, isWide: false).padding(28) } }
         }
+        .task(id: week) { await make() }
+    }
+
+    /// 授業がたまると時間がかかるので、裏で作る
+    private func make() async {
+        let chosen = week, minutes = model.readableMinutes, lessons = Array(model.lessons.lessons.values), homework = Array(model.library.homework.values)
+        let result = await Task.detached(priority: .userInitiated) { () -> Made in
+            let weeks = Newspaper.weeks(minutes), week = chosen ?? weeks.first ?? Day()
+            return Made(weeks: weeks, week: week, paper: Newspaper.make(week: week, minutes: minutes, lessons: lessons, homework: homework))
+        }.value
+        if !Task.isCancelled { made = result }
     }
 }
 

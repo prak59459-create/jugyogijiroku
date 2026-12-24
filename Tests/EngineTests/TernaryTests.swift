@@ -21,8 +21,15 @@ private func largestDifference(_ a: [Float], _ b: [Float]) -> Float {
 }
 
 #if canImport(Metal)
-/// 3 つの値だけの重みは、Apple シリコンの GPU だけで計算する
-let hasAppleGPU = MTLCreateSystemDefaultDevice()?.supportsFamily(.apple7) == true
+/// 3 つの値だけの重みは、Apple シリコンの GPU だけで計算する。
+/// GitHub の Mac の仮想の GPU は、種類（.apple7）を答えないが、同じ計算ができるので、CPU の種類で見分ける。
+let hasAppleGPU: Bool = {
+    #if arch(arm64)
+    return MTLCreateSystemDefaultDevice() != nil
+    #else
+    return false
+    #endif
+}()
 #endif
 
 /// Ternary Bonsai 2 の形をした小さなモデル（3 つの値だけの重みを回転したまま置いたもの）の計算が、llama.cpp と同じになるか確かめる。

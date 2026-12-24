@@ -187,6 +187,8 @@ struct Notice<Actions: View>: View {
 /// ViewThatFits と違って、文字の大きさが変わっても部品を作り直さないので、VoiceOver で選んでいる所が飛ばない。
 struct WrapLayout: Layout {
     var spacing: CGFloat = 12
+    /// 行の間。決めなければ、横の間と同じ。
+    var lineSpacing: CGFloat?
     var isCentered = false
 
     private struct Row {
@@ -196,7 +198,7 @@ struct WrapLayout: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let all = rows(of: subviews, width: proposal.width ?? .infinity)
-        let gaps = spacing * CGFloat(max(all.count - 1, 0))
+        let gaps = (lineSpacing ?? spacing) * CGFloat(max(all.count - 1, 0))
         return CGSize(width: all.map(\.size.width).max() ?? 0, height: all.reduce(gaps) { $0 + $1.size.height })
     }
 
@@ -209,7 +211,7 @@ struct WrapLayout: Layout {
                 subviews[item.index].place(at: place, proposal: ProposedViewSize(item.size))
                 x += item.size.width + spacing
             }
-            y += row.size.height + spacing
+            y += row.size.height + (lineSpacing ?? spacing)
         }
     }
 

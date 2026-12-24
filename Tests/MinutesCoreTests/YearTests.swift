@@ -57,7 +57,7 @@ import Testing
         let utterances = (0..<400).map { step -> Utterance in
             Utterance(start: Double(step) * 7, end: Double(step) * 7 + 6, speaker: .teacher, text: "それでは次に、教科書の図を見ながら、さっきの実験の結果がどうなったかを確かめていきましょう。")
         }
-        let common = try JSONEncoder().encode(Transcript(utterances: utterances, complete: true))
+        let plain = try JSONEncoder().encode(Transcript(utterances: utterances, complete: true))
         let special = try JSONEncoder().encode(Transcript(utterances: utterances + [Utterance(start: 2900, end: 2905, text: "これを墾田永年私財法と言います。")], complete: true))
         var files: [(id: String, url: URL)] = []
         for (index, item) in Self.year.enumerated() {
@@ -66,14 +66,17 @@ import Testing
             try JSONFile.write(Lesson(id: item.id, date: item.date, period: item.period, subject: item.subject, startedAt: item.date.date, duration: 3000), to: home.appending(path: "lesson.json"))
             guard index < 300 else { continue }
             files.append((id: item.id, url: home.appending(path: "transcript.json")))
-            try (index % 100 == 7 ? special : common).write(to: home.appending(path: "transcript.json"))
+            try (index % 100 == 7 ? special : plain).write(to: home.appending(path: "transcript.json"))
         }
         let store = try await measure("録音の一覧を読む", under: 6) { try LessonStore(documents: folder.url) }
         #expect(store.lessons.count == 1200)
         let hits = await measure("300 授業の文字起こしから探す", under: 3) { Search.find(["墾田永年私財法"], inFiles: files) }
         #expect(hits.keys.sorted() == ["lesson-107", "lesson-207", "lesson-7"] && hits["lesson-7"]?.time == 2900)
-        let latin = await measure("300 授業の文字起こしから英字を探す", under: 20) { Search.find(["DNA"], inFiles: files) }
+        // start は、ファイルの項目の名前にもある
+        let latin = await measure("300 授業の文字起こしから英字を探す", under: 5) { ["DNA", "start"].flatMap { Search.find([$0], inFiles: files).keys } }
         #expect(latin.isEmpty)
+        let common = await measure("300 授業の文字起こしから、よく出る言葉を探す", under: 30) { Search.find(["教科書"], inFiles: files) }
+        #expect(common.count == 300)
     }
 
     @Test func gathersInBackground() async {
@@ -89,7 +92,8 @@ import Testing
         let cards = await measure("カードを作る", under: 15) { await index.cards(in: all) }
         let sameCards = await measure("カードを作る（2 回目）", under: 0.3) { await index.cards(in: all) }
         #expect(cards.count == 1200 * 7 && sameCards.count == cards.count)
-        let hits = await measure("言葉を探す", under: 3) { all.compactMap { Search.find(["屈折"], in: $0) } }
+        let library = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        let hits = await measure("言葉を探す", under: 3) { Search.find(["屈折"], in: library) }
         #expect(!hits.isEmpty)
         let vectors: [[Float]] = (0..<25).map { line in (0..<512).map { Float(sin(Double((line + 2) * $0))) } }
         let page = MeaningSearch.Page(body: "", lines: (0..<25).map { "\($0)" }, vectors: vectors)

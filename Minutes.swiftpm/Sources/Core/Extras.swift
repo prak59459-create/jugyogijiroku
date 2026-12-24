@@ -119,8 +119,9 @@ enum TermIndex {
         for item in minutes.filter({ !MinutesDigest.isDigest($0.id) }).sorted(by: { $0.date < $1.date }) {
             for term in finder.words(in: item.title + "\n" + item.body) { lessons[term, default: []].append(item.id) }
         }
-        let entries = lessons.map { (entry: Entry(term: $0.key, lessons: $0.value), reading: Reading.romaji($0.key)) }
-        return entries.sorted { ($0.reading, $0.entry.term) < ($1.reading, $1.entry.term) }.map(\.entry)
+        let entries = lessons.map { Entry(term: $0.key, lessons: $0.value) }
+        let read = zip(entries, Reading.romaji(all: entries.map(\.term))).map { (entry: $0, reading: $1) }
+        return read.sorted { ($0.reading, $0.entry.term) < ($1.reading, $1.entry.term) }.map(\.entry)
     }
 }
 

@@ -153,11 +153,12 @@ struct BookPage: View {
 /// 用語の索引
 struct TermIndexPage: View {
     @Environment(AppModel.self) private var model
-    @State private var entries: [TermIndex.Entry] = []
+    /// nil の間は、作っている途中
+    @State private var entries: [TermIndex.Entry]?
     @State private var query = ""
 
     var body: some View {
-        List(entries.filter { query.isEmpty || $0.term.contains(query) }) { entry in
+        List((entries ?? []).filter { query.isEmpty || $0.term.contains(query) }) { entry in
             DisclosureGroup("\(entry.term)（\(entry.lessons.count)）") {
                 ForEach(entry.lessons, id: \.self) { id in
                     if let minutes = model.library.minutes[id] {
@@ -166,7 +167,13 @@ struct TermIndexPage: View {
                 }
             }
         }
-        .overlay { if entries.isEmpty { ProgressView() } }
+        .overlay {
+            if entries == nil {
+                ProgressView()
+            } else if entries?.isEmpty == true {
+                ContentUnavailableView("まだ用語はありません", systemImage: "character.book.closed", description: Text("辞書の語と、カードの問いが、どの授業に出てきたかを並べます。"))
+            }
+        }
         .safeAreaInset(edge: .top) {
             TextField("用語を絞り込む", text: $query).textFieldStyle(.roundedBorder).padding(.horizontal).padding(.bottom, 6)
         }

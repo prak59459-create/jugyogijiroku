@@ -19,6 +19,32 @@ enum Reading {
         return plain(result)
     }
 
+    /// たくさんの言葉の、ローマ字の読み。1 つずつ読むと、そのたびに辞書の用意がいるので、行に分けてつなげて読む。
+    static func romaji(all words: [String]) -> [String] {
+        guard let locale = japanese else { return words.map { _ in "" } }
+        var readings: [String] = []
+        for start in stride(from: 0, to: words.count, by: 500) {
+            let part = words[start..<min(start + 500, words.count)].map { $0.replacingOccurrences(of: "\n", with: " ") }
+            /// それぞれの言葉の、次の言葉の始まり
+            var ends: [Int] = [], length = 0
+            for word in part {
+                length += word.utf16.count + 1
+                ends.append(length)
+            }
+            let string = part.joined(separator: "\n") as CFString
+            let tokenizer = CFStringTokenizerCreate(kCFAllocatorDefault, string, CFRangeMake(0, CFStringGetLength(string)), kCFStringTokenizerUnitWord, locale)
+            var found = part.map { _ in "" }, index = 0
+            while !CFStringTokenizerAdvanceToNextToken(tokenizer).isEmpty {
+                let place = CFStringTokenizerGetCurrentTokenRange(tokenizer).location
+                while index < ends.count - 1, place >= ends[index] { index += 1 }
+                guard let latin = CFStringTokenizerCopyCurrentTokenAttribute(tokenizer, kCFStringTokenizerAttributeLatinTranscription) as? String else { continue }
+                found[index] += latin
+            }
+            readings += found.map(plain)
+        }
+        return readings
+    }
+
     /// かなをローマ字にする
     static func romaji(kana: String) -> String {
         let text = NSMutableString(string: kana)
@@ -60,6 +86,6 @@ enum Reading {
     /// 小文字の英字だけにし、伸ばす音の書き方の違いをそろえる
     private static func plain(_ text: String) -> String {
         let folded = text.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil)
-        return String(folded.unicodeScalars.filter { $0.value >= 0x61 && $0.value <= 0x7A }.map(Character.init))
+        return String(decoding: folded.utf8.filter { $0 >= 0x61 && $0 <= 0x7A }, as: UTF8.self)
     }
 }

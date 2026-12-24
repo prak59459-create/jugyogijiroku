@@ -87,19 +87,50 @@ enum Letters {
 
     /// 漢字、カタカナ、英字が続く所。ひらがなや記号で切る。
     static func runs(of text: String) -> [String] {
-        var runs: [String] = [], current = ""
-        for character in text {
-            if isTerm(character) {
-                current.append(character)
-            } else if !current.isEmpty {
-                runs.append(current)
-                current = ""
+        // 1 年分の議事録や文字起こしを読むので、1 文字ずつの Character は使わず、UTF-16 の数で見る
+        let units = Array(text.utf16)
+        var runs: [String] = [], start = 0, place = 0
+        func add() {
+            // 「・」で始まったり終わったりしないようにする
+            var first = start, last = place
+            while first < last, units[first] == 0x30FB { first += 1 }
+            while first < last, units[last - 1] == 0x30FB { last -= 1 }
+            if first < last { runs.append(String(decoding: units[first..<last], as: UTF16.self)) }
+        }
+        while place < units.count {
+            if isTerm(unit: units[place]) || (place > start && isMark(units, place)) {
+                place += 1
+            } else {
+                add()
+                place += 1
+                start = place
             }
         }
-        if !current.isEmpty { runs.append(current) }
-        // 「・」や「ー」だけで始まったり終わったりしないようにする
-        return runs.map { run in
-            String(run.drop { value($0) == 0x30FB }.reversed().drop { value($0) == 0x30FB }.reversed())
-        }.filter { !$0.isEmpty }
+        add()
+        return runs
+    }
+
+    private static func isTerm(unit: UInt16) -> Bool {
+        if unit < 0x80 { return (unit >= 0x30 && unit <= 0x39) || (unit | 0x20 >= 0x61 && unit | 0x20 <= 0x7A) }
+        // 々と〆
+        if unit < 0x30A0 { return unit == 0x3005 || unit == 0x3006 }
+        // カタカナ
+        if unit <= 0x30FF { return true }
+        // 漢字
+        if unit < 0x4E00 { return unit >= 0x3400 && unit <= 0x4DBF }
+        if unit <= 0x9FFF { return true }
+        if unit < 0xFF10 { return unit >= 0xF900 && unit <= 0xFAFF }
+        // 全角の英数字と、半角のカタカナ
+        if unit <= 0xFF19 { return true }
+        if unit <= 0xFF5A { return (unit >= 0xFF21 && unit <= 0xFF3A) || unit >= 0xFF41 }
+        return unit >= 0xFF66 && unit <= 0xFF9F
+    }
+
+    /// 前の文字に付く印。分けて書いた濁点と、漢字の形を選ぶ印。
+    private static func isMark(_ units: [UInt16], _ place: Int) -> Bool {
+        let unit = units[place]
+        if unit == 0x3099 || unit == 0x309A || (unit >= 0xFE00 && unit <= 0xFE0F) { return true }
+        if unit == 0xDB40 { return place + 1 < units.count && units[place + 1] >= 0xDD00 }
+        return unit >= 0xDD00 && unit <= 0xDDEF && units[place - 1] == 0xDB40
     }
 }

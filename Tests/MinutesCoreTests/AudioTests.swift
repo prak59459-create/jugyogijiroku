@@ -105,7 +105,7 @@ import Testing
             ("録音.wav", [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16]),
         ]
         for (name, settings) in sources {
-            let output = try AVAudioFile(forWriting: url(name), settings: settings)
+            let made = Date(), output = try AVAudioFile(forWriting: url(name), settings: settings)
             for second in 0..<4 { try output.write(from: tone(seconds: 1, format: format, from: Double(second))) }
             output.close()
 
@@ -114,7 +114,8 @@ import Testing
             #expect(recording.name == String(name.split(separator: ".")[0]))
             #expect(recording.audio.pathExtension == "m4a")
             #expect(abs(recording.seconds - 4) < 0.2)
-            #expect(abs(recording.startedAt.timeIntervalSinceNow) < 60)
+            // 取り込みを待たされても変わらない、ファイルを作った時刻
+            #expect(abs(recording.startedAt.timeIntervalSince(made)) < 30)
             let file = try AVAudioFile(forReading: recording.audio)
             #expect(abs(Double(file.length) / file.fileFormat.sampleRate - 4) < 0.2)
             // 元のファイルは変えない
