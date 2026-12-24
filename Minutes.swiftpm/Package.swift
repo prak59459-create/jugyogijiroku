@@ -32,7 +32,10 @@ let package = Package(
             ],
             capabilities: [
                 .microphone(purposeString: "授業を録音するために使います。"),
-                .speechRecognition(purposeString: "授業の録音を文字にするために使います。")
+                .speechRecognition(purposeString: "授業の録音を文字にするために使います。"),
+                .reminders(purposeString: "宿題をリマインダーに入れるために使います。"),
+                .camera(purposeString: "時間割や黒板の写真を撮るために使います。"),
+                .faceID(purposeString: "アプリの鍵を開けるために使います。")
             ],
             appCategory: .productivity
         )
@@ -41,6 +44,10 @@ let package = Package(
         .executableTarget(
             name: "AppModule",
             path: "Sources",
+            resources: [
+                // キーボードが使う、かな漢字変換の辞書
+                .process("Resources")
+            ],
             swiftSettings: [
                 // 各ファイルが import した部品だけを探すので、iPad でのビルドが速くなる
                 .enableUpcomingFeature("MemberImportVisibility")

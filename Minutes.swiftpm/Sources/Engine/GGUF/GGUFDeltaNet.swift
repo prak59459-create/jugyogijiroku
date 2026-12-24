@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(Accelerate)
-import Accelerate
-#endif
 
 /// Gated DeltaNet（Qwen3.5 の 4 層のうち 3 層）。注意の代わりに、ヘッドごとに「キー × バリュー」の大きさの状態を持ち、
 /// トークンごとに次のように更新する（llama.cpp の ggml_gated_delta_net と同じ）:
@@ -23,17 +20,22 @@ final class GGUFDeltaNetLayer {
     let state: Out
     /// 畳み込みの直前の入力 [長さ − 1][チャンネル]
     let history: Out
+    /// 巻き戻すときのために写しておいた、ある所までの状態
+    private let savedState: Out
+    private let savedHistory: Out
 
     init(sizes: GGUFModelConfig.DeltaNet) {
         self.sizes = sizes
+        let rows = max(1, (sizes.convolutionLength - 1) * sizes.channels)
         state = .allocate(capacity: sizes.stateFloats)
-        history = .allocate(capacity: max(1, (sizes.convolutionLength - 1) * sizes.channels))
+        history = .allocate(capacity: rows)
+        savedState = .allocate(capacity: sizes.stateFloats)
+        savedHistory = .allocate(capacity: rows)
         reset()
     }
 
     deinit {
-        state.deallocate()
-        history.deallocate()
+        for memory in [state, history, savedState, savedHistory] { memory.deallocate() }
     }
 
     var historyFloats: Int { (sizes.convolutionLength - 1) * sizes.channels }
@@ -43,18 +45,17 @@ final class GGUFDeltaNetLayer {
         history.update(repeating: 0, count: max(1, historyFloats))
     }
 
-    /// 今の状態を写す（巻き戻し用）
-    func save(into target: Out) {
-        target.update(from: state, count: sizes.stateFloats)
-        (target + sizes.stateFloats).update(from: history, count: historyFloats)
+    /// 今の状態を写しておく
+    func save() {
+        savedState.update(from: state, count: sizes.stateFloats)
+        savedHistory.update(from: history, count: historyFloats)
     }
 
-    func restore(from source: In) {
-        state.update(from: source, count: sizes.stateFloats)
-        history.update(from: source + sizes.stateFloats, count: historyFloats)
+    /// 写しておいた状態に戻す
+    func restore() {
+        state.update(from: savedState, count: sizes.stateFloats)
+        history.update(from: savedHistory, count: historyFloats)
     }
-
-    var savedFloats: Int { sizes.stateFloats + historyFloats }
 
     /// 作業用のメモリ
     final class Work {
@@ -63,12 +64,14 @@ final class GGUFDeltaNetLayer {
     }
 
     /// n トークンぶん。projected = q・k・v の射影 [n][チャンネル]、z = 出力のゲートの射影 [n][バリュー全体]、
-    /// betaRaw・alphaRaw = [n][バリューのヘッド]。結果（出力の射影の前）を core に書く [n][バリュー全体]
-    func run(count n: Int, projected: In, z: Out, betaRaw: Out, alphaRaw: Out, weights: GGUFDeltaNetWeights,
-             kernel: In, epsilon: Float, into core: Out, work: Work) {
+    /// betaRaw・alphaRaw = [n][バリューのヘッド]、taps = 畳み込みの重み [何トークン前か][チャンネル]。
+    /// 結果（出力の射影の前）を core に書く [n][バリュー全体]。saving > 0 なら、saving トークン読んだ時の状態を写しておく
+    func run(count n: Int, saving: Int = 0, projected: In, z: Out, betaRaw: Out, alphaRaw: Out, weights: GGUFDeltaNetWeights,
+             taps: In, epsilon: Float, into core: Out, work: Work) {
         let channels = sizes.channels
         let mixed = work.mixed.reserve(n * channels)
-        convolve(count: n, projected: projected, kernel: kernel, into: mixed)
+        if saving > 0 { lastRows(count: saving, projected: projected, into: savedHistory) }
+        convolve(count: n, projected: projected, taps: taps, into: mixed)
         GGUFKernels.activate(.silu, mixed, count: n * channels, scratch: work.scratch.reserve(n * channels))
         normalizeKeys(mixed, count: n, epsilon: epsilon)
         gates(count: n, betaRaw: betaRaw, alphaRaw: alphaRaw, weights: weights)
@@ -76,6 +79,7 @@ final class GGUFDeltaNetLayer {
         for token in 0..<n {
             step(row: mixed + token * channels, beta: betaRaw + token * sizes.valueHeads, decay: alphaRaw + token * sizes.valueHeads,
                  into: core + token * sizes.valueSize, scratch: vector)
+            if token + 1 == saving { savedState.update(from: state, count: sizes.stateFloats) }
         }
         // ヘッドごとの RMSNorm × silu(z)
         GGUFKernels.rmsNorm(core, weight: weights.norm, rows: n * sizes.valueHeads, columns: sizes.valueHeadSize,
@@ -84,8 +88,8 @@ final class GGUFDeltaNetLayer {
         MiniVector.multiply(core, z, core, n * sizes.valueSize)
     }
 
-    /// 短い畳み込み: 出力[t][c] = Σ_i 入力[t + i][c] × 重み[c][i]（入力 = 直前の (長さ − 1) 行 + 新しい n 行）。直前の行を更新する
-    private func convolve(count n: Int, projected: In, kernel: In, into output: Out) {
+    /// 短い畳み込み: 出力[t][c] = Σ_i 入力[t + i][c] × 重み[i][c]（入力 = 直前の (長さ − 1) 行 + 新しい n 行）。直前の行を更新する
+    private func convolve(count n: Int, projected: In, taps: In, into output: Out) {
         let channels = sizes.channels, length = sizes.convolutionLength
         let keep = length - 1
         for token in 0..<n {
@@ -94,27 +98,18 @@ final class GGUFDeltaNetLayer {
             for tap in 0..<length {
                 let source = token + tap   // 並べた入力の中の位置（keep より前は直前の行）
                 let row: In = source < keep ? In(history + source * channels) : projected + (source - keep) * channels
-                Self.multiplyStrided(row, kernel + tap, stride: length, accumulate: target, count: channels)
+                MiniVector.multiplyAdd(row, taps + tap * channels, target, target, channels)
             }
         }
-        guard keep > 0 else { return }
-        // 直前の (長さ − 1) 行を、並べた入力の最後の行にする
-        if n >= keep {
-            history.update(from: projected + (n - keep) * channels, count: keep * channels)
-        } else {
-            let shift = keep - n
-            history.update(from: history + n * channels, count: shift * channels)
-            (history + shift * channels).update(from: projected, count: n * channels)
-        }
+        lastRows(count: n, projected: projected, into: history)
     }
 
-    /// accumulate[c] += row[c] × kernel[c × stride]
-    private static func multiplyStrided(_ row: In, _ kernel: In, stride: Int, accumulate: Out, count: Int) {
-        #if canImport(Accelerate)
-        vDSP_vma(row, 1, kernel, vDSP_Stride(stride), accumulate, 1, accumulate, 1, vDSP_Length(count))
-        #else
-        for index in 0..<count { accumulate[index] += row[index] * kernel[index * stride] }
-        #endif
+    /// 直前の行に新しい n 行を並べた時の、最後の (長さ − 1) 行を target（history でもよい）に書く
+    private func lastRows(count n: Int, projected: In, into target: Out) {
+        let channels = sizes.channels, keep = sizes.convolutionLength - 1
+        let old = max(0, keep - n), new = keep - old
+        target.update(from: history + new * channels, count: old * channels)
+        (target + old * channels).update(from: projected + (n - new) * channels, count: new * channels)
     }
 
     /// q・k をヘッドごとに L2 正規化する（llama.cpp: rms_norm(x, eps / n) / √n = x / √(Σx² + eps)）

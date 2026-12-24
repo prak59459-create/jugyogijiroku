@@ -87,16 +87,22 @@ enum GGUFModelFactory {
     /// 端末や OS によって GPU の計算がおかしいときに、気づかずに変な文章を出さないため。確かめたあと、どちらも空に戻す。
     static func verify(_ model: any GGUFEvaluator, against reference: any GGUFEvaluator) throws {
         let vocab = model.config.vocabSize
-        let tokens = [1, 2, 3, 4].map { min($0, vocab - 1) }
+        // まとめて読む数で GPU の計算のしかたが変わるので、どれも通す（3 つの値だけの重みは、9 トークンから行列の掛け算）。
+        // どこかが違えば、KV キャッシュなどを通して、最後の 1 トークンの結果がずれる
+        let batches = model.config.rotation == nil ? [3, 1] : [9, 4, 2, 1]
         defer {
             model.truncate(to: 0)
             reference.truncate(to: 0)
         }
-        // まとめて読む計算と、1 トークンずつの計算の両方を通す
-        _ = try model.evaluate(Array(tokens[0..<3]))
-        let actual = try model.evaluate([tokens[3]])
-        _ = try reference.evaluate(Array(tokens[0..<3]))
-        let expected = try reference.evaluate([tokens[3]])
+        func read(with evaluator: any GGUFEvaluator) throws -> [Float] {
+            var result: [Float] = [], next = 1
+            for count in batches {
+                result = try evaluator.evaluate((next..<next + count).map { min($0, vocab - 1) })
+                next += count
+            }
+            return result
+        }
+        let actual = try read(with: model), expected = try read(with: reference)
         let difference = relativeDifference(actual, expected)
         guard difference < 0.02 else {
             throw GGUFError.invalid(L("GPU の計算結果が CPU と合いません（ずれ \(difference)）", "GPU results differ from the CPU (\(difference))"))

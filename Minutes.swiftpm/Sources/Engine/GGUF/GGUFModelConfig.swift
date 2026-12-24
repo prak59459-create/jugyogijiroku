@@ -204,6 +204,18 @@ struct GGUFModelConfig: Codable, Equatable, Sendable {
         var softplus = false
     }
 
+    /// 重みを回転したまま置いてあるモデルの、回転のしかた（Ternary Bonsai 2 の prism.hadamard.*。計算は GGUFRotation）
+    struct Rotation: Codable, Equatable, Sendable {
+        /// アダマール変換を掛ける、続いた要素の数（2 のべき乗。行列の列はこの倍数）
+        var blockSize: Int
+        /// 行列の列の数ごとの、入力に掛ける符号（+1 か −1）
+        var signs: [Int: [Int8]]
+        /// 回転したまま置いてある行列と、埋め込みの表の名前
+        var names: Set<String>
+        /// DeltaNet の出力の射影が、バリューのヘッドを、同じキーのヘッドを使うものどうし並べた順で受け取る
+        var groupsValueHeads: Bool
+    }
+
     /// YaRN（学習時より長い文脈に伸ばす仕組み）の値
     struct YaRN: Codable, Equatable, Sendable {
         var originalContext: Int
@@ -324,6 +336,11 @@ struct GGUFModelConfig: Codable, Equatable, Sendable {
     /// RoPE を使う層の q・k を、重みのない RMSNorm でヘッドごとに正規化する（RoPE のあと。Llama 4 の L2Norm）
     var unitQKNorm = false
 
+    // MARK: 版 7 で足したもの（無ければ既定の値）
+
+    /// 重みを回転したまま置いてあるモデルの、回転のしかた（Ternary Bonsai 2。回転していなければ nil）
+    var rotation: Rotation?
+
     var kvSize: Int { kvHeadCount * headSize }
     var querySize: Int { headCount * headSize }
 
@@ -366,11 +383,11 @@ struct GGUFModelConfig: Codable, Equatable, Sendable {
     /// 注意を使う層の、いちばん大きいヘッドの数
     var maxAttentionHeads: Int { layers.filter { !$0.isRecurrent }.map(\.headCount).max() ?? headCount }
 
-    /// 位置によらない状態（DeltaNet の状態と畳み込みの直前の入力）のバイト数。スナップショットを 1 つ持つので 2 倍
+    /// 位置によらない状態（DeltaNet の状態と畳み込みの直前の入力）のバイト数。GPU では、読む・書く・残しておく分の 3 つを持つ
     var recurrentStateBytes: Int {
         guard let deltaNet else { return 0 }
         let perLayer = deltaNet.stateFloats + (deltaNet.convolutionLength - 1) * deltaNet.channels
-        return 2 * layers.filter(\.deltaNet).count * perLayer * MemoryLayout<Float>.size
+        return 3 * layers.filter(\.deltaNet).count * perLayer * MemoryLayout<Float>.size
     }
 
     /// 巻き戻せない状態を持つ（巻き戻すときは、覚えておいた状態から読み直す）
@@ -421,7 +438,7 @@ struct GGUFModelConfig: Codable, Equatable, Sendable {
         case learnedPositions, residualScale, logitScale, perLayerInputSize, slidingRopeDimensions
         case ropeFactorsOnSlidingLayers, slidingRopeScale, qkNormAfterRope, convolutionLength, yarn
         case deltaNet, attentionOutputGate, moe, drafterOutputSize, attentionGate, hasAttentionSinks
-        case ropeAttentionFactor, ropeOriginalContext, qkvClamp, unitQKNorm
+        case ropeAttentionFactor, ropeOriginalContext, qkvClamp, unitQKNorm, rotation
     }
 
     init(from decoder: Decoder) throws {
@@ -483,5 +500,6 @@ struct GGUFModelConfig: Codable, Equatable, Sendable {
         ropeOriginalContext = try c.decodeIfPresent(Int.self, forKey: .ropeOriginalContext) ?? 0
         qkvClamp = try c.decodeIfPresent(Float.self, forKey: .qkvClamp) ?? 0
         unitQKNorm = try c.decodeIfPresent(Bool.self, forKey: .unitQKNorm) ?? false
+        rotation = try c.decodeIfPresent(Rotation.self, forKey: .rotation)
     }
 }

@@ -8,8 +8,8 @@ import Testing
         #expect(day("2027-04-12").description == "2027-04-12")
         #expect(day("2027-12-31").adding(1) == day("2028-01-01"))
         #expect(day("2027-04-12").days(until: day("2027-05-01")) == 19)
-        #expect(Day("2027-02-30") == nil)
-        #expect(Day("2027-4-1") == nil)
+        for text in ["2027-02-30", "2027-02-29", "2100-02-29", "2027-04-31", "2027-13-01", "2027-00-10", "2027-05-00", "2027-4-1", "二〇二七-04-12"] { #expect(Day(text) == nil, "\(text)") }
+        for text in ["2028-02-29", "2000-02-29", "2027-12-31", "2027-01-01", "2027-06-30"] { #expect(Day(text).map { Day($0.date) }?.description == text, "\(text)") }
     }
 
     @Test func acceptsImpossibleDatesFromServer() throws {
@@ -121,6 +121,52 @@ import Testing
         #expect(glossary.correct("靴説書く", subject: "国語") == "屈折書く")
         #expect(glossary.words(for: "国語") == ["屈折"])
     }
+
+    /// 漢字で書かれた聞き間違いは、読みではない
+    @Test func findsReadings() {
+        let glossary = Glossary(entries: [GlossaryEntry(word: "屈折", misheard: ["靴説", "くっせつ", "クッセツ", ""]), GlossaryEntry(word: "CEP", misheard: ["C E P"])])
+        #expect(glossary.hints(for: "理科") == [.init(written: "屈折", readings: ["くっせつ", "クッセツ"]), .init(written: "CEP", readings: ["C E P"])])
+    }
+}
+
+@Suite struct KanjiNumberTests {
+    @Test(arguments: [
+        ("十二月二十五日までに、五十二ページをやってきてください", "12月25日までに、52ページをやってきてください"),
+        ("ワークの二十四ページから二十六ページ、来週の月曜日", "ワークの24ページから26ページ、来週の月曜日"),
+        ("教科書二十四から二十六ページ", "教科書24から26ページ"),
+        ("七月一日、三年一組、九時一分", "7月1日、3年1組、9時1分"),
+        ("九時十分に始めて、五十分授業、十分休み、二十分で", "9時10分に始めて、50分授業、10分休み、20分で"),
+        ("一七六七年、千七百八十九年、二〇二六年、明治四十三年", "1767年、1789年、2026年、明治43年"),
+        ("7月一日、3年一組、3分の二", "7月1日、3年1組、3分の2"),
+        ("三分の二と十分の一", "3分の2と10分の1"),
+        ("一万五千円、三億五千万円、七万人", "1万5000円、3億5000万円、7万人"),
+        ("宿題は三番と四番と、三、四、五問目", "宿題は3番と4番と、3、4、5問目"),
+        ("第一章の一時間目、二時間、三世紀", "第1章の1時間目、2時間、3世紀"),
+        ("約四十人、三十度、幅百フィート、千年前", "約40人、30度、幅100フィート、1000年前"),
+        ("四年間で五度目", "4年間で5度目"),
+        ("唯一、三番だけが残る", "唯一、3番だけが残る"),
+        ("一月十日、一月ほど", "1月10日、一月ほど"),
+    ])
+    func readsCounts(text: String, expected: String) { #expect(KanjiNumber.arabic(in: text) == expected) }
+
+    @Test(arguments: [
+        "三角形と四角形、二酸化炭素、一次関数、二次方程式、三平方の定理", "一番大事。一度に。一つ、二人。十分に。一時的に。一部。一日中",
+        "二、三日で終わる。二三日。二、三ページ。数十人、十数人、何百年", "三日月、三日坊主、第二日曜日、第二月曜日、第二次世界大戦、第一人者",
+        "百年戦争、三十年戦争、二月革命、八月十八日の政変、三・一独立運動", "五分五分、十人十色、百人一首、三位一体、一日一善、三日三晩",
+        "五月雨、二月堂、千葉、千歳空港、八百屋、万葉集、十字架、赤十字、従三位", "二万五千分の一の地形図、三点一四、二十四節気、十七条の憲法", "",
+        "一二三四五六七八九十、九九九九九九九九九九九九九九九九九九九九九九番",
+    ])
+    func keepsWords(text: String) { #expect(KanjiNumber.arabic(in: text) == text) }
+
+    @Test func keepsGlossary() {
+        #expect(KanjiNumber.arabic(in: "十一番関数と十一番", except: ["十一番関数", ""]) == "十一番関数と11番")
+    }
+
+    /// 漢数字で書かれた期限も、宿題の期限として読める
+    @Test func findsDeadline() {
+        let text = KanjiNumber.arabic(in: "ワークの二十四ページは、四月十九日までに提出してください。")
+        #expect(DateAnnotator.annotate(text, on: day("2027-04-12")) == "ワークの24ページは、4月19日（2027-04-19）までに提出してください。")
+    }
 }
 
 @Suite struct NameBookTests {
@@ -173,6 +219,44 @@ import Testing
         #expect(Search.find(["全反射"], in: transcript)?.time == 65)
         #expect(Search.find(["全反射", "屈折"], in: transcript) == nil)
     }
+
+    /// ファイルを読み解かずに除く時も、見つかるものは変わらない
+    @Test func findsInFiles() throws {
+        let folder = try TemporaryFolder()
+        let texts = ["二次関数のグラフ", "2次関数の「頂点」と、ＤＮＡ", "先生は\"覚えて\"と言った。1/2 と a\\b", "", "teacher", "It starts at the end."]
+        let files = try texts.enumerated().map { index, text -> (id: String, url: URL) in
+            let url = folder.url.appending(path: "\(index).json")
+            try JSONFile.write(Transcript(utterances: [Utterance(start: 3, end: 5, text: text)], complete: true), to: url)
+            return (id: "\(index)", url: url)
+        }
+        func ids(_ query: String) -> [String] { Search.find(Search.terms(query), inFiles: files).keys.sorted() }
+        #expect(ids("関数") == ["0", "1"] && ids("2次関数") == ["1"] && ids("dna") == ["1"] && ids("関数 頂点") == ["1"])
+        #expect(ids("\"覚えて\"") == ["2"] && ids("1/2") == ["2"] && ids("a\\b") == ["2"] && ids("グラフ") == ["0"] && ids("荘園").isEmpty)
+        // ファイルの項目の名前や、話した人の印は、話した言葉ではない
+        #expect(ids("teacher") == ["4"] && ids("START") == ["5"] && ids("end") == ["5"] && ids("speaker").isEmpty && ids("text").isEmpty)
+        #expect(Search.find(["関数"], inFiles: files + [(id: "none", url: folder.url.appending(path: "none.json"))]).count == 2)
+    }
+
+    /// 言葉のありそうな発言だけを読み解いても、全部を読み解いた時と同じ所を見つける
+    @Test func findsTheSamePlaceInFiles() throws {
+        let folder = try TemporaryFolder(), url = folder.url.appending(path: "transcript.json")
+        let texts = ["始めます", "中かっこは {", "}\" と \"} と {\"text\":\"光\"} を書く", "円記号 \\", "\\\"光\\", "光の屈折と\n反射", "屈折率", "ＡＢＣ と abc", "最後"]
+        var utterances = texts.enumerated().map { Utterance(start: Double($0) * 10, end: Double($0) * 10 + 5, speaker: $0 % 2 == 0 ? .teacher : .student, text: $1) }
+        utterances[0].original = "屈折を始めます"
+        utterances[1].full = "えー、反射の中かっこは {"
+        utterances[2].doubts = ["{", "光", "書く"]
+        utterances[5].original = "光の反射 {"
+        let transcript = Transcript(utterances: utterances, complete: true, topics: [Topic(start: 0, title: "屈折率")])
+        for encoder in [JSONEncoder(), JSONEncoder()].enumerated() {
+            if encoder.offset == 1 { encoder.element.outputFormatting = [.sortedKeys, .prettyPrinted] }
+            try encoder.element.encode(transcript).write(to: url)
+            for query in ["屈折", "光", "反射", "屈折率 光", "光 屈折率", "中かっこ", "{", "}", "\\", "\"", "abc", "ａｂｃ 最後", "書く", "えー", "text", "ない 光", "始めます 最後"] {
+                let terms = Search.terms(query)
+                #expect(Search.find(terms, inFiles: [(id: "a", url: url)])["a"] == Search.find(terms, in: transcript), "「\(query)」")
+            }
+        }
+        #expect(Search.find(["屈折"], inFiles: [(id: "a", url: url)])["a"]?.time == 50)
+    }
 }
 
 @Suite struct MarkdownFileTests {
@@ -205,6 +289,8 @@ import Testing
         #expect(NoteLine("- 発表 [20:10-20:18]").times == [1210])
         line = NoteLine("- 作者は太宰治。【00:00】【01:10】")
         #expect(line.text == "作者は太宰治。" && line.times == [0, 70])
+        line = NoteLine("- 反射の法則【[07:15]】【[09:28]】")
+        #expect(line.text == "反射の法則" && line.times == [435, 568])
         line = NoteLine("- already：もう（[11:20]、[12:25]）")
         #expect(line.text == "already：もう" && line.times == [680, 745])
         #expect(NoteLine("- [ ] ワーク").kind == .check(false))

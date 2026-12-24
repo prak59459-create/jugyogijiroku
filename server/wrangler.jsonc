@@ -4,6 +4,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["global_fetch_strictly_public"],
-  "d1_databases": [{ "binding": "DB", "database_name": "minutes", "database_id": "00000000-0000-0000-0000-000000000000" }],
-  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "00000000000000000000000000000000" }]
+  // ID は書かない。最初の公開で自動で作られ、次からも同じものにつながる
+  "d1_databases": [{ "binding": "DB", "database_name": "minutes" }],
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }]
 }

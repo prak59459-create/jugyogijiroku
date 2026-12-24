@@ -199,7 +199,44 @@ extension GGUFModelConfig {
         // q・k・v の射影の値を ±clamp_kqv に抑える（llama.cpp の build_qkv。DBRX・OLMo）
         let clamp = Float(file.archDouble("attention.clamp_kqv") ?? 0)
         qkvClamp = clamp > 0 ? clamp : 0
+        rotation = try Self.rotation(file)
         try validateTensors(file)
+    }
+
+    /// 重みの回転（PrismML の prism.hadamard.*）。知らない版や形なら、間違った答えを出す前に断る
+    private static func rotation(_ file: GGUFFile) throws -> Rotation? {
+        let prefix = "prism.hadamard."
+        guard let version = file.int(prefix + "version") else { return nil }
+        func unsupported(_ detail: String) -> GGUFError { .unsupportedArchitecture("\(file.architecture) (\(prefix)\(detail))") }
+        guard version == 1 || version == 2 else { throw unsupported("version = \(version)") }
+        let transform = file.string(prefix + "transform") ?? "", mode = file.string(prefix + "sign_mode") ?? ""
+        guard transform == "normalized-sylvester-walsh-hadamard" else { throw unsupported("transform = \(transform)") }
+        guard mode == "explicit" else { throw unsupported("sign_mode = \(mode)") }
+        let axis = file.string(prefix + "axis") ?? ""
+        guard axis == "input-last-dimension" else { throw unsupported("axis = \(axis)") }
+        guard let block = file.int(prefix + "block_size"), block >= 2, block & (block - 1) == 0 else { throw unsupported("block_size") }
+        let widths = file.metadata[prefix + "sign_widths"]?.intArray ?? []
+        let values = file.metadata[prefix + "sign_values"]?.intArray ?? []
+        guard !widths.isEmpty, widths.allSatisfy({ $0 > 0 && $0 % block == 0 }), values.count == widths.reduce(0, +),
+              values.allSatisfy({ $0 == 1 || $0 == -1 }) else { throw unsupported("sign_values") }
+        var signs: [Int: [Int8]] = [:]
+        var start = 0
+        for width in widths {
+            signs[width] = values[start..<(start + width)].map { Int8($0) }
+            start += width
+        }
+        let weights = file.metadata[prefix + "weight_names"]?.stringArray ?? []
+        let tables = file.metadata[prefix + "inverse_weight_names"]?.stringArray ?? []
+        let names = Set(weights + tables)
+        for name in names {
+            guard let tensor = file.tensor(name) else { throw GGUFError.missingTensor(name) }
+            guard signs[tensor.columns] != nil else { throw unsupported("sign_widths") }
+        }
+        // 出力層が埋め込みの表と同じ重みなら、出力の掛け算でも回転する
+        if !file.has("output.weight"), names.contains("token_embd.weight"), file.bool(prefix + "tied_output") != true {
+            throw unsupported("tied_output")
+        }
+        return Rotation(blockSize: block, signs: signs, names: names, groupsValueHeads: file.bool(prefix + "gdn_v_grouped") ?? false)
     }
 
     /// 対応している構造か（系列と、埋め込みの表）

@@ -1,6 +1,6 @@
 import Foundation
 
-enum SyncError: LocalizedError, Equatable {
+enum SyncError: Guided, Equatable {
     case badAddress
     case wrongPassword
     case locked
@@ -16,6 +16,13 @@ enum SyncError: LocalizedError, Equatable {
         case .notConfigured: "サーバーに OWNER_PASSWORD が設定されていません。"
         case .unauthorized: "この端末の登録が解除されています。登録し直してください。"
         case .server(let status, let message): "サーバーのエラー（\(status)）: \(message)"
+        }
+    }
+
+    var step: NextStep? {
+        switch self {
+        case .badAddress, .wrongPassword, .notConfigured, .unauthorized: .server
+        case .locked, .server: nil
         }
     }
 
@@ -91,6 +98,79 @@ struct SyncClient: SyncAPI {
     func decideDelete(_ kind: RecordKind, id: String, approve: Bool, baseVersion: Int) async throws -> Bool {
         let body = Decision(approve: approve, baseVersion: baseVersion)
         return try await accepted("POST", "\(kind.rawValue)/\(id)/delete-decision", body: body, refused: [404, 409])
+    }
+
+    // MARK: 版 2 から
+
+    private struct VersionBody: Decodable {
+        var version: Int
+    }
+
+    /// サーバーの版。版を答えない古いサーバーは 1。
+    func version() async throws -> Int {
+        let (status, data) = try await request("GET", "version", query: [:], body: Nothing?.none)
+        if status == 404 { return 1 }
+        guard status == 200 else { throw error(status, data) }
+        return try JSONDecoder().decode(VersionBody.self, from: data).version
+    }
+
+    struct Share: Decodable, Identifiable, Sendable {
+        var id: String
+        var title: String
+        var expiresAt: Double
+    }
+
+    private struct ShareBody: Encodable, Sendable {
+        var title: String
+        var body: String
+        var password: String
+        var days: Int
+    }
+
+    private struct CreatedShare: Decodable {
+        var id: String
+        var path: String
+    }
+
+    /// クラスに見せるページを作り、その URL を返す
+    func share(title: String, body: String, password: String, days: Int) async throws -> URL {
+        let created: CreatedShare = try await send("POST", "shares", body: ShareBody(title: title, body: body, password: password, days: days))
+        return baseURL.appending(path: String(created.path.dropFirst()))
+    }
+
+    func shares() async throws -> [Share] { try await send("GET", "shares") }
+
+    func removeShare(_ id: String) async throws {
+        _ = try await accepted("DELETE", "shares/\(id)", refused: [])
+    }
+
+    private struct TranscriptBody: Encodable, Sendable {
+        var date: String
+        var subject: String
+        var text: String
+    }
+
+    func saveTranscript(_ id: String, date: Day, subject: String, text: String) async throws {
+        _ = try await accepted("PUT", "transcripts/\(id)", body: TranscriptBody(date: date.description, subject: subject, text: text), refused: [])
+    }
+
+    func removeTranscript(_ id: String) async throws {
+        _ = try await accepted("DELETE", "transcripts/\(id)", refused: [])
+    }
+
+    private struct ProfileBody: Encodable, Sendable {
+        var timetable: ProfileSnapshot.Table
+        var glossary: [ProfileSnapshot.Term]
+    }
+
+    func saveProfile(timetable: ProfileSnapshot.Table, glossary: [ProfileSnapshot.Term]) async throws {
+        _ = try await accepted("PUT", "profile", body: ProfileBody(timetable: timetable, glossary: glossary), refused: [])
+    }
+
+    func inbox() async throws -> [InboxItem] { try await send("GET", "inbox") }
+
+    func removeFromInbox(_ id: String) async throws {
+        _ = try await accepted("DELETE", "inbox/\(id)", refused: [])
     }
 
     // MARK: 接続の管理

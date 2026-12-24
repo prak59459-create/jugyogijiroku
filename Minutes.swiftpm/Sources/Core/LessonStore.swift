@@ -6,14 +6,23 @@ import Observation
 final class LessonStore {
     private(set) var lessons: [String: Lesson] = [:]
 
+    /// 変更があった時に呼ぶ
+    @ObservationIgnored var onChange: () -> Void = {}
+
     @ObservationIgnored private var folders: [String: URL] = [:]
     @ObservationIgnored private let root: URL
 
     init(documents: URL) throws {
         root = documents.appending(path: "Recordings", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try load()
+    }
+
+    /// まだ読んでいないフォルダを読む。保存先からファイルを戻した後にも呼ぶ。
+    func load() throws {
+        let known = Set(folders.values.map { $0.lastPathComponent })
         for folder in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey]) {
-            guard (try? folder.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+            guard !known.contains(folder.lastPathComponent), (try? folder.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
             let lesson = (try? JSONFile.read(Lesson.self, at: folder.appending(path: Name.lesson))) ?? LessonStore.recover(folder)
             guard let lesson else { continue }
             lessons[lesson.id] = lesson
@@ -21,9 +30,24 @@ final class LessonStore {
         }
     }
 
+    /// 控えから戻したフォルダを読み直す
+    func reload(_ names: Set<String>) throws {
+        for (id, folder) in folders where names.contains(folder.lastPathComponent) { folders[id] = nil }
+        try load()
+        onChange()
+    }
+
+    /// その授業のファイルを入れてあるフォルダの名前
+    func folderName(_ id: String) -> String? { folders[id]?.lastPathComponent }
+
     private enum Name {
         static let lesson = "lesson.json"
         static let transcript = "transcript.json"
+        static let thinking = "thinking.txt"
+        static let hearing = "hearing.json"
+        static let writing = "writing.json"
+        static let alternative = "alternative.json"
+        static let voices = "voices.json"
         static let recording = "audio.caf"
         static let encoded = "audio.m4a"
     }
@@ -51,6 +75,7 @@ final class LessonStore {
         }
         try JSONFile.write(lesson, to: folder.appending(path: Name.lesson))
         lessons[lesson.id] = lesson
+        onChange()
     }
 
     func update(_ id: String, _ change: (inout Lesson) -> Void) throws {
@@ -63,6 +88,7 @@ final class LessonStore {
         if let folder = folders[id] { try FileManager.default.removeItem(at: folder) }
         folders[id] = nil
         lessons[id] = nil
+        onChange()
     }
 
     // MARK: 音声
@@ -84,6 +110,16 @@ final class LessonStore {
         for url in [encodedURL(id), recordingURL(id)].compactMap({ $0 }) where FileManager.default.fileExists(atPath: url.path) {
             try FileManager.default.removeItem(at: url)
         }
+        onChange()
+    }
+
+    /// 切り取ったり合わせたりしてできた m4a に置き換える
+    func replaceAudio(_ id: String, with file: URL) throws {
+        guard let encoded = encodedURL(id) else { return }
+        if exists(encoded) { try FileManager.default.removeItem(at: encoded) }
+        try FileManager.default.moveItem(at: file, to: encoded)
+        discard(recordingURL(id))
+        onChange()
     }
 
     // MARK: 文字起こし
@@ -97,5 +133,61 @@ final class LessonStore {
     func save(_ transcript: Transcript, for id: String) throws {
         guard let url = transcriptURL(id) else { return }
         try JSONFile.write(transcript, to: url)
+        onChange()
+    }
+
+    // MARK: 話した人の声
+
+    private func voicesURL(_ id: String) -> URL? { folders[id]?.appending(path: Name.voices) }
+
+    /// 授業の中で見分けた、人ごとの声。この iPad の中だけに置き、写しは作らない。
+    func voices(_ id: String) -> LessonVoices? { voicesURL(id).flatMap { try? JSONFile.read(LessonVoices.self, at: $0) } }
+
+    func save(_ voices: LessonVoices, for id: String) throws {
+        if let url = voicesURL(id) { try JSONFile.write(voices, to: url) }
+    }
+
+    // MARK: 途中まで進んだ分
+
+    /// 文字起こしを、途中まで聞いた所
+    func hearingURL(_ id: String) -> URL? { folders[id]?.appending(path: Name.hearing) }
+    /// 議事録を、途中まで書いた所
+    func writingURL(_ id: String) -> URL? { folders[id]?.appending(path: Name.writing) }
+
+    func exists(_ file: URL?) -> Bool { file.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+
+    /// 最後までできたか、最初からやり直す時に消す
+    func discard(_ file: URL?) {
+        if let file, exists(file) { try? FileManager.default.removeItem(at: file) }
+    }
+
+    // MARK: 比べるための議事録
+
+    private func alternativeURL(_ id: String) -> URL? { folders[id]?.appending(path: Name.alternative) }
+
+    func alternative(_ id: String) -> MinutesText.Generated? { alternativeURL(id).flatMap { try? JSONFile.read(MinutesText.Generated.self, at: $0) } }
+
+    func save(alternative: MinutesText.Generated?, for id: String) throws {
+        guard let url = alternativeURL(id) else { return }
+        if let alternative { try JSONFile.write(alternative, to: url) } else { discard(url) }
+        onChange()
+    }
+
+    // MARK: AI が考えたこと
+
+    private func thinkingURL(_ id: String) -> URL? { folders[id]?.appending(path: Name.thinking) }
+
+    /// 議事録を書く前に AI が考えたこと。考えずに書いた時は nil。
+    func thinking(_ id: String) -> String? { thinkingURL(id).flatMap { try? String(contentsOf: $0, encoding: .utf8) } }
+
+    func save(thinking: String, for id: String) throws {
+        guard let url = thinkingURL(id) else { return }
+        if !thinking.isEmpty {
+            try Data(thinking.utf8).write(to: url, options: .atomic)
+        } else if FileManager.default.fileExists(atPath: url.path) {
+            // 前に書いた時の分
+            try FileManager.default.removeItem(at: url)
+        }
+        onChange()
     }
 }

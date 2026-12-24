@@ -86,18 +86,39 @@ final class Library {
     private func loadMinutes() throws {
         let keys: [URLResourceKey] = [.contentModificationDateKey]
         let urls = try FileManager.default.contentsOfDirectory(at: minutesFolder, includingPropertiesForKeys: keys)
-        func modified(_ url: URL) -> Date {
-            (try? url.resourceValues(forKeys: Set(keys)))?.contentModificationDate ?? .distantPast
+        let dated = urls.filter { $0.pathExtension == "md" }.map { url -> (url: URL, date: Date) in
+            (url, (try? url.resourceValues(forKeys: Set(keys)))?.contentModificationDate ?? .distantPast)
         }
+        var found = minutes, places = files
         // 古い順に読み、同じ id が2つあれば新しい方を使う
-        for url in urls.filter({ $0.pathExtension == "md" }).sorted(by: { modified($0) < modified($1) }) {
+        for (url, _) in dated.sorted(by: { $0.date < $1.date }) {
             guard let text = try? String(contentsOf: url, encoding: .utf8), let item = MarkdownFile.minutes(from: text) else {
                 unreadable.append(url.lastPathComponent)
                 continue
             }
-            minutes[item.id] = item
-            files[item.id] = url
+            found[item.id] = item
+            places[item.id] = url
         }
+        minutes = found
+        files = places
+    }
+
+    /// 保存先から戻ったファイルを読み、宿題と名前も戻す。同じものがあれば、今ある方を使う。
+    func absorb(homework old: [String: Homework], names oldNames: NameBook) throws {
+        unreadable.removeAll { $0.hasSuffix(".md") }
+        try loadMinutes()
+        for (id, item) in old where homework[id] == nil && sync[.homework, id]?.deleted != true {
+            homework[id] = item
+            homework[id]?.id = id
+        }
+        // 名前の記録がない間にサーバーから取り直した文には、名前の印がそのまま残っている
+        for item in minutes.values where item.unmasked(by: oldNames) != item { try write(item.unmasked(by: oldNames)) }
+        homework = homework.mapValues { $0.unmasked(by: oldNames) }
+        try writeHomework()
+        repairSync()
+        try writeSync()
+        try updateNames { $0 = oldNames.merged(with: $0) }
+        onChange()
     }
 
     // MARK: 端末での変更
@@ -110,6 +131,25 @@ final class Library {
         try write(item)
         try reconcileHomework(with: item)
         onChange()
+    }
+
+    /// 一部だけを AI が書き直した時。書き直した行を、AI が書いた行に足す。
+    func save(_ item: Minutes, addingAILines added: Set<String>) throws {
+        guard minutes[item.id] != item else { return }
+        try markDirty(.minutes, item.id)
+        try writeAILines((aiLines(item.id) ?? []).union(added), id: item.id)
+        try write(item)
+        try reconcileHomework(with: item)
+        onChange()
+    }
+
+    /// 時刻などの書き方だけを、1 行ずつ直す。AI が書いた行の記録もそろえる。
+    func rewrite(_ id: String, _ change: (String) -> String) throws {
+        guard var item = minutes[id] else { return }
+        item.body = item.body.components(separatedBy: "\n").map(change).joined(separator: "\n")
+        guard item != minutes[id] else { return }
+        if let lines = aiLines(id) { try writeAILines(Set(lines.map { MinutesText.lineKey(change($0)) }), id: id) }
+        try save(item)
     }
 
     func save(_ item: Homework) throws {
@@ -191,14 +231,46 @@ final class Library {
         if kind == .homework { try writeHomework() }
     }
 
-    /// サーバーから届いた内容をそのまま反映する
-    func apply(_ item: Minutes) throws {
+    /// サーバーから届いた内容をそのまま反映する。byAI なら、前の本文を残して元に戻せるようにする。
+    func apply(_ item: Minutes, byAI: Bool = false) throws {
         // 届いた変更は AI が書いたもの。手で書いた行はそのまま残る。
-        let old = MinutesText.lineKeys(minutes[item.id]?.body ?? "")
+        let before = minutes[item.id]
+        let old = MinutesText.lineKeys(before?.body ?? "")
         let memo = MinutesText.lineKeys(MinutesText.memo(in: item.body))
         let new = MinutesText.lineKeys(item.body).subtracting(old).subtracting(memo)
         if !new.isEmpty { try writeAILines(new.union(aiLines(item.id) ?? []), id: item.id) }
+        if byAI, let before, before.body != item.body || before.title != item.title {
+            // 続けて直された時は、最初の本文に戻せるようにする
+            let first = aiRevision(item.id)
+            let revision = AIRevision(title: first?.title ?? before.title, body: first?.body ?? before.body, at: Date(), changed: new.union(first?.changed ?? []))
+            try JSONFile.write(revision, to: revisionFile(item.id))
+        }
         try write(item)
+    }
+
+    // MARK: AI が直す前の本文
+
+    private func revisionFile(_ id: String) -> URL { aiFolder.appending(path: "\(id).before.json") }
+
+    /// AI が MCP で直す前の本文。直されていなければ nil。
+    func aiRevision(_ id: String) -> AIRevision? { try? JSONFile.read(AIRevision.self, at: revisionFile(id)) }
+
+    /// AI が直す前に戻す。戻した本文はサーバーにも送る。
+    func undoAIRevision(_ id: String) throws {
+        guard let revision = aiRevision(id), var item = minutes[id] else { return }
+        // 戻す間に自分で書いたメモは残す
+        item.body = MinutesText.settingMemo(MinutesText.memo(in: item.body), in: revision.body)
+        item.title = revision.title
+        try save(item)
+        try writeAILines((aiLines(id) ?? []).subtracting(revision.changed), id: id)
+        try? FileManager.default.removeItem(at: revisionFile(id))
+        onChange()
+    }
+
+    /// AI の直しをそのまま使う
+    func keepAIRevision(_ id: String) {
+        try? FileManager.default.removeItem(at: revisionFile(id))
+        onChange()
     }
 
     func apply(_ item: Homework) throws {
@@ -212,6 +284,7 @@ final class Library {
         case .minutes:
             if let url = files[id], FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
             try? FileManager.default.removeItem(at: aiFile(id))
+            try? FileManager.default.removeItem(at: revisionFile(id))
             files[id] = nil
             minutes[id] = nil
         case .homework:
@@ -312,4 +385,13 @@ enum JSONFile {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         try encoder.encode(value).write(to: url, options: .atomic)
     }
+}
+
+/// AI が MCP で直す前の本文と、直された行
+struct AIRevision: Codable, Equatable {
+    var title: String
+    var body: String
+    var at: Date
+    /// 直された行（MinutesText.lineKey）
+    var changed: Set<String>
 }

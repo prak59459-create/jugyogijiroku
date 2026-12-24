@@ -91,6 +91,7 @@ extension GGUFMatrix {
         case .int8Rows: rowBytes = columns
         case .raw: rowBytes = rawRowBytes
         case .q4Groups, .q5Groups: rowBytes = columns / 2
+        case .ternary: rowBytes = GGUFTernary.rowBytes(columns: columns)
         }
         var result: [GGUFPages.Region] = [(data, rows * rowBytes)]
         if let scales { result.append((UnsafeRawPointer(scales), rows * MemoryLayout<Float>.size)) }

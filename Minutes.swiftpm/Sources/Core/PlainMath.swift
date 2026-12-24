@@ -4,9 +4,11 @@ import Foundation
 enum PlainMath {
     /// 小さいモデルは「3分の2」を 3/2 と逆に書くことがあるので、読ませる前に 2/3 に直す。「5分の休憩」はそのまま残る。
     static func fractions(in text: String) -> String {
-        text.replacing(#/([0-9]+|[A-Za-z])分の([0-9]+|[A-Za-z])(?=([A-Za-z])?)/#) { match in
-            let fraction = "\(match.2)/\(match.1)"
-            return match.3 == nil ? fraction : "(\(fraction))"
+        text.replacing(#/([万億])?([0-9]+|[A-Za-z])分の([0-9]+|[A-Za-z])(?=([A-Za-z])?)/#) { match -> String in
+            // 「2万5000分の1の地図」
+            guard match.1 == nil else { return String(match.0) }
+            let fraction = "\(match.3)/\(match.2)"
+            return match.4 == nil ? fraction : "(\(fraction))"
         }
     }
 

@@ -20,31 +20,59 @@ struct ImportedRecording: Identifiable, Sendable {
     var period: Int?
     /// 分からない時は空
     var subject = ""
+    /// 「取り込み」のフォルダにあった時の、元のファイル
+    var item: Inbox.Item?
+    /// 同じ時間の授業がある時に、その録音と合わせる
+    var joins = false
 
-    /// 選ばれたファイルを写し取り、m4a でなければ変換する
+    /// 一時的な場所に写したファイル
+    struct Copy: Sendable {
+        /// 元のファイルの名前（拡張子なし）
+        var name: String
+        var file: URL
+        /// 元のファイルの日時
+        var savedAt: Date
+
+        var folder: URL { file.deletingLastPathComponent() }
+    }
+
+    /// 選ばれたファイルを写し取り、m4a でなければ変換する。iCloud にあれば、取り寄せるのを待つ。
     static func read(_ file: URL) async throws -> ImportedRecording {
+        try await read(DispatchQueue.global(qos: .userInitiated).run { try copy(file) })
+    }
+
+    static func copy(_ file: URL) throws -> Copy {
         let folder = URL.temporaryDirectory.appending(path: "import-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
             let copy = folder.appending(path: "original").appendingPathExtension(file.pathExtension)
             let saved = try copyItem(file, to: copy)
-            let asset = AVURLAsset(url: copy)
+            return Copy(name: file.deletingPathExtension().lastPathComponent, file: copy, savedAt: saved)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+    }
+
+    static func read(_ copy: Copy) async throws -> ImportedRecording {
+        let file = copy.file
+        do {
+            let asset = AVURLAsset(url: file)
             guard let tracks = try? await asset.loadTracks(withMediaType: .audio), !tracks.isEmpty else { throw Failure.unreadable }
             let seconds = try await asset.load(.duration).seconds
             guard seconds.isFinite, seconds > 0 else { throw Failure.unreadable }
-            let recordedAt = MediaDate.created(copy) ?? saved
+            let recordedAt = MediaDate.created(file) ?? copy.savedAt
 
-            var audio = copy
+            var audio = file
             if file.pathExtension.lowercased() != "m4a" {
-                audio = folder.appending(path: "audio.m4a")
+                audio = copy.folder.appending(path: "audio.m4a")
                 guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else { throw Failure.unreadable }
                 try await export.export(to: audio, as: .m4a)
-                try FileManager.default.removeItem(at: copy)
+                try FileManager.default.removeItem(at: file)
             }
-            return ImportedRecording(
-                name: file.deletingPathExtension().lastPathComponent, audio: audio, startedAt: recordedAt, seconds: seconds)
+            return ImportedRecording(name: copy.name, audio: audio, startedAt: recordedAt, seconds: seconds)
         } catch {
-            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.removeItem(at: copy.folder)
             throw error
         }
     }
@@ -58,16 +86,12 @@ struct ImportedRecording: Identifiable, Sendable {
     private static func copyItem(_ file: URL, to destination: URL) throws -> Date {
         let isScoped = file.startAccessingSecurityScopedResource()
         defer { if isScoped { file.stopAccessingSecurityScopedResource() } }
-        var coordination: NSError?
-        var result = Result<Date, any Error>.failure(CocoaError(.fileReadUnknown))
-        NSFileCoordinator().coordinate(readingItemAt: file, options: [], error: &coordination) { url in
-            result = Result {
-                try FileManager.default.copyItem(at: url, to: destination)
-                return try url.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date()
-            }
-        }
-        if let coordination { throw coordination }
-        return try result.get()
+        let turn = FileTurn(file, writes: false)
+        defer { turn.finish() }
+        // iCloud から取り寄せる時は、終わるまで待つ。ほかのアプリが固まっていて順番が来ない時は、そのまま写す。
+        let place = try turn.wait(file.isInCloud ? nil : 20) ?? file
+        try FileManager.default.copyItem(at: place, to: destination)
+        return try place.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date()
     }
 }
 

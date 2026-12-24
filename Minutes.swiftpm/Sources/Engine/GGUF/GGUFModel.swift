@@ -15,17 +15,20 @@ final class GGUFModel: GGUFEvaluator {
     var length: Int { computed + pending.count }
     /// 実際に計算し終わったトークン数
     private var computed = 0
-    /// 巻き戻しのあと、次の計算の前に読み直すトークン（状態を巻き戻せない層がある系列だけ）
+    /// 巻き戻しのあと、次の計算で一緒に読み直すトークン（状態を巻き戻せない層がある系列だけ）
     private var pending: [Int] = []
     /// 計算したトークン（状態を巻き戻せない層がある系列だけ。読み直しに使う）
     private var history: [Int] = []
     /// 短い畳み込みの記録に書いた、いちばん後ろの位置 + 1（最初まで巻き戻したら 0）
     private var convolutionWritten = 0
-    /// 最後にまとめて読み込んだ（プロンプトの）終わりの状態。巻き戻すときは、ここから読み直す
-    private var snapshot: (position: Int, data: [Float])?
+    /// Gated DeltaNet の層が状態を写してある所（読んだトークンの数）。巻き戻すときは、ここから読み直す。
+    /// まとめて読み込んだ（プロンプトの）終わりか、続きの予想を確かめた時の、選んだトークンの所
+    private var savedLength: Int?
     /// Gated DeltaNet の層の状態（その層でなければ nil）
     private var deltaLayers: [GGUFDeltaNetLayer?] = []
     private let deltaWork = GGUFDeltaNetLayer.Work()
+    /// 畳み込みの重みを、続けて計算できるように [何トークン前か][チャンネル] に並べ直したもの（畳み込みのない層は nil）
+    private var taps: [Out?] = []
 
     private let store: GGUFWeightStore
     private let workers: GGUFWorkers
@@ -103,11 +106,28 @@ final class GGUFModel: GGUFEvaluator {
         fullRope = GGUFRope.table(config: config, sliding: false, factors: ropeFactors)
         slidingRope = GGUFRope.table(config: config, sliding: true, factors: ropeFactors)
         deltaLayers = shapes.map { shape in config.deltaNet.flatMap { shape.deltaNet ? GGUFDeltaNetLayer(sizes: $0) : nil } }
+        taps = zip(layers, deltaLayers).map { layer, delta in
+            layer.convolutionKernel.map {
+                GGUFModel.reorder($0, channels: delta?.sizes.channels ?? config.embeddingSize, length: delta?.sizes.convolutionLength ?? config.convolutionLength)
+            }
+        }
         if let moe = config.moe { expertUse = shapes.map { $0.moe ? [Int](repeating: 0, count: moe.expertCount) : [] } }
         allocateCache()
     }
 
-    deinit { freeCache() }
+    deinit {
+        freeCache()
+        for pointer in taps { pointer?.deallocate() }
+    }
+
+    /// 畳み込みの重み [チャンネル][何トークン前か] の、行と列を入れ替える
+    private static func reorder(_ kernel: In, channels: Int, length: Int) -> Out {
+        let taps = Out.allocate(capacity: channels * length)
+        for channel in 0..<channels {
+            for tap in 0..<length { taps[tap * channels + channel] = kernel[channel * length + tap] }
+        }
+        return taps
+    }
 
     var computeDescription: String { "CPU (Accelerate)" }
 
@@ -142,7 +162,7 @@ final class GGUFModel: GGUFEvaluator {
     }
 
     /// KV キャッシュを length トークンまで巻き戻す（それより後ろは次の計算で上書きされる）。
-    /// 状態を巻き戻せない層（DeltaNet）がある系列は、覚えておいた状態（無ければ最初）に戻して、次の計算の前に読み直す
+    /// 状態を巻き戻せない層（DeltaNet）がある系列は、写しておいた状態（無ければ最初）に戻して、続きは次の計算で読み直す
     func truncate(to newLength: Int) {
         let target = max(0, min(length, newLength))
         if target >= computed {
@@ -164,11 +184,11 @@ final class GGUFModel: GGUFEvaluator {
             return
         }
         var from = 0
-        if let snapshot, snapshot.position <= target {
-            restoreStates(snapshot.data)
-            from = snapshot.position
+        if let savedLength, savedLength <= target {
+            for layer in deltaLayers { layer?.restore() }
+            from = savedLength
         } else {
-            snapshot = nil
+            savedLength = nil
             for layer in deltaLayers { layer?.reset() }
         }
         pending = Array(history[from..<target])
@@ -182,33 +202,10 @@ final class GGUFModel: GGUFEvaluator {
         pending = []
         history = []
         convolutionWritten = 0
-        snapshot = nil
+        savedLength = nil
         for layer in deltaLayers { layer?.reset() }
         freeCache()
         allocateCache()
-    }
-
-    private func saveStates() -> [Float] {
-        let total = deltaLayers.reduce(0) { $0 + ($1?.savedFloats ?? 0) }
-        var data = [Float](repeating: 0, count: total)
-        data.withUnsafeMutableBufferPointer { buffer in
-            guard var target = buffer.baseAddress else { return }
-            for layer in deltaLayers.compactMap({ $0 }) {
-                layer.save(into: target)
-                target += layer.savedFloats
-            }
-        }
-        return data
-    }
-
-    private func restoreStates(_ data: [Float]) {
-        data.withUnsafeBufferPointer { buffer in
-            guard var source = buffer.baseAddress else { return }
-            for layer in deltaLayers.compactMap({ $0 }) {
-                layer.restore(from: source)
-                source += layer.savedFloats
-            }
-        }
     }
 
     /// KV キャッシュが今使っているメモリの目安（バイト）
@@ -223,35 +220,33 @@ final class GGUFModel: GGUFEvaluator {
     @discardableResult
     func evaluate(_ tokens: [Int], batch: Int, progress: ((Int) throws -> Void)?) throws -> [Float] {
         try validate(tokens)
-        // 巻き戻したあとの読み直し
-        if !pending.isEmpty {
-            let replay = pending
-            pending = []
-            var offset = 0
-            while offset < replay.count {
-                let count = min(max(1, min(batch, Self.maxBatch)), replay.count - offset)
-                _ = forward(Array(replay[offset..<(offset + count)]), wantsLogits: false)
-                offset += count
-            }
-        }
         defer {
-            // まとめて読み込んだ（プロンプトの）終わりの状態を覚えておく
-            if config.hasRecurrentState && tokens.count > 1 { snapshot = (computed, saveStates()) }
+            // まとめて読み込んだ（プロンプトの）終わりの状態を写しておく
+            if config.hasRecurrentState && tokens.count > 1 { saveStates() }
         }
+        // 巻き戻したあとの読み直しも、一緒に計算する
+        let replay = pending, all = replay + tokens
         var offset = 0
         var logits: [Float] = []
-        while offset < tokens.count {
-            let count = min(max(1, min(batch, Self.maxBatch)), tokens.count - offset)
-            let isLast = offset + count == tokens.count
-            let result = forward(Array(tokens[offset..<(offset + count)]), wantsLogits: isLast)
+        while offset < all.count {
+            let count = min(max(1, min(batch, Self.maxBatch)), all.count - offset)
+            let isLast = offset + count == all.count
+            let result = forward(Array(all[offset..<(offset + count)]), wantsLogits: isLast)
             if isLast { logits = result }
             offset += count
-            try progress?(offset)
+            pending = Array(replay.dropFirst(offset))
+            if offset > replay.count { try progress?(offset - replay.count) }
         }
         return logits
     }
 
-    private func forward(_ tokens: [Int], wantsLogits: Bool) -> [Float] {
+    private func saveStates() {
+        for layer in deltaLayers { layer?.save() }
+        savedLength = computed
+    }
+
+    /// saving > 0 なら、saving トークン読んだ時の DeltaNet の状態を写しておく
+    private func forward(_ tokens: [Int], wantsLogits: Bool, saving: Int = 0) -> [Float] {
         let n = tokens.count, d = config.embeddingSize
         let start = computed
         let x = hidden.reserve(n * d)
@@ -260,10 +255,11 @@ final class GGUFModel: GGUFEvaluator {
         prepareRotations(start: start, count: n)
         convolutionWritten = max(convolutionWritten, start + n)
         for index in layers.indices {
-            runLayer(index, x: x, start: start, count: n, perLayerInputs: inputs)
+            runLayer(index, x: x, start: start, count: n, saving: saving, perLayerInputs: inputs)
             onLayerFinished?(index)
         }
         computed = start + n
+        if saving > 0 { savedLength = start + saving }
         if config.hasRecurrentState || config.convolutionLength > 0 { history.append(contentsOf: tokens) }
         guard wantsLogits else { return [] }
         return logits(from: x + (n - 1) * d)
@@ -303,7 +299,7 @@ final class GGUFModel: GGUFEvaluator {
         return In(inputs)
     }
 
-    private func runLayer(_ index: Int, x: Out, start: Int, count n: Int, perLayerInputs: In?) {
+    private func runLayer(_ index: Int, x: Out, start: Int, count n: Int, saving: Int, perLayerInputs: In?) {
         let layer = layers[index]
         let d = config.embeddingSize
         // SmallThinker: 専門家の振り分けは、層の入力（正規化する前）から
@@ -318,7 +314,7 @@ final class GGUFModel: GGUFEvaluator {
             attentionInput = In(h)
         }
         let out = projected.reserve(n * d)
-        attention(index, input: attentionInput, start: start, count: n, into: out)
+        attention(index, input: attentionInput, start: start, count: n, saving: saving, into: out)
         finishBranch(out, postNorm: layer.postAttentionNorm, count: n)
 
         // FFN
@@ -377,14 +373,14 @@ final class GGUFModel: GGUFEvaluator {
 
     // MARK: - 注意
 
-    private func attention(_ index: Int, input: In, start: Int, count n: Int, into out: Out) {
+    private func attention(_ index: Int, input: In, start: Int, count n: Int, saving: Int, into out: Out) {
         let layer = layers[index], shape = shapes[index]
         if shape.convolution {
             convolve(index, input: input, start: start, count: n, into: out)
             return
         }
         if shape.deltaNet {
-            deltaNet(index, input: input, count: n, into: out)
+            deltaNet(index, input: input, count: n, saving: saving, into: out)
             return
         }
         let q = shape.querySize, kv = shape.kvSize
@@ -467,9 +463,9 @@ final class GGUFModel: GGUFEvaluator {
     }
 
     /// Gated DeltaNet の層（Qwen3.5）
-    private func deltaNet(_ index: Int, input: In, count n: Int, into out: Out) {
+    private func deltaNet(_ index: Int, input: In, count n: Int, saving: Int, into out: Out) {
         let layer = layers[index]
-        guard let state = deltaLayers[index], let weights = layer.delta, let kernel = layer.convolutionKernel else { return }
+        guard let state = deltaLayers[index], let weights = layer.delta, let taps = self.taps[index] else { return }
         let sizes = state.sizes
         let projected = deltaWork.projected.reserve(n * sizes.channels)
         linear(layer.query, bias: nil, input: input, count: n, output: projected)
@@ -480,7 +476,7 @@ final class GGUFModel: GGUFEvaluator {
         let decay = deltaWork.decay.reserve(n * sizes.valueHeads)
         linear(weights.alpha, bias: nil, input: input, count: n, output: decay)
         let core = deltaWork.core.reserve(n * sizes.valueSize)
-        state.run(count: n, projected: projected, z: z, betaRaw: beta, alphaRaw: decay, weights: weights, kernel: kernel,
+        state.run(count: n, saving: saving, projected: projected, z: z, betaRaw: beta, alphaRaw: decay, weights: weights, taps: taps,
                   epsilon: config.normEpsilon, into: core, work: deltaWork)
         linear(layer.output, bias: nil, input: core, count: n, output: out)
     }
@@ -489,7 +485,7 @@ final class GGUFModel: GGUFEvaluator {
     /// 出力 = c × Σ_j 重み[j] × bx[位置 − (長さ − 1) + j] → 出力の射影
     private func convolve(_ index: Int, input: In, start: Int, count n: Int, into out: Out) {
         let layer = layers[index]
-        guard let kernel = layer.convolutionKernel, let history = keys[index] else { return }
+        guard let taps = self.taps[index], let history = keys[index] else { return }
         let d = config.embeddingSize, length = config.convolutionLength, rows = GGUFModelConfig.convolutionRows
         let projected = queries.reserve(n * 3 * d)
         linear(layer.query, bias: nil, input: input, count: n, output: projected)
@@ -505,7 +501,7 @@ final class GGUFModel: GGUFEvaluator {
             for offset in 0..<length {
                 let source = position - (length - 1) + offset
                 if source >= 0 {
-                    MiniVector.multiplyAdd(kernel + offset, stride: length, history + source % rows * d, into: target, count: d)
+                    MiniVector.multiplyAdd(taps + offset * d, history + source % rows * d, target, target, d)
                 }
             }
             MiniVector.multiply(target, projected + token * 3 * d + d, target, d)
@@ -729,24 +725,6 @@ final class GGUFModel: GGUFEvaluator {
         return result
     }
 
-    // MARK: - 先読み（MTP）
-
-    /// tokens をまとめて計算し、どの位置の logits と隠れ状態（出力層の前）も返す（先読みの確かめに使う）
-    func evaluateAll(_ tokens: [Int]) throws -> (logits: [[Float]], hidden: [[Float]]) {
-        try validate(tokens)
-        guard !tokens.isEmpty else { return ([], []) }
-        guard !config.hasRecurrentState else { throw GGUFError.invalid("evaluateAll on a recurrent model") }
-        let n = tokens.count, d = config.embeddingSize
-        _ = forward(tokens, wantsLogits: false)
-        let x = hidden.pointer
-        var logits: [[Float]] = [], states: [[Float]] = []
-        for row in 0..<n {
-            logits.append(self.logits(from: x + row * d))
-            states.append(lastHidden)
-        }
-        return (logits, states)
-    }
-
     // MARK: - RoPE
 
     /// 位置 start ..< start + count の cos / sin を用意する
@@ -818,9 +796,20 @@ extension GGUFModel: GGUFSpeculativeEvaluator {
         drafter?.draft(after: token, hidden: hidden, position: length, count: count, target: self) ?? []
     }
 
+    var batchCapacity: Int { Self.maxBatch }
+    var replayCount: Int { pending.count }
+
     func verify(_ tokens: [Int]) throws {
+        try validate(tokens)
         verifyStart = length
-        verified = try evaluateAll(tokens)
+        let first = pending.count, d = config.embeddingSize
+        _ = forward(pending + tokens, wantsLogits: false, saving: config.hasRecurrentState ? first + 1 : 0)
+        pending = []
+        verified = ([], [])
+        for row in tokens.indices {
+            verified.logits.append(logits(from: hidden.pointer + (first + row) * d))
+            verified.hidden.append(lastHidden)
+        }
     }
 
     func verifiedLogits(_ index: Int) -> [Float] {

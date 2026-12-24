@@ -34,7 +34,7 @@ private final class FlakyServer: URLProtocol, @unchecked Sendable {
         client?.urlProtocol(self, didLoad: Data(rest.prefix(server.limit)))
         if rest.count > server.limit {
             // 送った分が書き込まれてから切る
-            let deadline = Date().addingTimeInterval(20)
+            let deadline = Date().addingTimeInterval(120)
             while ResumableDownload.size(of: server.partial) < start + server.limit, Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
         } else {

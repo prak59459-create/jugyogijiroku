@@ -45,7 +45,8 @@ import Testing
             Utterance(start: 60, end: 70, text: "5月10日のテストを返します。"),
             Utterance(start: 2680, end: 2700, text: "宿題です。ワークの38ページ、これを次の授業までにやってきてください。来週の火曜日に小テストをします。範囲は58ページから63ページ。"),
         ])
-        let prompt = PromptBuilder.build(lesson: lesson, transcript: transcript, headings: ["宿題"], words: [], nextLesson: day("2027-05-20"))
+        let prompt = PromptBuilder.build(PromptBuilder.source(
+            lesson: lesson, transcript: transcript, headings: ["宿題"], words: [], nextLesson: day("2027-05-20")))
         #expect(prompt.user.contains("""
             日付が決まっている宿題とテスト:
             - 宿題（期限: 2027-05-20）: ワークの38ページ、これを次の授業までにやってきてください

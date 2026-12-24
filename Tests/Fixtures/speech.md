@@ -1,0 +1,1 @@
+`speech-1.wav`・`speech-2.wav`・`speech-3.wav` は、[FLEURS](https://huggingface.co/datasets/google/fleurs)（Google、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）の日本語の録音 3 つを、16 ビットの WAV に変えたもの。

@@ -15,6 +15,8 @@ struct GGUFMatrix {
         /// 4 ビット・5 ビット（32 個ずつの組ごとに倍率と下限。GGUFGroupQuant）。元の GGUF が 4・5 ビットのとき
         case q4Groups
         case q5Groups
+        /// 3 つの値だけの重み（PTQ1_0 のまま。GGUFTernary）
+        case ternary
 
         var isGrouped: Bool { self == .q4Groups || self == .q5Groups }
     }
@@ -31,6 +33,8 @@ struct GGUFMatrix {
     var highBits: UnsafeRawPointer? = nil
     /// q4Groups・q5Groups のときの、組ごとの倍率と下限（半精度 2 つずつ）
     var groupParams: UnsafeRawPointer? = nil
+    /// 重みを回転したまま置いてあるときの、入力の直し方（埋め込みの表なら、取り出した行の戻し方）
+    var rotation: GGUFRotation? = nil
 
     /// raw のときの 1 行のバイト数
     var rawRowBytes: Int {
@@ -46,13 +50,15 @@ struct GGUFMatrix {
         case .int8Rows: rowBytes = columns
         case .raw: rowBytes = rawRowBytes
         case .q4Groups, .q5Groups: rowBytes = columns / 2
+        case .ternary: rowBytes = GGUFTernary.rowBytes(columns: columns)
         }
         let first = range.lowerBound
         return GGUFMatrix(rows: range.count, columns: columns, storage: storage,
                           data: data + first * rowBytes,
                           scales: scales.map { $0 + first }, rawType: rawType,
                           highBits: highBits.map { $0 + first * columns / 8 },
-                          groupParams: groupParams.map { $0 + first * (columns / GGUFGroupQuant.groupSize) * 4 })
+                          groupParams: groupParams.map { $0 + first * (columns / GGUFGroupQuant.groupSize) * 4 },
+                          rotation: rotation)
     }
 }
 
@@ -73,6 +79,9 @@ final class GGUFWorkers {
     /// 整数の重みを Float に直して置く場所（まとまりごと）
     private var scratch: [UnsafeMutablePointer<Float>]
     private let scratchCapacity: Int
+    /// 回転した入力を置く場所（回転したまま置いてある重みのとき。足りなくなったら大きくする）
+    private var turned: UnsafeMutablePointer<Float>?
+    private var turnedCapacity = 0
 
     /// 1 回に Float に直す量（CPU のキャッシュに収まる大きさ）
     static let blockElements = 96 * 1024
@@ -89,6 +98,7 @@ final class GGUFWorkers {
 
     deinit {
         for pointer in scratch { pointer.deallocate() }
+        turned?.deallocate()
     }
 
     /// 作業用メモリ 1 つの大きさ（Float の個数）
@@ -99,6 +109,16 @@ final class GGUFWorkers {
     }
 
     func scratch(_ chunk: Int) -> UnsafeMutablePointer<Float> { scratch[chunk] }
+
+    /// 回転した入力を置く場所（count 個以上）
+    func turnedInput(_ count: Int) -> UnsafeMutablePointer<Float> {
+        if let turned, count <= turnedCapacity { return turned }
+        turned?.deallocate()
+        let pointer = UnsafeMutablePointer<Float>.allocate(capacity: count)
+        turned = pointer
+        turnedCapacity = count
+        return pointer
+    }
 }
 
 /// GGUF の推論で使う計算（iPad では Accelerate、Linux のテストでは素朴なループ）。
@@ -146,8 +166,21 @@ enum GGUFKernels {
     // MARK: - 線形層
 
     /// Y[n, r] = Σ_c X[n, c] · W[r, c]（X は count 行 × columns、Y は count 行 × rows。rowStride は Y の 1 行の長さ）
-    static func linear(_ matrix: GGUFMatrix, input: In, count: Int, output: Out, rowStride: Int? = nil, workers: GGUFWorkers) {
+    static func linear(_ matrix: GGUFMatrix, input x: In, count: Int, output: Out, rowStride: Int? = nil, workers: GGUFWorkers) {
         let stride = rowStride ?? matrix.rows
+        let input: In
+        if let rotation = matrix.rotation {
+            // 重みは回転したまま置いてあるので、入力も回転してから掛ける
+            let turned = workers.turnedInput(count * matrix.columns)
+            rotation.rotate(x, count: count, into: turned)
+            input = In(turned)
+        } else {
+            input = x
+        }
+        if matrix.storage == .ternary {
+            GGUFTernary.linear(matrix, input: input, count: count, output: output, stride: stride, workers: workers)
+            return
+        }
         let work = matrix.rows * matrix.columns * count
         // 小さい行列は、分けるほうが高くつく
         let chunks = work < 400_000 ? 1 : min(workers.chunkCount, max(1, matrix.rows / 16))
@@ -174,8 +207,8 @@ enum GGUFKernels {
             let weights = matrix.data.assumingMemoryBound(to: Float.self) + range.lowerBound * columns
             multiply(input: input, count: count, weights: weights, rows: range.count, columns: columns,
                      output: output + range.lowerBound, stride: stride)
-        case .raw:
-            // 掛け算には使わない（変換のときに raw にするのは、行を取り出すだけの表）
+        case .raw, .ternary:
+            // raw は掛け算には使わない（変換のときに raw にするのは、行を取り出すだけの表）。ternary は linear で計算する
             output.update(repeating: 0, count: count * stride)
         case .q4Groups, .q5Groups:
             GGUFGroupQuant.linear(matrix, range, input: input, count: count, output: output, stride: stride,
@@ -231,7 +264,11 @@ enum GGUFKernels {
                 return
             }
             if scale != 1 { MiniVector.scale(output, scale, output, columns) }
+        case .ternary:
+            GGUFTernary.decodeRow(matrix, row: row, into: output)
+            if scale != 1 { MiniVector.scale(output, scale, output, columns) }
         }
+        matrix.rotation?.restore(output)
     }
 
     // MARK: - 正規化と活性化

@@ -1,26 +1,64 @@
 import CryptoKit
 import Foundation
 
-/// 端末内で議事録を作る GGUF モデル
+/// 端末内で使う GGUF モデル
 struct LocalModel: Sendable, Equatable {
+    /// 文章を書くモデルへの、話しかけ方
+    enum Chat: Sendable {
+        case lfm3, bonsai
+    }
+
     var name: String
+    /// 利用条件などが書かれたページ
+    var page: URL
     var file: String
     var url: URL
     var bytes: Int64
     var sha256: String
+    /// 計算に使う形に変えてから置く。false なら、GGUF のまま読む。
+    var isConverted: Bool
+    /// 文字起こしのモデルにはない
+    var chat: Chat? = nil
+    /// 計算する時に、重みのほかに使うメモリのおよその量（バイト）
+    var working: Int64 = 700_000_000
 
-    /// 標準のモデル。考えてから答える LFM3-1.7B の 4bit 版。
-    static let standard = LocalModel(
+    static let all = [bonsai, lfm3, transcriber]
+
+    /// 議事録を書くモデル。90 億個の重みを、どれも −1・0・+1 だけにして 2GB に収めたもの。
+    static let bonsai = LocalModel(
+        name: "Ternary Bonsai 2 9B",
+        page: URL(string: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf")!,
+        file: "Ternary-Bonsai-2-9B-PTQ1_0.gguf",
+        url: URL(string: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/82265ccc78ddaac4700286a35e9badcc32376dd9/Ternary-Bonsai-2-9B-PTQ1_0.gguf")!,
+        bytes: 1_997_486_976,
+        sha256: "3561df7ac7d26a71ffa991ac2db740b10841c3a350aa2676ccd3ff5d428b4e8b",
+        isConverted: false, chat: .bonsai, working: 900_000_000)
+
+    /// 議事録を書く、軽いモデル。考えてから答える LFM3-1.7B の 4bit 版。
+    static let lfm3 = LocalModel(
         name: "LFM3-1.7B",
+        page: URL(string: "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF")!,
         file: "LFM3-1.7B-QAD-Q4_0.gguf",
         url: URL(string: "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LFM3-1.7B-QAD-Q4_0.gguf")!,
         bytes: 1_049_615_680,
-        sha256: "43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452")
+        sha256: "43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452",
+        isConverted: true, chat: .lfm3)
 
-    enum Failure: LocalizedError {
+    /// 授業の後に、録音を文字にするモデル。日本語だけを扱う Haas-ja-v1.5 の 8bit 版。
+    static let transcriber = LocalModel(
+        name: "Haas-ja-v1.5",
+        page: URL(string: "https://huggingface.co/third-intelligence/Haas-ja-v1.5-GGUF")!,
+        file: "haas-ja-v1.5-q8_0.gguf",
+        url: URL(string: "https://huggingface.co/third-intelligence/Haas-ja-v1.5-GGUF/resolve/eee41edbda83f73f995d07d05a6e4444dbb32255/haas-ja-v1.5-q8_0.gguf")!,
+        bytes: 664_900_384,
+        sha256: "c404b511ed429131c60292aaea0d5f66d7fcf6dbfa29b56fffe2ed69becfa690",
+        isConverted: false)
+
+    enum Failure: Guided {
         case broken
 
         var errorDescription: String? { "ダウンロードしたモデルが壊れています。もう一度ダウンロードしてください。" }
+        var step: NextStep? { .models }
     }
 
     /// 途中で切れたり書き換えられたりしていないか確かめる
@@ -32,27 +70,63 @@ struct LocalModel: Sendable, Equatable {
             try Task.checkCancellation()
             hash.update(data: data)
         }
-        let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
-        guard digest == sha256 else { throw Failure.broken }
+        guard Fingerprint.text(hash.finalize()) == sha256 else { throw Failure.broken }
     }
 
-    // MARK: 変換
+    // MARK: 入れる前に確かめる
 
-    /// 計算に使う形に変えた重み。最後に置くので、これがあれば変換は終わっている。
-    static func weights(in folder: URL) -> URL { folder.appending(path: "model.llw") }
+    /// メモリが memory バイトの iPad で動く見込みがあるか。アプリが使えるのは、端末のメモリの一部だけ。
+    func fits(in memory: UInt64) -> Bool { Double(bytes + working) < Double(memory) * 0.7 }
 
-    static func isConverted(_ folder: URL) -> Bool { FileManager.default.fileExists(atPath: weights(in: folder).path) }
+    /// 入れるのに要る空き容量。変える時は、もう 1 つ分が要る。GGUF より 1 割ほど大きくなる。
+    func space(having downloaded: Int64) -> Int64 { (bytes - downloaded) + (isConverted ? bytes / 10 * 12 : 0) + 300_000_000 }
 
-    /// GGUF を、計算に使う形に変えて folder に置く。Task を取り消すと止まる。
-    static func convert(_ gguf: URL, to folder: URL, progress: @escaping (Double) -> Void) throws {
+    // MARK: 使える形にする
+
+    /// 計算する時に読むファイル。最後に置くので、これがあれば使える。
+    func weights(in folder: URL) -> URL { folder.appending(path: isConverted ? "model.llw" : "model.gguf") }
+
+    func isReady(in folder: URL) -> Bool { FileManager.default.fileExists(atPath: weights(in: folder).path) }
+
+    /// ダウンロードした GGUF を、使える形にして folder に置く。Task を取り消すと止まる。
+    func prepare(_ gguf: URL, in folder: URL, progress: @escaping (Double) -> Void) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // 前に途中で終わった時の残りを消す
         for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
             try FileManager.default.removeItem(at: file)
         }
-        let tokenizer = try GGUFTokenizer.files(from: GGUFFile.open(gguf))
-        try tokenizer.tokenizerJSON.write(to: folder.appending(path: "tokenizer.json"))
-        try tokenizer.tokenizerConfigJSON.write(to: folder.appending(path: "tokenizer_config.json"))
-        try GGUFConverter.convert(gguf: gguf, to: weights(in: folder), progress: progress, isCancelled: { Task.isCancelled })
+        if chat != nil {
+            let tokenizer = try GGUFTokenizer.files(from: GGUFFile.open(gguf))
+            try tokenizer.tokenizerJSON.write(to: folder.appending(path: "tokenizer.json"))
+            try tokenizer.tokenizerConfigJSON.write(to: folder.appending(path: "tokenizer_config.json"))
+        }
+        if isConverted {
+            try GGUFConverter.convert(gguf: gguf, to: weights(in: folder), progress: progress, isCancelled: { Task.isCancelled })
+        } else {
+            try FileManager.default.moveItem(at: gguf, to: weights(in: folder))
+        }
+    }
+}
+
+/// 中身が同じかどうかを見分けるための、短い目印
+enum Fingerprint {
+    static func of(_ text: String) -> String { self.text(SHA256.hash(data: Data(text.utf8))) }
+    static func text(_ digest: SHA256.Digest) -> String { digest.map { String(format: "%02x", $0) }.joined() }
+}
+
+/// 議事録を書くモデルの選び方
+enum WriterModel: String, Codable, CaseIterable, Identifiable, Sendable {
+    /// 正確だが遅い
+    case bonsai
+    /// 軽くて速い
+    case lfm3
+
+    var id: String { rawValue }
+
+    var model: LocalModel {
+        switch self {
+        case .bonsai: .bonsai
+        case .lfm3: .lfm3
+        }
     }
 }

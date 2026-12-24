@@ -1,15 +1,17 @@
 #!/bin/bash
-# アプリが実行中にコンパイルする GPU のシェーダ（GGUFMetalSource.swift の中の Metal のコード）を、
+# アプリが実行中にコンパイルする GPU のシェーダ（GGUFMetalSource.swift と GGUFMetalTernary.swift の中の Metal のコード）を、
 # iOS 用の Metal コンパイラでコンパイルして確かめる。iPad でシェーダのコンパイルが失敗すると、GPU が使えず
 # CPU で計算することになる（遅い）ので、ここで先に見つける。
 #
 # usage: Tests/ci/check_metal.sh STD...   (例: metal3.2 metal4.0)
 set -u
-source=Minutes.swiftpm/Sources/Engine/GGUF/GGUFMetalSource.swift
+source=Minutes.swiftpm/Sources/Engine/GGUF
 work="${RUNNER_TEMP:-/tmp}/metal-check"
 mkdir -p "$work"
 python3 Tests/ci/metal_source.py "$source" "$work/shaders.metal" || exit 1
 python3 Tests/ci/metal_source.py "$source" "$work/shaders-basic.metal" --no-matrix || exit 1
+python3 Tests/ci/metal_source.py "$source" "$work/ternary.metal" --ternary || exit 1
+python3 Tests/ci/metal_source.py "$source" "$work/ternary-basic.metal" --ternary --no-matrix || exit 1
 
 # Xcode 26 からは Metal のコンパイラが別のダウンロードになった
 if ! xcrun -sdk iphoneos metal --version > /dev/null 2>&1; then
@@ -23,8 +25,9 @@ fi
 
 failed=0
 for std in "$@"; do
-  # shaders.metal: simdgroup の行列を使える GPU（A14 以降）の分。shaders-basic.metal: それ以外の GPU の分
-  for file in shaders.metal shaders-basic.metal; do
+  # shaders.metal: simdgroup の行列を使える GPU（A14 以降）の分。shaders-basic.metal: それ以外の GPU の分。
+  # ternary*.metal: 3 つの値だけの重みのモデルの分
+  for file in shaders.metal shaders-basic.metal ternary.metal ternary-basic.metal; do
     echo "----- $file, -std=$std -----"
     if xcrun -sdk iphoneos metal -std="$std" -c "$work/$file" -o "$work/out.air" 2> "$work/log.txt"; then
       echo "compiled"

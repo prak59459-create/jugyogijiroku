@@ -1,6 +1,21 @@
 import { z } from 'zod';
 import { checkPassword, createDevice, isDevice } from './auth';
 import { OWNER, type Env } from './env';
+import {
+  ProfileInput,
+  SERVER_VERSION,
+  ShareInput,
+  TranscriptInput,
+  createShare,
+  deleteShare,
+  deleteTranscript,
+  ensureTables,
+  listInbox,
+  listShares,
+  removeFromInbox,
+  saveProfile,
+  saveTranscript,
+} from './extra';
 import { SCHEMAS, ID } from './model';
 import * as store from './store';
 
@@ -11,6 +26,8 @@ const Save = z.object({ baseVersion: version, data: z.unknown() });
 const Decision = z.object({ approve: z.boolean(), baseVersion: version });
 
 const error = (status: number, message: string) => Response.json({ error: message }, { status });
+const done = () => new Response(null, { status: 204 });
+const HEX32 = z.string().regex(/^[0-9a-f]{32}$/);
 
 class HttpError extends Error {
   constructor(
@@ -59,11 +76,53 @@ async function route(request: Request, env: Env): Promise<Response> {
     return error(check === 'locked' ? 429 : check === 'wrong' ? 401 : 503, check);
   }
 
+  // アプリが、サーバーが古くないかを確かめる
+  if (method === 'GET' && name === 'version' && !id) return Response.json({ version: SERVER_VERSION });
+
   if (!(await isDevice(env, request))) return error(401, 'unauthorized');
 
   if (name === 'changes' && method === 'GET' && !id) {
     const since = z.coerce.number().int().min(0).parse(url.searchParams.get('since') ?? 0);
+    await ensureTables(env);
     return Response.json(await store.changes(env, since));
+  }
+
+  // クラスに見せるページ
+  if (name === 'shares') {
+    if (method === 'GET' && !id) return Response.json(await listShares(env));
+    if (method === 'POST' && !id) return Response.json(await createShare(env, await body(request, ShareInput)));
+    if (method === 'DELETE' && id && !sub) {
+      await deleteShare(env, HEX32.parse(id));
+      return done();
+    }
+  }
+
+  // AI が読む文字起こし
+  if (name === 'transcripts' && id && !sub) {
+    ID.parse(id);
+    if (method === 'PUT') {
+      await saveTranscript(env, id, await body(request, TranscriptInput));
+      return done();
+    }
+    if (method === 'DELETE') {
+      await deleteTranscript(env, id);
+      return done();
+    }
+  }
+
+  // AI が読む時間割と辞書
+  if (name === 'profile' && method === 'PUT' && !id) {
+    await saveProfile(env, await body(request, ProfileInput));
+    return done();
+  }
+
+  // AI が作ったカードや、時間割と辞書の直し
+  if (name === 'inbox') {
+    if (method === 'GET' && !id) return Response.json(await listInbox(env));
+    if (method === 'DELETE' && id && !sub) {
+      await removeFromInbox(env, HEX32.parse(id));
+      return done();
+    }
   }
 
   if (name === 'devices') {

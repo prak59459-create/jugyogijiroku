@@ -89,15 +89,22 @@ import Testing
 
     @Test func keepsLessonsAcrossLaunches() throws {
         var store = try LessonStore(documents: folder.url)
-        let lesson = Lesson(id: "l1", date: day("2027-04-12"), period: 2, subject: "理科", startedAt: Date(timeIntervalSince1970: 1_800_000_000), marks: [1.5])
+        let lesson = Lesson(id: "l1", date: day("2027-04-12"), period: 2, subject: "理科", startedAt: Date(timeIntervalSince1970: 1_800_000_000), marks: [Mark(1.5)])
         try store.save(lesson)
         try store.save(Transcript(utterances: [Utterance(start: 0, end: 1, text: "はい")], complete: true), for: "l1")
         try store.update("l1") { $0.subject = "数学" }
 
         store = try LessonStore(documents: folder.url)
-        #expect(store.lessons["l1"]?.subject == "数学" && store.lessons["l1"]?.marks == [1.5])
+        #expect(store.lessons["l1"]?.subject == "数学" && store.lessons["l1"]?.marks == [Mark(1.5)])
         #expect(store.transcript("l1")?.utterances.first?.text == "はい")
         #expect(store.audioURL("l1") == nil)
+
+        // AI が考えたことも残り、考えずに書き直すと消える
+        #expect(store.thinking("l1") == nil)
+        try store.save(thinking: "1. 宿題", for: "l1")
+        #expect(try LessonStore(documents: folder.url).thinking("l1") == "1. 宿題")
+        try store.save(thinking: "", for: "l1")
+        #expect(store.thinking("l1") == nil)
         try store.delete("l1")
         #expect(try LessonStore(documents: folder.url).lessons.isEmpty)
     }

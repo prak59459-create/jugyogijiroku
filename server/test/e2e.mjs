@@ -133,14 +133,19 @@ test('端末を登録し、AI を接続する', async () => {
   const { tools } = await rpc(ai, 'tools/list', {});
   assert.deepEqual(
     tools.map((t) => t.name).sort(),
-    ['add_homework', 'create_minutes', 'get_minutes', 'list_minutes', 'request_delete_minutes', 'search_minutes', 'update_minutes'],
+    [
+      'add_glossary_terms', 'add_homework', 'add_study_cards', 'create_minutes', 'get_glossary', 'get_minutes', 'get_timetable',
+      'get_transcript', 'list_minutes', 'request_delete_minutes', 'search_minutes', 'search_transcripts', 'update_minutes', 'update_timetable',
+    ],
   );
 });
 
 test('読み取りだけを許可すると書き込みツールは出ない', async () => {
   const { token } = await connect(['minutes:read']);
   const { tools } = await rpc(token, 'tools/list', {});
-  assert.deepEqual(tools.map((t) => t.name).sort(), ['get_minutes', 'list_minutes', 'search_minutes']);
+  assert.deepEqual(tools.map((t) => t.name).sort(), [
+    'get_glossary', 'get_minutes', 'get_timetable', 'get_transcript', 'list_minutes', 'search_minutes', 'search_transcripts',
+  ]);
 });
 
 const lesson = { date: '2027-04-10', period: 2, subject: '理科', title: '光の性質', body: '反射と屈折を学んだ。' };
@@ -190,6 +195,82 @@ test('不正な入力は 400', async () => {
   assert.equal((await app('GET', 'changes?since=-1')).status, 400);
 });
 
+test('サーバーの版は登録なしで分かる', async () => {
+  assert.deepEqual(await (await fetch(`${BASE}/api/version`)).json(), { version: 2 });
+});
+
+test('AI が直した版には印が付く', async () => {
+  await app('PUT', 'minutes/m5', { baseVersion: 0, data: lesson });
+  const mine = (await app('GET', 'changes?since=0')).value.changes.find((c) => c.id === 'm5');
+  assert.equal(mine.byAI, false);
+  await call(ai, 'update_minutes', { id: 'm5', version: 1, body: 'AI が直した本文' });
+  const edited = (await app('GET', `changes?since=${mine.seq}`)).value.changes.find((c) => c.id === 'm5');
+  assert.deepEqual([edited.byAI, edited.data.body], [true, 'AI が直した本文']);
+});
+
+test('文字起こしを AI が読める', async () => {
+  const text = '[00:00] 今日は光の屈折です。\n' + '[00:10] 入射角と屈折角。\n'.repeat(30);
+  assert.equal((await app('PUT', 'transcripts/m5', { date: '2027-04-10', subject: '理科', text })).status, 204);
+  const first = (await call(ai, 'get_transcript', { id: 'm5', limit: 100 })).value;
+  assert.deepEqual([first.length, first.text, first.hasMore], [text.length, text.slice(0, 100), true]);
+  const rest = (await call(ai, 'get_transcript', { id: 'm5', offset: 100, limit: 50000 })).value;
+  assert.equal(first.text + rest.text, text);
+  assert.deepEqual((await call(ai, 'search_transcripts', { query: '屈折です' })).value, [
+    { id: 'm5', date: '2027-04-10', subject: '理科', snippet: text.slice(0, text.indexOf('屈折です') + 4 + 120) },
+  ]);
+  const late = '前の話。'.repeat(50) + 'DNAの話です。' + '後の話。'.repeat(50);
+  await app('PUT', 'transcripts/m6', { date: '2027-04-11', subject: '理科', text: late });
+  const at = late.indexOf('DNA');
+  assert.equal((await call(ai, 'search_transcripts', { query: 'dna' })).value[0].snippet, late.slice(at - 60, at + 3 + 120));
+  assert.equal((await app('DELETE', 'transcripts/m6')).status, 204);
+  assert.equal((await call(ai, 'get_transcript', { id: 'nothing' })).error, true);
+  assert.equal((await app('DELETE', 'transcripts/m5')).status, 204);
+  assert.equal((await call(ai, 'get_transcript', { id: 'm5' })).error, true);
+});
+
+test('AI がカード、時間割、辞書をアプリに届ける', async () => {
+  const timetable = { periods: [{ number: 1, start: '08:50', end: '09:40' }], days: { 月: ['国語'] } };
+  assert.equal((await app('PUT', 'profile', { timetable, glossary: [{ term: '屈折' }] })).status, 204);
+  assert.deepEqual((await call(ai, 'get_timetable', {})).value, timetable);
+  assert.deepEqual((await call(ai, 'get_glossary', {})).value, [{ term: '屈折' }]);
+  await call(ai, 'add_study_cards', { subject: '理科', minutesId: 'm5', cards: [{ front: '屈折とは', back: '光が曲がること' }] });
+  await call(ai, 'update_timetable', { weekday: '月', period: 2, subject: '数学' });
+  await call(ai, 'add_glossary_terms', { terms: [{ term: '焦点', reading: 'しょうてん' }] });
+  assert.equal((await call(ai, 'update_timetable', { weekday: '日', period: 2, subject: '数学' })).error, true);
+  const { value: inbox } = await app('GET', 'inbox');
+  assert.deepEqual(inbox.map((i) => i.kind), ['cards', 'timetable', 'glossary']);
+  assert.equal(inbox[0].data.cards[0].back, '光が曲がること');
+  for (const item of inbox) assert.equal((await app('DELETE', `inbox/${item.id}`)).status, 204);
+  assert.deepEqual((await app('GET', 'inbox')).value, []);
+});
+
+test('クラスに見せるページはパスワードを入れた人だけが読める', async () => {
+  const body = '## 要点\n- 光は**屈折**する\n<script>alert(1)</script>\n| 用語 | 意味 |\n| --- | --- |\n| 焦点 | 集まる点 |';
+  const { value: share } = await app('POST', 'shares', { title: '理科 4月10日', body, password: 'class-123' });
+  assert.match(share.path, /^\/s\/[0-9a-f]{32}$/);
+  const form = await fetch(`${BASE}${share.path}`);
+  const formHtml = await form.text();
+  assert.equal(form.status, 200);
+  assert.ok(!formHtml.includes('屈折') && formHtml.includes('type="password"'));
+  assert.match(form.headers.get('content-security-policy'), /default-src 'none'/);
+  const post = (password) => fetch(`${BASE}${share.path}`, { method: 'POST', body: new URLSearchParams({ password }) });
+  assert.equal((await post('wrong')).status, 401);
+  const shown = await post('class-123');
+  const html = await shown.text();
+  assert.equal(shown.status, 200);
+  assert.ok(html.includes('<strong>屈折</strong>') && html.includes('<td>焦点</td>'));
+  assert.ok(html.includes('&lt;script&gt;') && !html.includes('<script>'));
+  // 同じ Wi-Fi のクラス全員が見ても止まらない。間違いが続くと止まる。
+  for (let i = 0; i < 30; i++) assert.equal((await post('class-123')).status, 200);
+  const failed = [];
+  for (let i = 0; i < 20; i++) failed.push((await post('wrong')).status);
+  assert.deepEqual([failed.filter((s) => s === 401).length, failed.at(-1), (await post('class-123')).status], [19, 429, 429]);
+  assert.equal((await app('GET', 'shares')).value[0].id, share.id);
+  assert.equal((await app('DELETE', `shares/${share.id}`)).status, 204);
+  assert.equal((await fetch(`${BASE}${share.path}`)).status, 404);
+  assert.equal((await fetch(`${BASE}/s/not-a-page`)).status, 404);
+});
+
 test('アプリから AI の接続を解除できる', async () => {
   const { value: grants } = await app('GET', 'grants');
   assert.ok(grants.length >= 2);
@@ -201,6 +282,19 @@ test('端末の登録を解除できる', async () => {
   const { value: devices } = await app('GET', 'devices');
   assert.equal((await app('DELETE', `devices/${devices[0].id}`)).status, 204);
   assert.equal((await app('GET', 'changes')).status, 401);
+});
+
+test('IPv6 のアドレスを変えながら試しても止まる', async () => {
+  const attempt = async (ip) => {
+    const request = json('POST', { password: 'wrong', name: 'iPad' });
+    return (await fetch(`${BASE}/api/pair`, { ...request, headers: { ...request.headers, 'CF-Connecting-IP': ip } })).status;
+  };
+  const statuses = [];
+  for (const ip of ['2001:db8::1', '2001:db8::2', '2001:db8:0:0:a::1', '2001:db8::b:c:d:e', '2001:db8:0:0:1:2:3:4', '2001:db8::3']) {
+    statuses.push(await attempt(ip));
+  }
+  assert.deepEqual(statuses, [401, 401, 401, 401, 401, 429]);
+  assert.equal(await attempt('2001:db8:0:1::1'), 401);
 });
 
 test('パスワードの失敗が続くと止まる', async () => {

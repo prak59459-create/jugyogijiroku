@@ -2,7 +2,7 @@ import Foundation
 
 /// GGUF の量子化された重みを Float に戻す（llama.cpp の dequantize_row_* と同じ計算）。
 ///
-/// どの形式も「ブロック」（32 個または 256 個）ごとに独立していて、1 行はブロックの整数倍になっている。
+/// どの形式も「ブロック」（32 個・128 個・256 個）ごとに独立していて、1 行はブロックの整数倍になっている。
 enum GGUFQuant {
     typealias Source = UnsafePointer<UInt8>
     typealias Output = UnsafeMutablePointer<Float>
@@ -23,6 +23,10 @@ enum GGUFQuant {
                 let bits: UInt32 = UInt32(bytes[index * 2]) | (UInt32(bytes[index * 2 + 1]) << 8)
                 output[index] = Float(bitPattern: bits << 16)
             }
+        case .pq2_0:
+            for index in 0..<blocks { pq2_0(bytes + index * block.bytes, output + index * block.elements) }
+        case .ptq1_0:
+            for index in 0..<blocks { GGUFTernary.decode(bytes + index * block.bytes, into: output + index * block.elements) }
         default:
             if block.elements == 32 {
                 try smallBlocks(type, bytes, blocks: blocks, output)
@@ -107,7 +111,7 @@ enum GGUFQuant {
     }
 
     /// 65536 通りの半精度の値（1 個ずつ計算するより速い）
-    private static let halfTable: [Float] = (0..<65536).map { half(UInt16($0)) }
+    static let halfTable: [Float] = (0..<65536).map { half(UInt16($0)) }
 
     // MARK: - 32 個のブロック
 
@@ -195,6 +199,18 @@ enum GGUFQuant {
                 y[j] = d * values[byte & 0xF]
                 y[j + 16] = d * values[byte >> 4]
             }
+        }
+    }
+
+    // MARK: - 128 個のブロック（3 つの値だけ）
+
+    /// 値は 2 ビットずつ（PTQ1_0 と同じ値を、少し大きく、取り出しやすく置いたもの）
+    private static func pq2_0(_ p: Source, _ y: Output) {
+        let d = half(p, 0)
+        let qs = p + 2
+        for j in 0..<128 {
+            let q: Int = (Int(qs[j / 4]) >> (2 * (j % 4))) & 3
+            y[j] = Float(q - 1) * d
         }
     }
 

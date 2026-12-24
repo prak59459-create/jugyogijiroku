@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MinutesCore
 
-/// Samples には LFM3-1.7B が実際に書いた文章を入れている
+/// Samples には、端末内のモデル（bonsai は Ternary Bonsai 2 9B、ほかは LFM3-1.7B）が実際に書いた文章を入れている
 @Suite struct MinutesTextTests {
     private let headings = SubjectTemplate.headings(for: "理科", in: SubjectTemplate.standard)
 
@@ -43,14 +43,42 @@ import Testing
         let result = try MinutesText.parse(sample("math-thinking.txt"), headings: headings, subject: "数学")
         #expect(result.title == "一次関数とは")
         #expect(!result.body.contains("\\"))
-        #expect(result.body.contains("- **変化の割合**：Δy/Δx（分母が Δx、分子が Δy）。一次関数では一定で a に等しい。"))
+        #expect(result.body.contains("- **変化の割合**：Δy/Δx（分母が Δx、分子が Δy）。一次関数では一定でaに等しい。"))
         #expect(result.body.contains("- **一次関数**：y = a x + b、a, b ∈ R、a ≠ 0。"))
         #expect(HomeworkExtractor.items(in: result.body).map(\.due) == [day("2027-05-20"), day("2027-05-18")])
+    }
+
+    @Test func readsBonsai() throws {
+        let headings = SubjectTemplate.headings(for: "数学", in: SubjectTemplate.standard), output = try sample("math-bonsai.txt")
+        #expect(!MinutesText.isStartingOver(output))
+        let result = try MinutesText.parse(output, headings: headings, subject: "数学")
+        #expect(result.title == "一次関数の導入と変化の割合の理解")
+        let sections = MinutesText.sections(of: result.body)
+        #expect(sections.map(\.heading) == headings && sections.allSatisfy { !$0.lines.contains("なし") })
+        #expect(sections[0].lines[1] == "- 比例は一次関数の特別な場合で、bが0のときになる。[07:35]")
+        #expect(sections[1].lines.count == 1 && !sections[1].lines[0].hasPrefix("-"))
+        #expect(HomeworkExtractor.items(in: result.body) == [
+            .init(text: "ワークの38ページから41ページ", due: day("2027-05-20"), done: false),
+            .init(text: "ノート", due: day("2027-05-18"), done: false),
+        ])
+    }
+
+    @Test func removesNeedlessSpaces() {
+        #expect(MinutesText.tidy("- x が 1 から 2 だと -3 になる。y=ax+b の形 [04:55]") == "- xが1から2だと -3になる。y=ax+bの形 [04:55]")
+        #expect(MinutesText.tidy("Unit 3 の最初。just は have と過去分詞の間に入る") == "Unit 3の最初。just は have と過去分詞の間に入る")
+        for text in ["- Q: 質問 A: 答え", "- [ ] ワーク p.3", "## 要点", "I have 3 pens. 光 と 影", " 3"] { #expect(MinutesText.tidy(text) == text) }
     }
 
     @Test func readsDueDateInSentence() throws {
         let result = try MinutesText.parse(sample("science-fast.txt"), headings: headings, subject: "理科")
         #expect(HomeworkExtractor.items(in: result.body).map(\.due) == [day("2027-04-19"), day("2027-04-16")])
+    }
+
+    /// どれも 9B のモデルが書いたもの
+    @Test func addsCheckBoxesToHomework() throws {
+        let output = "## 宿題\n- [ワークの35ページ]（期限：2027-06-17）\n- - ノート（期限：2027-05-18）\n- [2文の英作文]\n- [x] 音読 [10:00]\n  - 1日20回"
+        #expect(try MinutesText.parse(output, headings: ["宿題"], subject: "英語").body
+            == "## 宿題\n\n- [ ] ワークの35ページ（期限：2027-06-17）\n- [ ] ノート（期限：2027-05-18）\n- [ ] 2文の英作文\n- [x] 音読 [10:00]\n  - 1日20回")
     }
 
     @Test func keepsCheckBoxesOnlyInHomework() throws {
@@ -63,14 +91,14 @@ import Testing
         let output = "## 宿題\n- - [ ] なし（期限: 不明）  \n## テスト範囲\n- 特になし。\n## 次回\n- 定規なしで書く"
         let result = try MinutesText.parse(output, headings: ["宿題", "テスト範囲", "次回"], subject: "社会")
         #expect(result.body == "## 宿題\n\nなし\n\n## テスト範囲\n\nなし\n\n## 次回\n\n- 定規なしで書く")
-        let said = "## 宿題\n- [ ] 今日は宿題はありません。（期限: 不明）\n- [ ] 今日は、宿題はありません（期限: 不明）\n- [ ] 宿題は特にありません"
+        let said = "## 宿題\n- [ ] 今日は宿題はありません。（期限: 不明）\n- [ ] 今日は、宿題はありません（期限: 不明）\n- [ ] 宿題は特にありません\n- - [ ] 宿題なし\n- 不明"
         #expect(try MinutesText.parse(said, headings: ["宿題"], subject: "社会").body == "## 宿題\n\nなし")
     }
 
     @Test func readsBrokenHeadings() throws {
         let output = "### ## 要点\n- A\n### ## まとめ\n- B\n### 宿題\n- [ ] C\n### 小見出し\n- D"
         let result = try MinutesText.parse(output, headings: ["要点", "宿題"], subject: "社会")
-        #expect(result.body == "## 要点\n\n- A\n\n## 宿題\n\n- [ ] C\n### 小見出し\n- D\n\n## まとめ\n\n- B")
+        #expect(result.body == "## 要点\n\n- A\n\n## 宿題\n\n- [ ] C\n### 小見出し\n- [ ] D\n\n## まとめ\n\n- B")
         #expect(MinutesText.isStartingOver("### ## 要点\n- A\n### ## 要点"))
     }
 
@@ -167,6 +195,7 @@ import Testing
         #expect(PlainMath.fractions(in: "yイコールx分の6。3分の9で、3。") == "yイコール6/x。9/3で、3。")
         #expect(PlainMath.fractions(in: "2分の1x足す3なら、変化の割合は2分の1です") == "(1/2)x足す3なら、変化の割合は1/2です")
         #expect(PlainMath.fractions(in: "5分の休憩と、10分のテスト") == "5分の休憩と、10分のテスト")
+        #expect(PlainMath.fractions(in: "2万5000分の1の地図") == "2万5000分の1の地図")
     }
 
     @Test func leavesOtherTextAlone() {
@@ -223,7 +252,8 @@ import Testing
     @Test func putsInstructionsLast() throws {
         let lesson = Lesson(date: day("2027-04-12"), period: 2, subject: "理科", startedAt: Date())
         let transcript = Transcript(utterances: [Utterance(start: 0, end: 5, text: "始めます。")])
-        let prompt = PromptBuilder.build(lesson: lesson, transcript: transcript, headings: ["要点", "宿題"], words: ["屈折"], nextLesson: nil)
+        let prompt = PromptBuilder.build(PromptBuilder.source(
+            lesson: lesson, transcript: transcript, headings: ["要点", "宿題"], words: ["屈折"], nextLesson: nil))
         #expect(prompt.user.hasPrefix("""
             授業: 2027-04-12（月）2時間目 理科
 
@@ -241,8 +271,26 @@ import Testing
             """))
     }
 
+    /// 9B のモデルには、見出しごとの書き方を伝える。自分で足した見出しには書き方がない。
+    @Test func guidesEachHeading() {
+        var source = MinutesSource(
+            lesson: "理科", title: "文字起こし", lines: ["[00:00] 始めます。"], words: [], schedule: [], headings: ["要点", "公式・法則", "ひとこと", "宿題"])
+        let prompt = PromptBuilder.build(source, for: .bonsai)
+        #expect(prompt.user.contains("見出し:\n## 要点\n## 公式・法則\n## ひとこと\n## 宿題\n## 題名\n\nこの授業の議事録を1回だけ書いてください。"))
+        let ways = prompt.user.components(separatedBy: "\n").filter { $0.hasPrefix("- ") }
+        #expect(ways.map { $0.prefix { $0 != Character(":") } } == ["- 要点", "- 公式・法則", "- 宿題", "- 題名"])
+        #expect(prompt.thinking.isEmpty && !prompt.user.contains("日付が決まっている"))
+        source.schedule = ["- 宿題（期限: 2027-04-19）: ワーク"]
+        #expect(PromptBuilder.build(source, for: .bonsai).user.contains("日付が決まっている宿題とテスト:\n- 宿題（期限: 2027-04-19）: ワーク\n\n見出し:"))
+        #expect(PromptBuilder.build(source, for: .lfm3) == PromptBuilder.build(source))
+        let standard = Set(SubjectTemplate.standard.flatMap { SubjectTemplate.headings(for: $0.subject, in: SubjectTemplate.standard) })
+        source.headings = standard.sorted()
+        let guided = PromptBuilder.build(source, for: .bonsai).user
+        #expect(standard.allSatisfy { guided.contains("\n- \($0): ") })
+    }
+
     @Test func groupsUtterancesAndMarks() {
-        let lesson = Lesson(date: day("2027-04-12"), period: 2, subject: "理科", startedAt: Date(), marks: [70, 71])
+        let lesson = Lesson(date: day("2027-04-12"), period: 2, subject: "理科", startedAt: Date(), marks: [Mark(70), Mark(71)])
         let transcript = Transcript(utterances: [
             Utterance(start: 0, end: 5, text: "始めます。"), Utterance(start: 10, end: 20, text: "光の話です。"),
             Utterance(start: 65, end: 75, text: "ここは大事。"), Utterance(start: 80, end: 85, speaker: .student, text: "質問です。"),
@@ -252,5 +300,21 @@ import Testing
             "[00:00] 先生: 始めます。光の話です。", "[01:05] 先生: ★ここは大事。", "[01:20] 生徒: 質問です。",
             "[01:30] 先生: 宿題は明日（2027-04-13）まで。",
         ])
+    }
+
+    /// 一度に送れない AI のために分けても、行は減らず、順番も変わらない
+    @Test func splitsLongLessons() {
+        let lines = (0..<200).map { "[\(Clock.text(Double($0) * 15))] " + String(repeating: "光", count: 20 + $0 * 7 % 60) }
+        let source = MinutesSource(lesson: "理科", title: "文字起こし", lines: lines, words: ["屈折"], schedule: [], headings: ["要点"])
+        for length in [500, 2000, 3500, 100_000] {
+            let parts = source.split(within: length)
+            #expect(parts.flatMap(\.lines) == lines)
+            #expect(parts.allSatisfy { part in part.lines.reduce(0) { $0 + $1.count + 1 } <= length })
+        }
+        let parts = source.split(within: 4500)
+        #expect(parts.map(\.title) == ["文字起こし（3つに分けたうちの1つ目）", "文字起こし（3つに分けたうちの2つ目）", "文字起こし（3つに分けたうちの3つ目）"])
+        let prompt = PromptBuilder.extract(parts[1], length: 900)
+        #expect(prompt.user.contains("用語: 屈折") && prompt.user.contains("習った内容は、10行までにまとめる") && !prompt.user.contains("見出し"))
+        #expect(source.map { $0.replacingOccurrences(of: "光", with: "影") }.lines.allSatisfy { !$0.contains("光") })
     }
 }

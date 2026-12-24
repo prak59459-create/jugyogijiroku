@@ -38,17 +38,48 @@ enum GenerationProgress: Sendable, Equatable {
     case loading
     /// 文字起こしを読んでいる割合
     case reading(Double)
-    /// 考えている割合（上限に対する）
-    case thinking(Double)
-    /// 書いた文字数
-    case writing(Int)
+    /// これまでに考えたことと、考えている割合（上限に対する。分からない時は nil）
+    case thinking(String, Double?)
+    /// これまでに書いた議事録
+    case writing(String)
+    /// 外の AI にまた送れるようになるのを待っている。残りの秒数。
+    case waiting(Int)
 
     var label: String {
         switch self {
         case .loading: "モデルを準備しています"
         case .reading(let ratio): "文字起こしを読んでいます \(Int(ratio * 100))%"
         case .thinking: "内容を考えています"
-        case .writing(let count): "議事録を書いています（\(count)字）"
+        case .writing: "議事録を書いています"
+        case .waiting(let seconds): "また送れるようになるまで待っています（あと\(seconds)秒）"
+        }
+    }
+
+    /// 名前を戻す時などに、文章を置き換える
+    func map(_ change: (String) -> String) -> GenerationProgress {
+        switch self {
+        case .thinking(let text, let ratio): .thinking(change(text), ratio)
+        case .writing(let text): .writing(change(text))
+        case .loading, .reading, .waiting: self
+        }
+    }
+
+    /// 時間を測る時の段階。待っている時間は、前の段階に入れる。
+    var stage: DeviceRecord.Stage? {
+        switch self {
+        case .loading: .loading
+        case .reading: .reading
+        case .thinking: .thinking
+        case .writing: .writing
+        case .waiting: nil
+        }
+    }
+
+    var ratio: Double? {
+        switch self {
+        case .loading, .writing, .waiting: nil
+        case .reading(let ratio): ratio
+        case .thinking(_, let ratio): ratio
         }
     }
 }

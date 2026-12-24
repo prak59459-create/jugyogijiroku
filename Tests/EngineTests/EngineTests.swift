@@ -163,9 +163,29 @@ private final class TemporaryFile {
     }
 }
 
-/// 標準のモデル（LFM3-1.7B）を、llama.cpp と比べる。MINUTES_GGUF にモデルの場所がある時だけ行う。
-@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["MINUTES_GGUF"] != nil))
-struct RealModelTests {
+/// 本物のモデル。環境変数にモデルの場所がある時だけ試す。
+struct RealModel: Sendable, CustomTestStringConvertible {
+    var name: String
+    /// 正解。Tests/Fixtures/make_reference.py で作る。
+    var reference: String
+    var file: String?
+    /// 単語の表がある、ファイルの初めの部分
+    var head: String?
+    /// 計算に使う形に変えてから読む
+    var isConverted: Bool
+
+    var testDescription: String { name }
+
+    private static let environment = ProcessInfo.processInfo.environment
+    static let all = [
+        RealModel(name: "Ternary Bonsai 2 9B", reference: "bonsai.json", file: environment["BONSAI_GGUF"],
+                  head: environment["BONSAI_HEAD"] ?? environment["BONSAI_GGUF"], isConverted: false),
+        RealModel(name: "LFM3-1.7B", reference: "lfm3.json", file: environment["MINUTES_GGUF"], head: environment["MINUTES_GGUF"], isConverted: true),
+    ]
+}
+
+/// 議事録を書くモデルを、llama.cpp と比べる
+@Suite(.serialized, .enabled(if: RealModel.all.contains { $0.head != nil })) struct RealModelTests {
     private struct Reference: Decodable {
         struct Text: Decodable {
             var text: String
@@ -177,17 +197,14 @@ struct RealModelTests {
         var promptTokens: [Int]
         /// いちばん点数の高い単語を選び続けた時の続き
         var next: [Int]
+
+        init(_ model: RealModel) throws {
+            self = try JSONDecoder().decode(Reference.self, from: Data(contentsOf: fixtures.appending(path: model.reference)))
+        }
     }
 
-    private let reference: Reference
-    private let source = URL(filePath: ProcessInfo.processInfo.environment["MINUTES_GGUF"] ?? "")
-
-    init() throws {
-        reference = try JSONDecoder().decode(Reference.self, from: Data(contentsOf: fixtures.appending(path: "lfm3.json")))
-    }
-
-    @Test func tokenizesLikeLlama() throws {
-        let files = try GGUFTokenizer.files(from: try GGUFFile.open(source))
+    @Test(arguments: RealModel.all.filter { $0.head != nil }) func tokenizesLikeLlama(model: RealModel) throws {
+        let reference = try Reference(model), files = try GGUFTokenizer.files(from: try GGUFFile.open(URL(filePath: model.head ?? "")))
         let tokenizer = try HFTokenizer(tokenizerJSON: files.tokenizerJSON, tokenizerConfigJSON: files.tokenizerConfigJSON)
         for text in reference.texts + [.init(text: reference.prompt, tokens: reference.promptTokens)] {
             #expect(tokenizer.encode(text.text, addSpecialTokens: false) == text.tokens, "\(text.text)")
@@ -195,11 +212,11 @@ struct RealModelTests {
         }
     }
 
-    @Test(.timeLimit(.minutes(20))) func continuesLikeLlama() throws {
-        let file = TemporaryFile()
-        let clock = ContinuousClock()
-        print("変換:", try clock.measure { try GGUFConverter.convert(gguf: source, to: file.url) })
-        let made = try GGUFModelFactory.make(store: file.url, context: 512, useGPU: true)
+    @Test(.timeLimit(.minutes(20)), arguments: RealModel.all.filter { $0.file != nil }) func continuesLikeLlama(model: RealModel) throws {
+        let reference = try Reference(model), source = URL(filePath: model.file ?? "")
+        let file = TemporaryFile(), clock = ContinuousClock()
+        if model.isConverted { print("変換:", try clock.measure { try GGUFConverter.convert(gguf: source, to: file.url) }) }
+        let made = try GGUFModelFactory.make(store: model.isConverted ? file.url : source, context: 512, useGPU: true)
         print(made.model.computeDescription, made.note ?? "")
         #if canImport(Metal)
         #expect(made.isMetal, "GPU で計算できない: \(made.note ?? "")")
@@ -214,5 +231,6 @@ struct RealModelTests {
             }
         })
         #expect(written == reference.next)
+        withExtendedLifetime(file) {}
     }
 }

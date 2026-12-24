@@ -50,6 +50,12 @@ private struct ImportRow: View {
                 Text("選ぶ").tag("")
                 ForEach(subjects, id: \.self) { Text($0).tag($0) }
             }
+            if model.partner(of: recording) != nil {
+                Toggle(isOn: $recording.joins) {
+                    Text("この時間の録音と合わせる")
+                    Text("2 台で録った時に、よく聞こえる方の声を使います。")
+                }
+            }
         }
     }
 
