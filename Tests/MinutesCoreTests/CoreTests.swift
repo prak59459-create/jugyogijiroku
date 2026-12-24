@@ -219,6 +219,21 @@ import Testing
         #expect(Search.find(["全反射"], in: transcript)?.time == 65)
         #expect(Search.find(["全反射", "屈折"], in: transcript) == nil)
     }
+
+    /// ファイルを読み解かずに除く時も、見つかるものは変わらない
+    @Test func findsInFiles() throws {
+        let folder = try TemporaryFolder()
+        let texts = ["二次関数のグラフ", "2次関数の「頂点」と、ＤＮＡ", "先生は\"覚えて\"と言った。1/2 と a\\b", ""]
+        let files = try texts.enumerated().map { index, text -> (id: String, url: URL) in
+            let url = folder.url.appending(path: "\(index).json")
+            try JSONFile.write(Transcript(utterances: [Utterance(start: 3, end: 5, text: text)], complete: true), to: url)
+            return (id: "\(index)", url: url)
+        }
+        func ids(_ query: String) -> [String] { Search.find(Search.terms(query), inFiles: files).keys.sorted() }
+        #expect(ids("関数") == ["0", "1"] && ids("2次関数") == ["1"] && ids("dna") == ["1"] && ids("関数 頂点") == ["1"])
+        #expect(ids("\"覚えて\"") == ["2"] && ids("1/2") == ["2"] && ids("a\\b") == ["2"] && ids("グラフ") == ["0"] && ids("荘園").isEmpty)
+        #expect(Search.find(["関数"], inFiles: files + [(id: "none", url: folder.url.appending(path: "none.json"))]).count == 2)
+    }
 }
 
 @Suite struct MarkdownFileTests {

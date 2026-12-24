@@ -47,10 +47,29 @@ import Testing
         #expect(SchoolYear.hiddenBefore(day("2027-06-01")) == day("2027-04-01"))
     }
 
-    @Test func comparesMeaning() {
-        #expect(abs(MeaningSearch.cosine([1, 0], [1, 0]) - 1) < 0.0001 && MeaningSearch.cosine([1, 0], [0, 1]) == 0)
-        let items = (0..<20).map { MeaningSearch.Item(key: "\($0)", vector: [Float($0 == 7 ? 1 : 0), 1]) }
-        #expect(MeaningSearch.best([1, 0], in: items).map(\.key) == ["7"])
+    /// 重なる言葉も、文を 1 度読むだけで全部見つける
+    @Test func findsManyWords() {
+        let finder = WordFinder(["屈折", "屈折角", "折角", "DNA", "屈折率", "光ファイバー", "屈折する光"]), text = "屈折角とDNAと光ファイバーと屈折"
+        #expect(finder.words(in: text) == ["屈折", "屈折角", "折角", "DNA", "光ファイバー"])
+        #expect(finder.words(in: "屈").isEmpty && finder.words(in: "").isEmpty && WordFinder([]).words(in: text).isEmpty)
+    }
+
+    @Test func comparesMeaning() throws {
+        var pages: [String: MeaningSearch.Page] = [:]
+        for index in 0..<20 {
+            pages["\(index)"] = MeaningSearch.Page(body: "", lines: ["遠い行", "行\(index)"], vectors: [[0, 3], [index == 7 ? 2 : 0, 1]])
+        }
+        let page = try #require(pages["7"]), scores = page.scores(MeaningSearch.unit([5, 0]))
+        #expect(scores.count == 2 && abs(scores[0]) < 0.01 && abs(scores[1] - 0.894) < 0.01)
+        let found = MeaningSearch.best([5, 0], in: pages)
+        #expect(found.map(\.id) == ["7"] && found.first?.line == "行7")
+        // 数の列の長さが違うものは、比べない
+        #expect(page.scores([1]).isEmpty && MeaningSearch.best([1, 0, 0], in: pages).isEmpty)
+        // ファイルに書いて読んでも、変わらない
+        let read = try PropertyListDecoder().decode(MeaningSearch.Page.self, from: PropertyListEncoder().encode(page))
+        #expect(read == page)
+        let note = Minutes(id: "n", date: day("2027-04-12"), period: 1, subject: "理科", title: "", body: "## 要点\n\n- **光**はまっすぐ進む。[02:40]\n- 短い\n\n## 自分のメモ\n\n班の実験は60度だった")
+        #expect(MeaningSearch.lines(of: note) == ["光はまっすぐ進む。"])
     }
 
     @Test func parsesQuestions() {

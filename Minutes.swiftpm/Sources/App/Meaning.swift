@@ -1,93 +1,127 @@
+import Accelerate
 import AVFoundation
+import Foundation
 import NaturalLanguage
 import Observation
 import Speech
 
 /// 議事録の行を、意味を表す数の列にして、言いかえでも見つかるようにする。iPadOS の日本語のモデルを使う。
-@MainActor @Observable
-final class MeaningIndex {
-    private(set) var isReady = false
-    /// 行の目印（「議事録の id|行」）と数の列
-    @ObservationIgnored private var items: [MeaningSearch.Item] = []
-    /// 作った時の、議事録の本文
-    @ObservationIgnored private var made: [String: String] = [:]
-    @ObservationIgnored private var running: Task<Void, Never>?
+/// 作った数の列はファイルに残し、次からは、新しい議事録と直した議事録の分だけを作る。
+actor MeaningIndex {
+    private let folder: URL
+    private let model = MeaningModel()
+    private var pages: [String: MeaningSearch.Page] = [:]
+    private var isRead = false
+    /// 今モデルを使っている数。0 になったら片付けて、メモリを空ける。
+    private var users = 0
 
-    /// 足りない議事録の分を作る
-    func update(_ minutes: [Minutes]) async {
-        if let running { await running.value }
-        let todo = minutes.filter { made[$0.id] != $0.body && !MinutesDigest.isDigest($0.id) }
-        guard !todo.isEmpty else {
-            isReady = !items.isEmpty
-            return
-        }
-        let task = Task {
-            let new = await MeaningIndex.vectors(of: todo)
-            let ids = Set(todo.map(\.id))
-            items.removeAll { ids.contains(String($0.key.prefix { $0 != Character("|") })) }
-            items += new
-            for item in todo { made[item.id] = item.body }
-            isReady = !items.isEmpty
-        }
-        running = task
-        await task.value
-        running = nil
+    init(folder: URL = .cachesDirectory.appending(path: "Meaning", directoryHint: .isDirectory)) { self.folder = folder }
+
+    /// 探す前に、足りない分を作っておく。iPadOS のモデルがまだなければ、何もしない。
+    func prepare(_ minutes: [Minutes]) async {
+        users += 1
+        await update(minutes, fetches: false)
+        await leave()
     }
 
-    /// 意味の近い行。議事録の id と行。
-    func search(_ query: String) async -> [(id: String, line: String)] {
-        let found = await MeaningIndex.nearest(query, in: items)
-        return found.compactMap { item -> (id: String, line: String)? in
-            let parts = item.key.split(separator: "|", maxSplits: 1).map(String.init)
-            return parts.count == 2 ? (id: parts[0], line: parts[1]) : nil
+    /// 意味の近い行のある議事録を探す。iPadOS のモデルがまだなければ、取り寄せる。
+    func search(_ query: String, in minutes: [Minutes]) async -> [MeaningSearch.Found] {
+        users += 1
+        await update(minutes, fetches: true)
+        var found: [MeaningSearch.Found] = []
+        if !Task.isCancelled, !pages.isEmpty, await model.load(fetches: false), let vector = await model.vectors([query]).first?.vector {
+            found = MeaningSearch.best(vector, in: pages)
         }
+        await leave()
+        return found
     }
 
-    private nonisolated static func vectors(of minutes: [Minutes]) async -> [MeaningSearch.Item] {
-        guard let embedding = await embedding() else { return [] }
-        var items: [MeaningSearch.Item] = []
-        for item in minutes {
-            let lines = MinutesText.sections(of: item.body).filter { $0.heading != SubjectTemplate.memo }.flatMap(\.lines)
-                .map { NoteLine($0).text }.filter { $0.count >= 6 }
-            for line in lines {
-                if let vector = vector(line, embedding) { items.append(MeaningSearch.Item(key: item.id + "|" + line, vector: vector)) }
-            }
-        }
-        return items
+    private func leave() async {
+        users -= 1
+        if users == 0 { await model.rest() }
     }
 
-    private nonisolated static func nearest(_ query: String, in items: [MeaningSearch.Item]) async -> [MeaningSearch.Found] {
-        guard !items.isEmpty, let embedding = await embedding(), let vector = vector(query, embedding) else { return [] }
-        return MeaningSearch.best(vector, in: items)
-    }
-
-    private nonisolated static func embedding() async -> NLContextualEmbedding? {
-        guard let embedding = NLContextualEmbedding(language: .japanese) else { return nil }
-        if !embedding.hasAvailableAssets {
-            guard let result = try? await embedding.requestAssets(), result == .available else { return nil }
+    /// 足りない議事録の分を、新しい授業から作る。途中でやめても、できた分は残る。
+    private func update(_ minutes: [Minutes], fetches: Bool) async {
+        if !isRead { read() }
+        let lessons = minutes.filter { !MinutesDigest.isDigest($0.id) }, ids = Set(lessons.map(\.id))
+        for id in pages.keys where !ids.contains(id) {
+            pages[id] = nil
+            try? FileManager.default.removeItem(at: file(id))
         }
-        do {
-            try embedding.load()
-            return embedding
-        } catch {
-            return nil
+        let todo = lessons.filter { pages[$0.id]?.body != $0.body }.sorted { $0.date > $1.date }
+        guard !todo.isEmpty, await model.load(fetches: fetches) else { return }
+        for item in todo where pages[item.id]?.body != item.body {
+            guard !Task.isCancelled else { return }
+            let lines = MeaningSearch.lines(of: item), made = await model.vectors(lines)
+            guard lines.isEmpty || !made.isEmpty else { return }
+            let page = MeaningSearch.Page(body: item.body, lines: made.map(\.text), vectors: made.map(\.vector))
+            pages[item.id] = page
+            write(page, item.id)
         }
     }
 
-    /// 言葉ごとの数の列の平均
-    private nonisolated static func vector(_ text: String, _ embedding: NLContextualEmbedding) -> [Float]? {
+    // MARK: ファイル
+
+    private func file(_ id: String) -> URL {
+        folder.appending(path: (id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? id) + ".plist")
+    }
+
+    private func read() {
+        isRead = true
+        for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+            guard let id = file.deletingPathExtension().lastPathComponent.removingPercentEncoding, let data = try? Data(contentsOf: file) else { continue }
+            pages[id] = try? PropertyListDecoder().decode(MeaningSearch.Page.self, from: data)
+        }
+    }
+
+    private func write(_ page: MeaningSearch.Page, _ id: String) {
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? encoder.encode(page).write(to: file(id), options: .atomic)
+    }
+}
+
+/// 文を数の列にする、iPadOS のモデル。1 つの列の中だけで使う。
+private final class MeaningModel: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "meaning", qos: .userInitiated)
+    private var embedding: NLContextualEmbedding?
+
+    /// 使えるようにする
+    /// - Parameter fetches: まだ iPad になければ、取り寄せる
+    func load(fetches: Bool) async -> Bool {
+        if (try? await queue.run { [self] in embedding != nil }) == true { return true }
+        guard let found = NLContextualEmbedding(language: .japanese) else { return false }
+        if !found.hasAvailableAssets {
+            guard fetches, let result = try? await found.requestAssets(), result == .available else { return false }
+        }
+        let loaded: Void? = try? await queue.run { [self] in
+            try found.load()
+            embedding = found
+        }
+        return loaded != nil
+    }
+
+    func rest() async { try? await queue.run { [self] in embedding = nil } }
+
+    /// 文ごとの数の列。作れなかった文は除く。
+    func vectors(_ texts: [String]) async -> [(text: String, vector: [Float])] {
+        let made = try? await queue.run { [self] in
+            texts.compactMap { text -> (text: String, vector: [Float])? in embedding.flatMap { MeaningModel.vector(text, $0) }.map { (text: text, vector: $0) } }
+        }
+        return made ?? []
+    }
+
+    /// 言葉ごとの数の列を足したもの
+    private static func vector(_ text: String, _ embedding: NLContextualEmbedding) -> [Float]? {
         guard let result = try? embedding.embeddingResult(for: text, language: .japanese) else { return nil }
-        var sum: [Double] = [], count = 0
+        var sum: [Double] = []
         result.enumerateTokenVectors(in: text.startIndex..<text.endIndex) { (vector: [Double], _: Range<String.Index>) -> Bool in
-            if sum.isEmpty {
-                sum = vector
-            } else {
-                for index in sum.indices where index < vector.count { sum[index] += vector[index] }
-            }
-            count += 1
+            sum = sum.isEmpty ? vector : vDSP.add(sum, vector)
             return true
         }
-        return count > 0 ? sum.map { Float($0 / Double(count)) } : nil
+        return sum.isEmpty ? nil : vDSP.doubleToFloat(sum)
     }
 }
 

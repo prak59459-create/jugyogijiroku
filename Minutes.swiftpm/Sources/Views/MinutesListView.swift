@@ -14,7 +14,6 @@ struct MinutesListView: View {
     @State private var group = ""
     @State private var showsOldYears = false
     @State private var page: ListPage?
-    @State private var meaning: [String: Search.Hit] = [:]
     @State private var voice = VoiceQuery()
     @State private var asks = false
 
@@ -95,6 +94,7 @@ struct MinutesListView: View {
             }
         }
         .task(id: query) { await search() }
+        .task(id: model.library.minutes) { await model.meaning.prepare(Array(model.library.minutes.values)) }
         // 見つけた議事録を開いたら、キーボードをしまう
         .onChange(of: model.opened) { isTyping = false }
         .onChange(of: model.wantsSearch, initial: true) { focusSearch() }
@@ -147,27 +147,22 @@ struct MinutesListView: View {
             }
         }
         hits = found
+        // 文字起こしは、新しい授業から探して、見つかった分から出す
+        let lessons = model.lessons.lessons.values.sorted { $0.startedAt > $1.startedAt }
+        let files = lessons.compactMap { lesson in model.lessons.transcriptURL(lesson.id).map { (id: lesson.id, url: $0) } }
+        for start in stride(from: 0, to: files.count, by: 100) {
+            let part = Array(files.dropFirst(start).prefix(100))
+            let spoken = await Task.detached(priority: .userInitiated) { Search.find(terms, inFiles: part) }.value
+            if Task.isCancelled { return }
+            found.merge(spoken) { minutes, _ in minutes }
+            hits = found
+        }
         // 言いかえでも見つかるように、意味の近い行も探す
-        await model.meaning.update(Array(model.library.minutes.values))
-        for item in await model.meaning.search(query) where found[item.id] == nil {
+        for item in await model.meaning.search(query, in: Array(minutes.values)) where found[item.id] == nil {
             found[item.id] = Search.Hit(snippet: "意味が近い: " + item.line)
         }
         if Task.isCancelled { return }
         hits = found
-        let files = model.lessons.lessons.keys.compactMap { id in model.lessons.transcriptURL(id).map { (id: id, url: $0) } }
-        let spoken = await MinutesListView.search(terms, in: files)
-        if Task.isCancelled { return }
-        found.merge(spoken) { minutes, _ in minutes }
-        hits = found
-    }
-
-    private nonisolated static func search(_ terms: [String], in files: [(id: String, url: URL)]) async -> [String: Search.Hit] {
-        var found: [String: Search.Hit] = [:]
-        for file in files {
-            if Task.isCancelled { break }
-            if let transcript = try? JSONFile.read(Transcript.self, at: file.url) { found[file.id] = Search.find(terms, in: transcript) }
-        }
-        return found
     }
 }
 

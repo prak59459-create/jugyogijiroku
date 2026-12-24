@@ -114,13 +114,13 @@ enum TermIndex {
     }
 
     static func build(terms: [String], minutes: [Minutes]) -> [Entry] {
-        let words = Array(Set(terms.filter { $0.count >= 2 }))
-        return words.compactMap { term -> Entry? in
-            let found = minutes.filter { !MinutesDigest.isDigest($0.id) && ($0.body.contains(term) || $0.title.contains(term)) }
-                .sorted { $0.date < $1.date }.map(\.id)
-            return found.isEmpty ? nil : Entry(term: term, lessons: found)
+        let finder = WordFinder(Set(terms.filter { $0.count >= 2 }))
+        var lessons: [String: [String]] = [:]
+        for item in minutes.filter({ !MinutesDigest.isDigest($0.id) }).sorted(by: { $0.date < $1.date }) {
+            for term in finder.words(in: item.title + "\n" + item.body) { lessons[term, default: []].append(item.id) }
         }
-        .sorted { Reading.romaji($0.term) < Reading.romaji($1.term) }
+        let entries = lessons.map { (entry: Entry(term: $0.key, lessons: $0.value), reading: Reading.romaji($0.key)) }
+        return entries.sorted { ($0.reading, $0.entry.term) < ($1.reading, $1.entry.term) }.map(\.entry)
     }
 }
 
@@ -136,38 +136,5 @@ enum SchoolYear {
     static func hiddenBefore(_ today: Day, month: Int = 4) -> Day? {
         let start = start(of: today, month: month)
         return start.days(until: today) >= 30 ? start : nil
-    }
-}
-
-/// 意味の近さで探す。文をベクトルにしたものを比べる。
-enum MeaningSearch {
-    static func cosine(_ a: [Float], _ b: [Float]) -> Float {
-        guard a.count == b.count, !a.isEmpty else { return 0 }
-        var dot: Float = 0, left: Float = 0, right: Float = 0
-        for index in a.indices {
-            dot += a[index] * b[index]
-            left += a[index] * a[index]
-            right += b[index] * b[index]
-        }
-        return left > 0 && right > 0 ? dot / (left.squareRoot() * right.squareRoot()) : 0
-    }
-
-    struct Item: Equatable, Sendable {
-        var key: String
-        var vector: [Float]
-    }
-
-    struct Found: Equatable, Sendable {
-        var key: String
-        var score: Float
-    }
-
-    /// 似ている順に count 個。似ていないものは出さないよう、全体の平均よりはっきり高いものだけ。
-    static func best(_ query: [Float], in items: [Item], count: Int = 10) -> [Found] {
-        let scored = items.map { Found(key: $0.key, score: cosine(query, $0.vector)) }
-        guard !scored.isEmpty else { return [] }
-        let mean = scored.reduce(Float(0)) { $0 + $1.score } / Float(scored.count)
-        let spread = (scored.reduce(Float(0)) { $0 + ($1.score - mean) * ($1.score - mean) } / Float(scored.count)).squareRoot()
-        return Array(scored.filter { $0.score > mean + max(spread, 0.01) }.sorted { $0.score > $1.score }.prefix(count))
     }
 }

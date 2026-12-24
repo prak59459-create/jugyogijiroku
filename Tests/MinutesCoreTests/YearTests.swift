@@ -51,6 +51,31 @@ import Testing
         try await measure("議事録を 1 つ直す", under: 0.5) { try library.save(item) }
     }
 
+    /// 文字起こしは、1 授業 400 行。ファイルは 300 授業分だけ作る。
+    @Test func readsRecordingsQuickly() async throws {
+        let folder = try TemporaryFolder(), place = folder.url.appending(path: "Recordings")
+        let utterances = (0..<400).map { step -> Utterance in
+            Utterance(start: Double(step) * 7, end: Double(step) * 7 + 6, speaker: .teacher, text: "それでは次に、教科書の図を見ながら、さっきの実験の結果がどうなったかを確かめていきましょう。")
+        }
+        let common = try JSONEncoder().encode(Transcript(utterances: utterances, complete: true))
+        let special = try JSONEncoder().encode(Transcript(utterances: utterances + [Utterance(start: 2900, end: 2905, text: "これを墾田永年私財法と言います。")], complete: true))
+        var files: [(id: String, url: URL)] = []
+        for (index, item) in Self.year.enumerated() {
+            let home = place.appending(path: item.id)
+            try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+            try JSONFile.write(Lesson(id: item.id, date: item.date, period: item.period, subject: item.subject, startedAt: item.date.date, duration: 3000), to: home.appending(path: "lesson.json"))
+            guard index < 300 else { continue }
+            files.append((id: item.id, url: home.appending(path: "transcript.json")))
+            try (index % 100 == 7 ? special : common).write(to: home.appending(path: "transcript.json"))
+        }
+        let store = try await measure("録音の一覧を読む", under: 6) { try LessonStore(documents: folder.url) }
+        #expect(store.lessons.count == 1200)
+        let hits = await measure("300 授業の文字起こしから探す", under: 3) { Search.find(["墾田永年私財法"], inFiles: files) }
+        #expect(hits.keys.sorted() == ["lesson-107", "lesson-207", "lesson-7"] && hits["lesson-7"]?.time == 2900)
+        let latin = await measure("300 授業の文字起こしから英字を探す", under: 20) { Search.find(["DNA"], inFiles: files) }
+        #expect(latin.isEmpty)
+    }
+
     @Test func gathersInBackground() async {
         let index = LessonIndex(), all = Self.year
         let exams = await measure("テストの日を探す", under: 5) { await index.exams(in: all) }
@@ -66,6 +91,11 @@ import Testing
         #expect(cards.count == 1200 * 7 && sameCards.count == cards.count)
         let hits = await measure("言葉を探す", under: 3) { all.compactMap { Search.find(["屈折"], in: $0) } }
         #expect(!hits.isEmpty)
+        let vectors: [[Float]] = (0..<25).map { line in (0..<512).map { Float(sin(Double((line + 2) * $0))) } }
+        let page = MeaningSearch.Page(body: "", lines: (0..<25).map { "\($0)" }, vectors: vectors)
+        let pages = Dictionary(uniqueKeysWithValues: all.map { ($0.id, page) })
+        let near = await measure("意味の近い行を探す", under: 1) { MeaningSearch.best(vectors[3], in: pages) }
+        #expect(near.count == 10 && near.allSatisfy { $0.line == "3" })
     }
 
     /// カードをめくるたびに、全部のカードを書き直す
@@ -92,6 +122,8 @@ import Testing
         }
         let paper = await measure("授業新聞", under: 2) { Newspaper.make(week: day("2027-04-12"), minutes: all, lessons: lessons, homework: []) }
         #expect(paper?.lessonCount == 30)
-        _ = await measure("用語の索引", under: 20) { TermIndex.build(terms: (0..<300).map { "\($0)の1" }, minutes: all) }
+        let words = all.flatMap(CardMaker.cards(from:)).map(\.front)
+        let index = await measure("用語の索引", under: 10) { TermIndex.build(terms: words, minutes: all) }
+        #expect(index.count == words.count)
     }
 }
