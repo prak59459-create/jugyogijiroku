@@ -70,19 +70,20 @@ jobs:
         run: swift test --skip-build -c release -Xswiftc -enable-testing --filter RealHaasTests
 
   speed:
-    name: ビルドにかかる時間（${{ matrix.os }}）
+    name: ビルドにかかる時間（${{ matrix.name }}）
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        # 1 つ目は、iPad と同じ種類の CPU
-        os: [macos-26, macos-26-intel]
+        include:
+          # iPad と同じ種類の CPU
+          - { os: macos-26, name: 段階ごと, run: Tests/ci/build_parts.sh }
+          - { os: macos-26-intel, name: 遅い式, run: Tests/ci/build_types.sh }
     steps:
       - uses: actions/checkout@v5
       - run: xcodebuild -version && swift --version && sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
-      - name: iPad 用にビルドして、時間のかかる所を調べる
-        run: Tests/ci/build_parts.sh
+      - run: ${{ matrix.run }}
 
   gpu:
     needs: speed

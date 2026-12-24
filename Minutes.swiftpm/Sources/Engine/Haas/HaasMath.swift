@@ -155,6 +155,32 @@ enum HaasMath {
         #endif
     }
 
+    /// 複素数の out += aの共役 · b。実部と虚部は別々に並べる。
+    static func accumulateConjugate(_ aReal: In, _ aImaginary: In, _ bReal: In, _ bImaginary: In, into outReal: Out, _ outImaginary: Out, _ n: Int) {
+        #if canImport(Accelerate)
+        var a = DSPSplitComplex(realp: Out(mutating: aReal), imagp: Out(mutating: aImaginary))
+        var b = DSPSplitComplex(realp: Out(mutating: bReal), imagp: Out(mutating: bImaginary))
+        var old = DSPSplitComplex(realp: outReal, imagp: outImaginary), new = old
+        vDSP_zvcma(&a, 1, &b, 1, &old, 1, &new, 1, vDSP_Length(n))
+        #else
+        for i in 0..<n {
+            let real = aReal[i] * bReal[i] + aImaginary[i] * bImaginary[i], imaginary = aReal[i] * bImaginary[i] - aImaginary[i] * bReal[i]
+            outReal[i] += real
+            outImaginary[i] += imaginary
+        }
+        #endif
+    }
+
+    /// 小さい順に並べる
+    static func sort(_ x: Out, _ n: Int) {
+        #if canImport(Accelerate)
+        vDSP_vsort(x, vDSP_Length(n), 1)
+        #else
+        var values = UnsafeMutableBufferPointer(start: x, count: n)
+        values.sort()
+        #endif
+    }
+
     /// stride ごとに、同じ値を n 個置く
     static func fill(_ out: Out, _ value: Float, stride: Int, _ n: Int) {
         #if canImport(Accelerate)

@@ -19,6 +19,8 @@ final class HaasTranscriber {
         var words: [HaasVocabulary.Word] = []
         /// 1 度に計算する音声の数。多いほど速いが、そのぶんメモリを使う。
         var group = 16
+        /// 録音の音量をそろえ、部屋の響きを弱めてから聞く
+        var cleans = true
     }
 
     /// もう 1 度聞く所
@@ -101,7 +103,7 @@ final class HaasTranscriber {
             while clips.count < group, let clip = try cut(&waiting, &isEnd, read) { clips.append(clip) }
             guard let first = clips.first, let last = clips.last else { break }
             let start = seconds(first.start), end = seconds(last.start + last.samples.count)
-            for part in try hear(clips, vocabulary, tree, checkpoint: { try checkpoint(start + $0 * (end - start), []) }) {
+            for part in try hear(clips, options, vocabulary, tree, checkpoint: { try checkpoint(start + $0 * (end - start), []) }) {
                 progress.text.join(part.text)
                 progress.full.join(part.full)
             }
@@ -170,7 +172,7 @@ final class HaasTranscriber {
                 return Clip(start: samples.lowerBound, samples: try read(samples), isFollowed: place.isFollowed)
             }
             let before = Double(start) / all, share = Double(group.count) / all
-            for new in try hear(clips, vocabulary, tree, following: print, checkpoint: { try checkpoint(before + $0 * share) }) {
+            for new in try hear(clips, options, vocabulary, tree, following: print, checkpoint: { try checkpoint(before + $0 * share) }) {
                 improve(&progress, group[new.number].frames, new)
             }
             progress.again = (group.last?.frames.upperBound ?? 0) * size
@@ -289,11 +291,12 @@ final class HaasTranscriber {
 
     /// 音声ごとの文字。時刻は、録音の頭からのコマ数に直して返す。isFollowed の音声では、声紋 print の人の声だけを追う。
     private func hear(
-        _ clips: [Clip], _ vocabulary: HaasVocabulary?, _ tree: HaasWordTree?, following print: [Float]? = nil, checkpoint: (Double) throws -> Void
+        _ clips: [Clip], _ options: Options, _ vocabulary: HaasVocabulary?, _ tree: HaasWordTree?, following print: [Float]? = nil,
+        checkpoint: (Double) throws -> Void
     ) throws -> [Heard] {
         // 0 番の書き方は「えー」なども全部書く。省く書き方がないモデルでは、どちらも同じになる。
         let mode = config.modes.firstIndex(of: "intended") ?? 0
-        let entered = HaasMath.map(clips.count) { index in spectrogram(clips[index].samples[...]).map { subsampling($0) } }
+        let entered = HaasMath.map(clips.count) { index in spectrogram(clips[index].samples[...], cleans: options.cleans).map { subsampling($0) } }
         let valid = clips.indices.filter { entered[$0] != nil }
         let inputs = valid.compactMap { entered[$0] }
         if let print {

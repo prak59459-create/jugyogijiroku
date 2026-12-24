@@ -28,6 +28,8 @@ struct TinyHaasTests {
         var audio: Data
         /// 音の高さの分布（コマ × 高さ）
         var mel: Data
+        /// 音量をそろえ、部屋の響きを弱めた時の分布。正解は Tests/Fixtures/make_haas_clean.py で作る。
+        var clean: Data
         /// 1/8 に縮めた後（コマ × 幅）
         var subsampled: Data
         /// エンコーダーの結果（コマ × 幅）
@@ -43,6 +45,7 @@ struct TinyHaasTests {
     private let config: HaasModel.Config
     private let samples: [Float]
     private let mel: [Float]
+    private let clean: [Float]
     private let subsampled: [Float]
     private let projected: [Float]
     private let voice: [Float]
@@ -56,6 +59,7 @@ struct TinyHaasTests {
         func floats(_ data: Data) -> [Float] { data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) } }
         samples = reference.audio.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 32768 } }
         mel = floats(reference.mel)
+        clean = floats(reference.clean)
         // エンコーダーに入る前に √幅 を掛ける
         let scale = Float(model.config.width).squareRoot()
         subsampled = floats(reference.subsampled).map { $0 * scale }
@@ -84,10 +88,56 @@ struct TinyHaasTests {
 
     @Test func spectrogramMatches() throws {
         let spectrogram = try HaasSpectrogram(model: model)
-        let result = try #require(spectrogram(samples[...]))
+        let result = try #require(spectrogram(samples[...], cleans: false))
         #expect(result.frames == 270 && mel.count == 270 * config.bins)
         #expect(isClose(result.values, mel, 0.0005))
-        #expect(spectrogram(samples[..<300]) == nil)
+        #expect(spectrogram(samples[..<300], cleans: false) == nil)
+    }
+
+    /// 音量をそろえ、響きを弱める。小さく録れた録音でも、同じ結果になる。
+    @Test func cleansSound() throws {
+        let spectrogram = try HaasSpectrogram(model: model)
+        for loudness: Float in [1, 0.001, 30] {
+            let result = try #require(spectrogram(samples.map { $0 * loudness }[...], cleans: true))
+            #expect(result.frames == 270 && isClose(result.values, clean, 0.0005), "\(loudness)")
+        }
+        #expect(!isClose(buffer(mel), clean, 0.1))
+        // 短すぎて響き方が分からない音と、音が無い所
+        let short = try #require(spectrogram(samples[..<20000], cleans: true)), plain = try #require(spectrogram(samples[..<20000], cleans: false))
+        #expect(isClose(short.values, Array(UnsafeBufferPointer(start: plain.values.pointer, count: plain.frames * config.bins)), 0.05))
+        let silence = try #require(spectrogram([Float](repeating: 0, count: 32000)[...], cleans: true))
+        #expect(isClose(silence.values, [Float](repeating: 0, count: silence.frames * config.bins), 0.0005))
+        var halfway = samples
+        for index in 0..<halfway.count / 2 { halfway[index] = 0 }
+        let half = try #require(spectrogram(halfway[...], cleans: true))
+        #expect((0..<half.frames * config.bins).allSatisfy { half.values.pointer[$0].isFinite })
+    }
+
+    /// 長い響きは弱まり、声そのものは残る
+    @Test func weakensEcho() {
+        // 強さが次々に変わる音に、だんだん弱くなる響きを重ねる
+        let frames = 600, frequencies = 3
+        var random = SystemRandomNumberGenerator()
+        func value() -> Float { Float.random(in: -1...1, using: &random) }
+        let dry = (0..<frames).map { frame in (0..<2 * frequencies).map { _ in value() * (frame / 20 % 3 == 0 ? 1 : 0.02) } }
+        let spectrum = HaasBuffer(frames * 2 * frequencies)
+        for frame in 0..<frames {
+            for line in 0..<2 * frequencies {
+                var sum = dry[frame][line]
+                for back in 4..<30 where frame >= back { sum += dry[frame - back][line] * 0.5 * pow(0.85, Float(back)) }
+                spectrum.pointer[frame * 2 * frequencies + line] = sum
+            }
+        }
+        func distance() -> Float {
+            var sum: Float = 0
+            for frame in 0..<frames {
+                for line in 0..<2 * frequencies { sum += pow(spectrum.pointer[frame * 2 * frequencies + line] - dry[frame][line], 2) }
+            }
+            return sum
+        }
+        let before = distance()
+        HaasEcho.weaken(spectrum.pointer, frames: frames, frequencies: frequencies)
+        #expect(distance() < before / 2)
     }
 
     @Test func subsamplingMatches() throws {
@@ -136,7 +186,7 @@ struct TinyHaasTests {
     }
 
     @Test func wholeProcedureMatches() throws {
-        let result = try #require(try HaasSpectrogram(model: model)(samples[...]))
+        let result = try #require(try HaasSpectrogram(model: model)(samples[...], cleans: false))
         let output = try #require(try encode([try HaasSubsampling(model: model)(result)]).first)
         let labels = try HaasDecoder(model: model).decode(output, mode: 0)
         #expect(labels.map(\.token) == tokens["verbatim"])
