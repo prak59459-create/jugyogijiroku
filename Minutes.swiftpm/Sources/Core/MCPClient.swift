@@ -434,8 +434,9 @@ enum MCPLogin {
         let client = try JSONDecoder().decode(Registered.self, from: registered).client_id
         // 4. ログインの画面
         let verifier = MCPWire.randomText(), state = MCPWire.randomText(16)
-        var parts = URLComponents(url: authorize, resolvingAgainstBaseURL: false)
-        parts?.queryItems = (parts?.queryItems ?? []) + [
+        guard var parts = URLComponents(url: authorize, resolvingAgainstBaseURL: false) else { throw MCPFailure.badReply }
+        let given = parts.queryItems ?? []
+        parts.queryItems = given + [
             URLQueryItem(name: "response_type", value: "code"),
             URLQueryItem(name: "client_id", value: client),
             URLQueryItem(name: "redirect_uri", value: redirect),
@@ -444,7 +445,7 @@ enum MCPLogin {
             URLQueryItem(name: "state", value: state),
             URLQueryItem(name: "resource", value: server.absoluteString),
         ]
-        guard let page = parts?.url else { throw MCPFailure.badReply }
+        guard let page = parts.url else { throw MCPFailure.badReply }
         return Plan(authorize: page, verifier: verifier, state: state, clientID: client, tokenEndpoint: token)
     }
 
