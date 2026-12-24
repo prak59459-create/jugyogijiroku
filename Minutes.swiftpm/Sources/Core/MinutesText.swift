@@ -36,6 +36,9 @@ enum MinutesText {
         }.joined(separator: "\n\n")
     }
 
+    /// [12:34] のような時刻を除いた文
+    static func withoutTimes(_ text: String) -> String { text.replacing(#/\s*[\[【［][0-9:\-–〜~\s]+[\]】］]/#, with: "") }
+
     // MARK: 自分のメモ
 
     static func memo(in body: String) -> String {

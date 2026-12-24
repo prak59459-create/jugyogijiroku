@@ -22,6 +22,8 @@ struct Card: Codable, Equatable, Identifiable, Sendable {
     var mistakes = 0
     /// 最後に間違えた
     var isWrong = false
+    /// 初めて答えた日
+    var begun: Day?
 
     enum Grade: Int, Codable, CaseIterable, Sendable {
         case again, hard, good, easy
@@ -38,6 +40,7 @@ struct Card: Codable, Equatable, Identifiable, Sendable {
 
     /// 答えた結果から、次に出す日を決める（SuperMemo 2 のやり方を少し簡単にしたもの）
     mutating func review(_ grade: Grade, on today: Day) {
+        if reviews == 0 { begun = today }
         reviews += 1
         switch grade {
         case .again:
@@ -67,6 +70,32 @@ struct Card: Codable, Equatable, Identifiable, Sendable {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in front.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
         return "\(minutesId.prefix(40))-card-\(String(hash, radix: 16))"
+    }
+}
+
+/// 今日の復習に出すカードを選ぶ
+enum ReviewPlan {
+    /// 前に答えて今日までに見直すカードを、古いものから。その後に、まだ答えていないカードを、新しい授業のものから。
+    /// 授業のたびにカードが増えて終わらなくならないように、初めて答えるカードは 1 日に limit 枚までにする。
+    /// - Parameter dates: 授業の日
+    static func today(_ cards: [Card], dates: [String: Day], on today: Day, new limit: Int) -> [Card] {
+        var again: [Card] = [], fresh: [String: [Card]] = [:], left = limit
+        for card in cards {
+            if card.begun == today { left -= 1 }
+            if card.reviews == 0 {
+                fresh[card.minutesId, default: []].append(card)
+            } else if card.isDue(on: today) {
+                again.append(card)
+            }
+        }
+        again.sort { ($0.due ?? today, $0.id) < ($1.due ?? today, $1.id) }
+        for id in fresh.keys.sorted(by: { (dates[$0] ?? .distantPast, $0) > (dates[$1] ?? .distantPast, $1) }) where left > 0 {
+            // 授業に出てきた順
+            let chosen = (fresh[id] ?? []).sorted { ($0.time ?? .infinity, $0.id) < ($1.time ?? .infinity, $1.id) }.prefix(left)
+            again += chosen
+            left -= chosen.count
+        }
+        return again
     }
 }
 
@@ -152,11 +181,6 @@ final class StudyStore {
     }
 
     func absorb(_ other: StudyData) throws { try change { $0.merge(other) } }
-
-    func cards(due today: Day, subject: String? = nil) -> [Card] {
-        data.cards.values.filter { $0.isDue(on: today) && (subject == nil || $0.subject == subject) }
-            .sorted { ($0.due ?? .distantPast, $0.id) < ($1.due ?? .distantPast, $1.id) }
-    }
 }
 
 extension Day {
@@ -182,7 +206,7 @@ enum CardMaker {
             if termHeadings.contains(section.heading) {
                 for line in section.lines {
                     let note = NoteLine(line)
-                    let text = note.text.replacing(#/\s*[\[【［][0-9:\-–〜~\s]+[\]】］]/#, with: "").replacing("**", with: "")
+                    let text = MinutesText.withoutTimes(note.text).replacing("**", with: "")
                     guard let match = text.firstMatch(of: #/^(.{1,40}?)\s*[:：]\s*(.+)$/#) else { continue }
                     add(String(match.1), String(match.2), time: note.times.first, english: section.heading == "単語・熟語")
                 }
@@ -244,14 +268,15 @@ enum Quiz {
 
     /// cards から count 問を作る。ほかの答えは、同じ科目のほかのカードから選ぶ。
     static func make(from cards: [Card], pool: [Card], count: Int = 10, seed: UInt64 = UInt64(Date().timeIntervalSince1970)) -> [Question] {
-        var generator = Mixer(seed: seed)
-        let chosen = cards.shuffled(using: &generator).prefix(count)
-        return chosen.compactMap { card in
-            let others = Set(pool.filter { $0.subject == card.subject && $0.back != card.back && $0.isEnglish == card.isEnglish }.map(\.back))
-            let wrong = Array(others).sorted().shuffled(using: &generator).prefix(3)
-            guard wrong.count == 3 else { return nil }
-            return Question(card: card, choices: (Array(wrong) + [card.back]).shuffled(using: &generator))
+        func kind(_ card: Card) -> String { "\(card.subject)|\(card.isEnglish)" }
+        let answers = Dictionary(grouping: pool, by: kind).mapValues { Set($0.map(\.back)).sorted() }
+        var generator = Mixer(seed: seed), questions: [Question] = []
+        for card in cards.shuffled(using: &generator) where questions.count < count {
+            let wrong = (answers[kind(card)] ?? []).filter { $0 != card.back }.shuffled(using: &generator).prefix(3)
+            guard wrong.count == 3 else { continue }
+            questions.append(Question(card: card, choices: (Array(wrong) + [card.back]).shuffled(using: &generator)))
         }
+        return questions
     }
 
     /// 決まった並びの乱数（同じ seed なら、同じ問題になる）
@@ -349,6 +374,17 @@ enum StudyPrompts {
                 : "次の文を、理由や例も入れて、くわしく説明してください。\n\n\(line)")
     }
 
+    /// 質問の言葉が多く出てくる授業。同じくらいなら、新しい方から。
+    static func lessons(for question: String, in minutes: [Minutes], limit: Int = 5) -> [Minutes] {
+        let words = Set(Letters.runs(of: question).filter { $0.count >= 2 })
+        let scored = minutes.map { item -> (minutes: Minutes, count: Int) in
+            let text = [item.title, item.body, item.subject, item.date.label].joined(separator: "\n")
+            return (minutes: item, count: words.filter { text.contains($0) }.count)
+        }
+        let found = scored.filter { $0.count > 0 }.sorted { ($0.count, $0.minutes.date) > ($1.count, $1.minutes.date) }
+        return found.prefix(limit).map(\.minutes)
+    }
+
     /// 質問の言葉が多く出てくる発言
     static func related(_ question: String, in utterances: [Utterance], limit: Int) -> [Utterance] {
         let words = Set(Letters.runs(of: question).filter { $0.count >= 2 })
@@ -367,7 +403,7 @@ enum Narration {
         for section in MinutesText.sections(of: minutes.body) where section.heading != SubjectTemplate.memo {
             if !section.heading.isEmpty { lines.append(section.heading) }
             for line in section.lines where !line.trimmingCharacters(in: .whitespaces).isEmpty && !MinutesText.isTableRow(line) {
-                let text = NoteLine(line).text.replacing(#/\s*[\[【［][0-9:\-–〜~\s]+[\]】］]/#, with: "").replacing("**", with: "")
+                let text = MinutesText.withoutTimes(NoteLine(line).text).replacing("**", with: "")
                 lines.append(text)
             }
         }

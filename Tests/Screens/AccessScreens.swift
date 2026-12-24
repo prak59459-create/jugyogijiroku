@@ -111,7 +111,7 @@ final class AccessScreens: ScreenTest {
         launch()
         var found: [String: [String: CGFloat]] = [:]
         func collect(_ page: String) throws {
-            photo("size-\(size.dropFirst(22))-\(page)")
+            photo("size-\(size.dropFirst(23))-\(page)")
             for screen in 0..<screens {
                 if screen > 0 { app.swipeUp() }
                 found[page, default: [:]].merge(heights(in: try app.snapshot())) { max($0, $1) }

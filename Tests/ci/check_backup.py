@@ -9,7 +9,7 @@ app, copy = Path(sys.argv[1]), Path(sys.argv[2])
 folders = {
     "議事録": (app / "Documents/Minutes", ["*.md"]),
     "録音": (app / "Documents/Recordings", ["*/lesson.json", "*/transcript.json", "*/thinking.txt", "*/audio.m4a", "*/audio.caf"]),
-    "データ": (app / "Library/Application Support/Minutes", ["settings.json", "homework.json", "names.json", "typing.json", "AI/*.json"]),
+    "データ": (app / "Library/Application Support/Minutes", ["settings.json", "homework.json", "names.json", "typing.json", "study.json", "extras.json", "AI/*.json", "Attachments/*/*"]),
 }
 
 

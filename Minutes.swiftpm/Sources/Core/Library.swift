@@ -86,18 +86,21 @@ final class Library {
     private func loadMinutes() throws {
         let keys: [URLResourceKey] = [.contentModificationDateKey]
         let urls = try FileManager.default.contentsOfDirectory(at: minutesFolder, includingPropertiesForKeys: keys)
-        func modified(_ url: URL) -> Date {
-            (try? url.resourceValues(forKeys: Set(keys)))?.contentModificationDate ?? .distantPast
+        let dated = urls.filter { $0.pathExtension == "md" }.map { url -> (url: URL, date: Date) in
+            (url, (try? url.resourceValues(forKeys: Set(keys)))?.contentModificationDate ?? .distantPast)
         }
+        var found = minutes, places = files
         // 古い順に読み、同じ id が2つあれば新しい方を使う
-        for url in urls.filter({ $0.pathExtension == "md" }).sorted(by: { modified($0) < modified($1) }) {
+        for (url, _) in dated.sorted(by: { $0.date < $1.date }) {
             guard let text = try? String(contentsOf: url, encoding: .utf8), let item = MarkdownFile.minutes(from: text) else {
                 unreadable.append(url.lastPathComponent)
                 continue
             }
-            minutes[item.id] = item
-            files[item.id] = url
+            found[item.id] = item
+            places[item.id] = url
         }
+        minutes = found
+        files = places
     }
 
     /// 保存先から戻ったファイルを読み、宿題と名前も戻す。同じものがあれば、今ある方を使う。

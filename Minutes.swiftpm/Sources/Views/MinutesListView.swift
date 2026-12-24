@@ -136,7 +136,9 @@ struct MinutesListView: View {
         // 入力の途中では探さない
         try? await Task.sleep(for: .milliseconds(250))
         if Task.isCancelled { return }
-        var found = model.library.minutes.compactMapValues { Search.find(terms, in: $0) }
+        let minutes = model.library.minutes
+        var found = await Task.detached(priority: .userInitiated) { minutes.compactMapValues { Search.find(terms, in: $0) } }.value
+        if Task.isCancelled { return }
         // 板書やプリントの写真、PDF、手書きの文字
         for (id, items) in model.attachments.items where found[id] == nil {
             let text = AttachmentText.searchable(items)
@@ -244,7 +246,7 @@ private struct EntryRow: View {
             }
             .font(.subheadline)
             let isShut = model.isShut(entry.id)
-            Text(isShut ? "鍵のかかった授業" : entry.title.isEmpty ? "（題名なし）" : entry.title).font(.headline)
+            Text(entry.title.isEmpty ? "（題名なし）" : entry.title).font(.headline)
             if isShut {
                 Label("開くまで、中身は出しません", systemImage: "lock.fill").font(.subheadline).foregroundStyle(.secondary)
             } else if let hit {

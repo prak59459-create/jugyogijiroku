@@ -68,11 +68,25 @@ final class AppLock {
 }
 
 extension AppModel {
+    /// 鍵のかかった授業の、題名の代わり
+    static let shutTitle = "鍵のかかった授業"
+
     /// 鍵がかかっていて、まだ開けていない授業
     func isShut(_ id: String) -> Bool { extras[id].locked == true && !lock.opened.contains(id) }
 
     /// 鍵のかかっていない議事録。探したり集めたりする時は、ここから見る。
     var readableMinutes: [Minutes] { library.minutes.values.filter { !isShut($0.id) } }
+
+    /// 鍵のかかっていない授業のカード
+    var readableCards: [Card] { study.data.cards.values.filter { !isShut($0.minutesId) } }
+
+    /// 今日の復習に出すカード
+    func cardsForToday(_ today: Day) -> [Card] {
+        ReviewPlan.today(readableCards, dates: library.minutes.mapValues(\.date), on: today, new: settings.newCards)
+    }
+
+    /// 画面に出す題名。鍵がかかっていれば、題名も隠す。
+    func title(of minutes: Minutes) -> String { isShut(minutes.id) ? AppModel.shutTitle : minutes.title.isEmpty ? "（題名なし）" : minutes.title }
 
     func setLocked(_ id: String, _ isLocked: Bool) {
         attempt { try extras.change(id) { $0.locked = isLocked ? true : nil } }

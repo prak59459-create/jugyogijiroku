@@ -154,6 +154,8 @@ struct AppSettings: Codable, Equatable {
     var onlyWhileCharging = false
     /// 授業からこの日数がたったら、音声を消す。0 なら消さない。
     var audioDays = 0
+    /// 1 日に新しく出すカードの数
+    var newCards = 20
 
     var serverURL: URL?
     var deviceID: String?
@@ -206,6 +208,7 @@ extension AppSettings {
         try read(.dimsWhenIdle, &dimsWhenIdle)
         try read(.onlyWhileCharging, &onlyWhileCharging)
         try read(.audioDays, &audioDays)
+        try read(.newCards, &newCards)
         serverURL = try fields.decodeIfPresent(URL.self, forKey: .serverURL)
         deviceID = try fields.decodeIfPresent(String.self, forKey: .deviceID)
     }
@@ -255,6 +258,7 @@ extension AppSettings {
         take(\.dimsWhenIdle)
         take(\.onlyWhileCharging)
         take(\.audioDays)
+        take(\.newCards)
         take(\.serverURL)
     }
 }

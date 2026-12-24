@@ -155,19 +155,24 @@ enum ExamDates {
         var text: String
     }
 
-    /// 議事録の「テスト範囲」に書かれた日付のうち、今日より後のもの。同じ科目の同じ日は 1 つにする。
-    static func upcoming(_ minutes: [Minutes], from today: Day) -> [Exam] {
-        var exams: [Exam] = []
-        for item in minutes {
-            let lines = MinutesText.sections(of: item.body).first { $0.heading == SubjectTemplate.exam }?.lines ?? []
-            for line in lines {
-                let text = NoteLine(line).text
-                guard let match = text.firstMatch(of: #/[0-9]{4}-[0-9]{2}-[0-9]{2}/#), let day = Day(String(match.0)), day >= today else { continue }
-                if !exams.contains(where: { $0.subject == item.subject && $0.day == day }) { exams.append(Exam(subject: item.subject, day: day, text: text)) }
-            }
+    /// 議事録の「テスト範囲」に書かれた日付
+    static func written(in minutes: Minutes) -> [Exam] {
+        let lines = MinutesText.sections(of: minutes.body).first { $0.heading == SubjectTemplate.exam }?.lines ?? []
+        return lines.compactMap { line -> Exam? in
+            let text = NoteLine(line).text
+            guard let match = text.firstMatch(of: #/[0-9]{4}-[0-9]{2}-[0-9]{2}/#), let day = Day(String(match.0)) else { return nil }
+            return Exam(subject: minutes.subject, day: day, text: text)
         }
-        return exams.sorted { ($0.day, $0.subject) < ($1.day, $1.subject) }
     }
+
+    /// 今日より後のもの。同じ科目の同じ日は 1 つにする。
+    static func upcoming(_ exams: [Exam], from today: Day) -> [Exam] {
+        var found: [Exam] = []
+        for exam in exams where exam.day >= today && !found.contains(where: { $0.subject == exam.subject && $0.day == exam.day }) { found.append(exam) }
+        return found.sorted { ($0.day, $0.subject) < ($1.day, $1.subject) }
+    }
+
+    static func upcoming(_ minutes: [Minutes], from today: Day) -> [Exam] { upcoming(minutes.flatMap(written), from: today) }
 }
 
 /// 時間割の写真から読んだ文字を、表に並べる

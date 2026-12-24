@@ -21,6 +21,8 @@ final class AppModel {
     /// 先生ごとに覚えた声と言葉
     let teachers: TeacherStore
     let meaning = MeaningIndex()
+    /// 全部の授業から集めること
+    @ObservationIgnored let index = LessonIndex()
     let recorder: Recorder
     /// 議事録を書くモデル。どちらを使うかは設定で選ぶ。
     private let bonsai: ModelStore
@@ -552,13 +554,16 @@ final class AppModel {
         var date: Day
         var period: Int?
         var subject: String
-        /// 議事録がまだなければ空
+        /// 議事録がまだなければ空。鍵がかかっていれば、題名の代わり。
         var title: String
     }
 
     /// 新しい日付から。同じ日は時限の順。
     var entries: [Entry] {
-        let written = library.minutes.values.map { Entry(id: $0.id, date: $0.date, period: $0.period, subject: $0.subject, title: $0.title) }
+        let written = library.minutes.values.map { minutes -> Entry in
+            let title = isShut(minutes.id) ? AppModel.shutTitle : minutes.title
+            return Entry(id: minutes.id, date: minutes.date, period: minutes.period, subject: minutes.subject, title: title)
+        }
         let unwritten = lessons.lessons.values.filter { library.minutes[$0.id] == nil && $0.id != recorder.lesson?.id }
             .map { Entry(id: $0.id, date: $0.date, period: $0.period, subject: $0.subject, title: "") }
         return (written + unwritten).sorted { a, b in
@@ -640,9 +645,9 @@ final class AppModel {
     }
 
     /// まだカードにしていない議事録から、カードを作る
-    func refreshCards() {
-        let cards = library.minutes.values.filter { !MinutesDigest.isDigest($0.id) }.flatMap(CardMaker.cards(from:))
-        attempt { try study.add(cards) }
+    func refreshCards() async {
+        let cards = await index.cards(in: library.minutes.values.filter { !MinutesDigest.isDigest($0.id) })
+        if !Task.isCancelled { attempt { try study.add(cards) } }
     }
 
     // MARK: 議事録

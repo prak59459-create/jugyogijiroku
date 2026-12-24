@@ -52,6 +52,27 @@ import Testing
         #expect(card.interval == 3 && !card.isWrong)
     }
 
+    /// 前に答えたカードは全部、新しいカードは新しい授業から決めた数まで出す
+    @Test func choosesCardsForToday() {
+        let today = day("2027-04-20"), dates = ["old": day("2027-04-12"), "new": day("2027-04-19")]
+        var cards = (0..<3).map { Card(id: "old\($0)", minutesId: "old", subject: "理科", front: "\($0)", back: "", time: Double(30 - $0)) }
+        cards += (0..<3).map { Card(id: "new\($0)", minutesId: "new", subject: "理科", front: "\($0)", back: "", time: Double(30 - $0)) }
+        func chosen(_ limit: Int) -> [String] { ReviewPlan.today(cards, dates: dates, on: today, new: limit).map(\.id) }
+        #expect(chosen(4) == ["new2", "new1", "new0", "old2"])
+        // 前に答えたカードを、先に出す
+        cards[0].review(.good, on: day("2027-04-15"))
+        cards[1].review(.good, on: day("2027-04-13"))
+        #expect(chosen(1) == ["old1", "old0", "new2"])
+        // 今日はじめて答えた分は、数に入れる
+        cards[5].review(.easy, on: today)
+        #expect(cards[5].begun == today && chosen(1) == ["old1", "old0"] && chosen(2) == ["old1", "old0", "new1"])
+        // 「もう一度」のカードは、今日のうちにまた出す
+        cards[4].review(.again, on: today)
+        #expect(chosen(2) == ["old1", "old0", "new1"])
+        cards[4].review(.good, on: today)
+        #expect(chosen(2) == ["old1", "old0"])
+    }
+
     @Test func makesQuizzes() {
         let pool = (1...6).map { Card(id: "c\($0)", minutesId: "m", subject: "理科", front: "問い\($0)", back: "答え\($0)") }
             + [Card(id: "e", minutesId: "m", subject: "英語", front: "light", back: "光", isEnglish: true)]
@@ -95,6 +116,20 @@ import Testing
         #expect(mine.results.count == 1)
     }
 
+    /// 質問の言葉が多い授業から選び、同じなら新しい方を先にする
+    @Test func choosesLessonsToRead() {
+        func lesson(_ id: String, _ date: String, _ subject: String, _ body: String) -> Minutes {
+            Minutes(id: id, date: day(date), period: 1, subject: subject, title: "", body: body)
+        }
+        let all = [
+            lesson("a", "2027-04-12", "理科", "- 光の屈折"), lesson("b", "2027-04-14", "理科", "- 凸レンズ"),
+            lesson("c", "2027-04-13", "社会", "- 荘園"), lesson("d", "2027-04-15", "理科", "- 音の速さ"),
+        ]
+        #expect(StudyPrompts.lessons(for: "理科の屈折とは", in: all).map(\.id) == ["a", "d", "b"])
+        #expect(StudyPrompts.lessons(for: "理科の屈折とは", in: all, limit: 1).map(\.id) == ["a"])
+        #expect(StudyPrompts.lessons(for: "関数", in: all).isEmpty)
+    }
+
     @Test func preparesPromptsAndPlayback() {
         let utterances = [Utterance(start: 0, end: 5, text: "今日は屈折です。"), Utterance(start: 30, end: 35, text: "反射の話をします。")]
         #expect(StudyPrompts.related("屈折とは何ですか", in: utterances, limit: 5).map(\.start) == [0])
@@ -122,6 +157,6 @@ import Testing
         try store.change { $0.cards["c"]?.review(.good, on: day("2027-04-12")) }
         let again = StudyStore(data: folder.url)
         #expect(again.data.cards["c"]?.reviews == 1)
-        #expect(again.cards(due: day("2027-04-12")).isEmpty && again.cards(due: day("2027-04-13")).count == 1)
+        #expect(again.data.cards.values.map { $0.isDue(on: day("2027-04-12")) } == [false] && again.data.cards.values.map { $0.isDue(on: day("2027-04-13")) } == [true])
     }
 }

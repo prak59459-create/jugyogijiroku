@@ -26,6 +26,8 @@ final class BackupScreens: ScreenTest {
         photo("restored")
         open("議事録")
         waitFor(app.staticTexts["墾田永年私財法と荘園復習"].firstMatch)
+        open("勉強")
+        scroll(to: find("label BEGINSWITH %@", "理科のテスト（"))
         open("設定")
         scroll(to: find("label CONTAINS %@", "最後に保存"))
     }

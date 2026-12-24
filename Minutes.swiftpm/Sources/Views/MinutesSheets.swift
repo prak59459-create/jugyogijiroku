@@ -238,7 +238,7 @@ struct DigestSheet: View {
     }
 
     private var candidates: [Minutes] {
-        model.library.minutes.values.filter { $0.subject == subject && !MinutesDigest.isDigest($0.id) }.sorted { $0.date < $1.date }
+        model.readableMinutes.filter { $0.subject == subject && !MinutesDigest.isDigest($0.id) }.sorted { $0.date < $1.date }
     }
 
     private func run() {

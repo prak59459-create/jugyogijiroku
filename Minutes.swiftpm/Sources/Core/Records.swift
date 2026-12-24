@@ -57,7 +57,8 @@ enum Records {
         return ranking(counts, atLeast: 2, limit: limit)
     }
 
-    private static func isTerm(_ run: String) -> Bool {
+    /// 授業の用語らしい言葉か
+    static func isTerm(_ run: String) -> Bool {
         guard run.count >= 2, let first = run.first, !first.isNumber, !everyday.contains(run), !TermExtractor.common.contains(run) else { return false }
         return !run.allSatisfy { $0.isNumber || $0.isPunctuation }
     }

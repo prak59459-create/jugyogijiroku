@@ -16,6 +16,23 @@ import Testing
         #expect(related.first?.shared.contains("屈折") == true)
     }
 
+    /// 録音の時刻、ページの番号、宿題の言葉だけが同じ授業は、関係があるとしない
+    @Test func ignoresTimesAndNumbers() {
+        let light = Minutes(id: "a", date: day("2027-04-12"), period: 2, subject: "理科", title: "光の性質", body: "## 要点\n\n- 光はまっすぐ進む。[28:40]\n\n## 宿題\n\n- [ ] ワークの24ページ [40:10]")
+        let field = Minutes(id: "b", date: day("2027-04-12"), period: 1, subject: "社会", title: "墾田永年私財法", body: "## 要点\n\n- 743年に出た。[28:40][40:10]\n\n## 宿題\n\n- [ ] ワークの24ページ")
+        #expect(RelatedLessons.related(to: light, in: [light, field]).isEmpty)
+        #expect(RelatedLessons.terms(of: Minutes(id: "c", date: day("2027-04-12"), period: 1, subject: "数学", title: "2次関数のグラフ", body: "- 頂点は142ページ")) == ["2次関数", "グラフ", "頂点"])
+    }
+
+    /// 裏で探す方は、議事録が変わったら数え直す
+    @Test func remembersTerms() async {
+        let index = LessonIndex()
+        #expect(await index.related(to: minutes[0], in: minutes) == RelatedLessons.related(to: minutes[0], in: minutes))
+        var changed = minutes
+        changed[2].body = "## 要点\n\n- 光の屈折と入射角のグラフ。"
+        #expect(await index.related(to: minutes[0], in: changed).map(\.id).sorted() == ["b", "c"])
+    }
+
     @Test func buildsTermIndex() {
         let index = TermIndex.build(terms: ["屈折", "焦点", "光合成", "x"], minutes: minutes)
         #expect(index.map(\.term).sorted() == ["屈折", "焦点"])

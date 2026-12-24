@@ -76,11 +76,12 @@ final class ExtrasStore {
 
 /// 関係のある授業。同じ言葉がたくさん出てくる授業を探す。
 enum RelatedLessons {
-    /// 議事録の中の、漢字・カタカナ・英字の言葉
+    /// 議事録の中の用語。録音の時刻、ページの番号、「宿題」のような言葉は、関係のない授業にも出てくるので使わない。
     static func terms(of minutes: Minutes) -> Set<String> {
         let text = MinutesText.sections(of: minutes.body).filter { $0.heading != SubjectTemplate.supplement && $0.heading != SubjectTemplate.memo }
             .flatMap(\.lines).joined(separator: "\n")
-        return Set(Letters.runs(of: minutes.title + "\n" + text).filter { $0.count >= 2 && !TermExtractor.common.contains($0) })
+        // 「2次関数」は使い、「24ページ」は使わない
+        return Set(Letters.runs(of: minutes.title + "\n" + MinutesText.withoutTimes(text)).filter { run in Records.isTerm(String(run.drop { $0.isNumber })) })
     }
 
     struct Related: Identifiable, Equatable, Sendable {
@@ -91,11 +92,11 @@ enum RelatedLessons {
         var id: String { minutes.id }
     }
 
-    static func related(to minutes: Minutes, in all: [Minutes], limit: Int = 5) -> [Related] {
-        let mine = terms(of: minutes)
+    static func related(to minutes: Minutes, in all: [Minutes], limit: Int = 5, terms: (Minutes) -> Set<String> = RelatedLessons.terms) -> [Related] {
+        let mine = terms(minutes)
         guard !mine.isEmpty else { return [] }
         let scored = all.filter { $0.id != minutes.id && !MinutesDigest.isDigest($0.id) }.map { other -> Related in
-            let theirs = terms(of: other), shared = mine.intersection(theirs)
+            let theirs = terms(other), shared = mine.intersection(theirs)
             let score = Double(shared.count) / Double(max(mine.union(theirs).count, 1)) + (other.subject == minutes.subject ? 0.05 : 0)
             let words = shared.sorted { ($0.count, $0) > ($1.count, $1) }
             return Related(minutes: other, shared: Array(words.prefix(5)), score: score)

@@ -70,7 +70,7 @@ private struct SnapshotDetail: View {
                     if item.isGone { Text("消した").foregroundStyle(.red) }
                 }
                 .font(.subheadline)
-                Text(item.minutes.title.isEmpty ? "（題名なし）" : item.minutes.title).font(.headline)
+                Text(model.title(of: item.minutes)).font(.headline)
             }
             Spacer(minLength: 0)
             Button("戻す") {

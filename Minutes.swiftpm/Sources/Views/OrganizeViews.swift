@@ -172,8 +172,8 @@ struct TermIndexPage: View {
         }
         .navigationTitle("用語の索引")
         .task {
-            let terms = model.settings.glossary.entries.map(\.word) + model.study.data.cards.values.map(\.front).filter { $0.count <= 12 }
-            let minutes = Array(model.library.minutes.values)
+            let terms = model.settings.glossary.entries.map(\.word) + model.readableCards.map(\.front).filter { $0.count <= 12 }
+            let minutes = model.readableMinutes
             entries = await Task.detached(priority: .userInitiated) { TermIndex.build(terms: terms, minutes: minutes) }.value
         }
     }
@@ -235,13 +235,14 @@ struct BulkEditor: View {
 struct RelatedList: View {
     let minutes: Minutes
     @Environment(AppModel.self) private var model
+    @State private var related: [RelatedLessons.Related] = []
 
     var body: some View {
-        let related = RelatedLessons.related(to: minutes, in: model.readableMinutes)
-        if !related.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+        let shown = related.filter { !model.isShut($0.id) }
+        VStack(alignment: .leading, spacing: 8) {
+            if !shown.isEmpty {
                 Text("関係のある授業").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                ForEach(related) { item in
+                ForEach(shown) { item in
                     Button { model.open(item.minutes.id) } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(item.minutes.date.label) \(item.minutes.subject) \(item.minutes.title)")
@@ -251,6 +252,10 @@ struct RelatedList: View {
                     .buttonStyle(.plain)
                 }
             }
+        }
+        .task(id: minutes) {
+            let found = await model.index.related(to: minutes, in: model.readableMinutes)
+            if !Task.isCancelled { related = found }
         }
     }
 }
@@ -310,7 +315,11 @@ struct QuickAskSheet: View {
     private func ask() {
         let today = Day()
         let parsed = QuickAnswer.parse(question, subjects: model.settings.subjects, today: today)
-        answer = QuickAnswer.answer(parsed, homework: Array(model.library.homework.values), minutes: model.readableMinutes,
-                                    timetable: model.settings.timetable, today: today)
+        let homework = Array(model.library.homework.values), minutes = model.readableMinutes, timetable = model.settings.timetable
+        Task {
+            answer = await Task.detached(priority: .userInitiated) {
+                QuickAnswer.answer(parsed, homework: homework, minutes: minutes, timetable: timetable, today: today)
+            }.value
+        }
     }
 }

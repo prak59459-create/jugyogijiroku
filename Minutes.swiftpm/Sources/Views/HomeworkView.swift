@@ -5,6 +5,8 @@ struct HomeworkView: View {
     @State private var editing: Homework?
     @State private var adding: Homework?
     @State private var showsHistory = false
+    /// 議事録に書かれたテストの日
+    @State private var exams: [ExamDates.Exam] = []
 
     var body: some View {
         let today = Day()
@@ -63,6 +65,10 @@ struct HomeworkView: View {
                 CalendarEditor(title: "\(item.subject)の宿題: \(item.text)", day: item.due ?? Day(), note: item.text) { adding = nil }
             }
             .sheet(isPresented: $showsHistory) { FinishedHomework() }
+            .task(id: model.library.minutes) {
+                let found = await model.index.exams(in: Array(model.library.minutes.values))
+                if !Task.isCancelled { exams = found }
+            }
         }
     }
 
@@ -71,10 +77,10 @@ struct HomeworkView: View {
         let homework = model.library.homework.values.filter { !$0.done }.compactMap { item in
             item.due.map { CalendarFile.Event(id: item.id, day: $0, title: "\(item.subject)の宿題: \(item.text)") }
         }
-        let exams = ExamDates.upcoming(Array(model.library.minutes.values), from: Day()).map { exam in
+        let tests = ExamDates.upcoming(exams, from: Day()).map { exam in
             CalendarFile.Event(id: "exam-\(exam.subject)-\(exam.day)", day: exam.day, title: "\(exam.subject)のテスト", note: exam.text)
         }
-        return homework + exams
+        return homework + tests
     }
 
     private func setProgress(_ item: Homework, _ value: Int) {

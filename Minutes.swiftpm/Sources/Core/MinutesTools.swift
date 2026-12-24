@@ -73,7 +73,7 @@ struct SpokenWords: Sendable {
 
     /// 行の言葉のうち、授業の中の 1 つの所に出てくるものの割合（0 から 1）。短くて分からない行は 1。
     func support(of line: String) -> Double {
-        let content = NoteLine(line).text.replacing(#/[\[【［][0-9:\-–〜~\s]+[\]】］]/#, with: "")
+        let content = MinutesText.withoutTimes(NoteLine(line).text)
         let pairs = SourceFinder.bigrams(content)
         guard pairs.count >= 4 else { return 1 }
         // それぞれの発言から始まる 4 つの発言に、行の言葉がいくつあるか

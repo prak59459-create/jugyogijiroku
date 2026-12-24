@@ -96,6 +96,16 @@ for text, days in [("ワークの24ページから26ページ", 6), ("実験レ�
 homework["english1"] = {"subject": "英語", "text": "単語テストの直し", "due": str(today - timedelta(days=1)), "done": False}
 write(data / "homework.json", homework)
 
+# 勉強のカード。前に答えたもの、間違えたもの、まだ答えていないもの
+cards = {}
+for n, (front, meaning) in enumerate([("光の直進", "光がまっすぐ進むこと"), ("乱反射", "いろいろな方向に反射すること"), ("屈折", "光が境目で折れ曲がること"),
+                                      ("全反射", "光が外に出ずに全部反射すること"), ("法線", "面に垂直な線")]):
+    answered = {"due": str(today), "interval": 1, "reviews": 1} if n < 2 else {"interval": 0, "reviews": 0}
+    cards[f"science1-card-demo{n}"] = {"id": f"science1-card-demo{n}", "minutesId": "science1", "subject": "理科", "front": front, "back": meaning,
+                                       "isEnglish": False, "ease": 2.5, "mistakes": 0, "isWrong": n == 1, **answered}
+results = [{"date": str(yesterday), "subject": "理科", "total": 10, "correct": 7}, {"date": str(yesterday), "subject": "英語", "total": 10, "correct": 4}]
+write(data / "study.json", {"cards": cards, "results": results, "plans": []})
+
 # 録音と文字起こし
 utterances = [
     (0, "teacher", "はい、じゃあ始めます。今日は教科書の142ページ、光の性質に入ります。"),

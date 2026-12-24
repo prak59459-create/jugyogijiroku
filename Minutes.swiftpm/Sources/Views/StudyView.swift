@@ -6,8 +6,9 @@ struct StudyView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let today = Day(), cards = Array(model.study.data.cards.values)
-        let due = cards.filter { $0.isDue(on: today) }, wrong = cards.filter(\.isWrong)
+        @Bindable var model = model
+        let today = Day(), cards = model.readableCards
+        let due = model.cardsForToday(today), wrong = cards.filter(\.isWrong)
         NavigationStack {
             List {
                 Section {
@@ -21,6 +22,7 @@ struct StudyView: View {
                         LabeledContent("間違えた問題だけ", value: "\(wrong.count)枚")
                     }
                     .disabled(wrong.isEmpty)
+                    Stepper("新しいカードは1日\(model.settings.newCards)枚まで", value: $model.settings.newCards, in: 5...100, step: 5)
                 } header: {
                     Text("覚える")
                 } footer: {
@@ -48,14 +50,15 @@ struct StudyView: View {
                 }
             }
             .navigationTitle("勉強")
-            .task { model.refreshCards() }
+            .task { await model.refreshCards() }
         }
     }
 }
 
 /// 一問一答を 1 枚ずつめくる。書いて答えると、AI が見る。
 struct ReviewSession: View {
-    let cards: [Card]
+    /// 始めた時のカード。答えたカードは「今日の復習」から外れるので、途中で並びが変わらないように持っておく。
+    @State private var cards: [Card]
     @Environment(AppModel.self) private var model
     @State private var index = 0
     @State private var shows = false
@@ -64,12 +67,14 @@ struct ReviewSession: View {
     @State private var feedback: String?
     @State private var isGrading = false
 
+    init(cards: [Card]) { _cards = State(initialValue: cards) }
+
     var body: some View {
         VStack(spacing: 24) {
             if index < cards.count {
                 let card = cards[index]
                 Text("\(index + 1) / \(cards.count)").foregroundStyle(.secondary)
-                Text(card.front).font(.title.bold()).multilineTextAlignment(.center)
+                Text(card.front).font(.title.bold()).multilineTextAlignment(.center).accessibilityIdentifier("question")
                 if writes {
                     TextField("答えを書く", text: $answer, axis: .vertical).lineLimit(2...6).textFieldStyle(.roundedBorder)
                     Button("AI に見てもらう") { grade(card) }.buttonStyle(.bordered).disabled(answer.isEmpty || isGrading)
@@ -96,15 +101,14 @@ struct ReviewSession: View {
                 ContentUnavailableView("終わりました", systemImage: "checkmark.circle", description: Text("\(cards.count)枚を見ました。"))
             }
         }
-        .padding(32)
-        .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Paper.page)
+        .cardPage()
         .navigationTitle("復習")
     }
 
     private func review(_ card: Card, _ grade: Card.Grade) {
         model.attempt { try model.study.change { $0.cards[card.id]?.review(grade, on: Day()) } }
+        // 「もう一度」のカードは、終わりにもう一度出す
+        if grade == .again { cards.append(card) }
         index += 1
         shows = false
         answer = ""
@@ -112,16 +116,30 @@ struct ReviewSession: View {
     }
 
     private func grade(_ card: Card) {
+        let asked = index
         isGrading = true
         Task {
+            let result: String
             do {
-                feedback = try await model.processor.ask(StudyPrompts.grade(question: card.front, reference: card.back, answer: answer), limit: 300)
+                result = try await model.processor.ask(StudyPrompts.grade(question: card.front, reference: card.back, answer: answer), limit: 300)
             } catch {
-                feedback = error.localizedDescription
+                result = error.localizedDescription
             }
             isGrading = false
+            // 待たずに次のカードへ進んでいたら、出さない
+            guard index == asked else { return }
+            feedback = result
             shows = true
         }
+    }
+}
+
+private extension View {
+    /// カードを画面の真ん中に置く。文字を大きくして入りきらない時は、下へ送って読める。
+    func cardPage() -> some View {
+        ScrollView { padding(32).frame(maxWidth: 720).frame(maxWidth: .infinity) }
+            .defaultScrollAnchor(.center, for: .alignment)
+            .background(Paper.page)
     }
 }
 
@@ -131,14 +149,14 @@ private struct QuizSetup: View {
     @State private var subject = ""
 
     var body: some View {
-        let pool = Array(model.study.data.cards.values)
+        let pool = model.readableCards
         Form {
             Picker("科目", selection: $subject) {
                 Text("全科目").tag("")
                 ForEach(model.settings.subjects, id: \.self) { Text($0).tag($0) }
             }
             NavigationLink("10問の小テストを始める") {
-                QuizSession(questions: Quiz.make(from: pool.filter { subject.isEmpty || $0.subject == subject }, pool: pool), subject: subject)
+                QuizSession(cards: pool.filter { subject.isEmpty || $0.subject == subject }, pool: pool, subject: subject)
             }
         }
         .navigationTitle("4択の小テスト")
@@ -146,26 +164,33 @@ private struct QuizSetup: View {
 }
 
 private struct QuizSession: View {
-    let questions: [Quiz.Question]
+    let cards: [Card]
+    let pool: [Card]
     let subject: String
     @Environment(AppModel.self) private var model
+    /// 始めた時に作る。答えるとカードが変わるので、途中で作り直さない。
+    @State private var questions: [Quiz.Question]?
     @State private var index = 0
     @State private var chosen: String?
     @State private var correct = 0
     @State private var isSaved = false
 
     var body: some View {
+        let questions = self.questions ?? []
         VStack(spacing: 20) {
-            if questions.isEmpty {
+            if self.questions == nil {
+                ProgressView()
+            } else if questions.isEmpty {
                 ContentUnavailableView("問題を作れません", systemImage: "list.bullet.rectangle", description: Text("同じ科目のカードが 4 枚より多く要ります。"))
             } else if index < questions.count {
                 let question = questions[index]
                 Text("\(index + 1) / \(questions.count)").foregroundStyle(.secondary)
-                Text(question.card.front).font(.title2.bold()).multilineTextAlignment(.center)
+                Text(question.card.front).font(.title2.bold()).multilineTextAlignment(.center).accessibilityIdentifier("question")
                 ForEach(question.choices, id: \.self) { choice in
                     Button { choose(choice, question) } label: {
                         Text(choice).frame(maxWidth: .infinity, minHeight: 44)
                     }
+                    .accessibilityIdentifier("choice")
                     .buttonStyle(.bordered)
                     .tint(color(choice, question))
                     .disabled(chosen != nil)
@@ -174,7 +199,7 @@ private struct QuizSession: View {
                     Button("次へ") {
                         index += 1
                         chosen = nil
-                        if index == questions.count { save() }
+                        if index == questions.count { save(questions) }
                     }
                     .buttonStyle(.borderedProminent)
                 }
@@ -182,11 +207,9 @@ private struct QuizSession: View {
                 ContentUnavailableView("\(questions.count)問中 \(correct)問 正解", systemImage: "rosette", description: Text("間違えた問題は、「間違えた問題だけ」で、また出ます。"))
             }
         }
-        .padding(32)
-        .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Paper.page)
+        .cardPage()
         .navigationTitle("小テスト")
+        .onAppear { if self.questions == nil { self.questions = Quiz.make(from: cards, pool: pool) } }
     }
 
     private func color(_ choice: String, _ question: Quiz.Question) -> Color {
@@ -202,7 +225,7 @@ private struct QuizSession: View {
         model.attempt { try model.study.change { $0.cards[question.card.id]?.review(isRight ? .good : .again, on: Day()) } }
     }
 
-    private func save() {
+    private func save(_ questions: [Quiz.Question]) {
         guard !isSaved else { return }
         isSaved = true
         let name = subject.isEmpty ? (questions.first?.card.subject ?? "") : subject
@@ -215,7 +238,7 @@ private struct WordBookPage: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let words = model.study.data.cards.values.filter(\.isEnglish).sorted { $0.front.lowercased() < $1.front.lowercased() }
+        let words = model.readableCards.filter(\.isEnglish).sorted { $0.front.lowercased() < $1.front.lowercased() }
         List(words) { card in
             HStack(alignment: .firstTextBaseline) {
                 Text(card.front).font(.headline)
@@ -262,19 +285,15 @@ private struct AskAllPage: View {
 
     private func ask() {
         isAsking = true
-        let words = Letters.runs(of: question).filter { $0.count >= 2 }
-        let scored = model.readableMinutes.map { minutes -> (Minutes, Int) in
-            let text = minutes.title + minutes.body + minutes.subject + minutes.date.label
-            return (minutes, words.filter { text.contains($0) }.count)
-        }
-        let chosen = scored.filter { $0.1 > 0 }.sorted { ($0.1, $0.0.date) > ($1.1, $1.0.date) }.prefix(5).map { $0.0 }
-        let passages = chosen.map { minutes -> (lesson: String, lines: [String]) in
-            let utterances = model.lessons.transcript(minutes.id)?.utterances ?? []
-            let related = StudyPrompts.related(question, in: utterances, limit: 12).map { "[\(Clock.text($0.start))] \($0.text)" }
-            return ("\(minutes.date) \(minutes.subject) \(minutes.title)", [String(minutes.body.prefix(1500))] + related)
-        }
-        sources = passages.map { $0.lesson }
+        let question = question, all = model.readableMinutes
         Task {
+            let chosen = await Task.detached(priority: .userInitiated) { StudyPrompts.lessons(for: question, in: all) }.value
+            let passages = chosen.map { minutes -> (lesson: String, lines: [String]) in
+                let utterances = model.lessons.transcript(minutes.id)?.utterances ?? []
+                let related = StudyPrompts.related(question, in: utterances, limit: 12).map { "[\(Clock.text($0.start))] \($0.text)" }
+                return ("\(minutes.date) \(minutes.subject) \(minutes.title)", [String(minutes.body.prefix(1500))] + related)
+            }
+            sources = passages.map { $0.lesson }
             do {
                 answer = try await model.processor.ask(StudyPrompts.askAll(question, passages: passages), limit: 600)
             } catch {
@@ -293,9 +312,9 @@ private struct ExamPrepPage: View {
     @State private var from = Day().adding(-30).date
 
     var body: some View {
-        let lessons = model.library.minutes.values
+        let lessons = model.readableMinutes
             .filter { $0.subject == subject && $0.date >= Day(from) && !MinutesDigest.isDigest($0.id) }.sorted { $0.date < $1.date }
-        let ids = Set(lessons.map(\.id)), cards = model.study.data.cards.values.filter { ids.contains($0.minutesId) }
+        let ids = Set(lessons.map(\.id)), cards = model.readableCards.filter { ids.contains($0.minutesId) }
         Form {
             Section {
                 SubjectPicker(subject: $subject)
@@ -308,9 +327,9 @@ private struct ExamPrepPage: View {
                 }
             }
             Section("覚えること（\(cards.count)）") {
-                NavigationLink("範囲のカードで復習する") { ReviewSession(cards: Array(cards)) }.disabled(cards.isEmpty)
+                NavigationLink("範囲のカードで復習する") { ReviewSession(cards: cards) }.disabled(cards.isEmpty)
                 NavigationLink("範囲で 4 択の小テスト") {
-                    QuizSession(questions: Quiz.make(from: Array(cards), pool: Array(model.study.data.cards.values)), subject: subject)
+                    QuizSession(cards: cards, pool: model.readableCards, subject: subject)
                 }
                 .disabled(cards.count < 4)
                 ForEach(cards.prefix(30)) { card in LabeledContent(card.front, value: card.back) }
@@ -342,7 +361,7 @@ private struct PlanRow: View {
             Text("\(plan.subject)のテスト（\(plan.exam.label)）まで、あと\(today.days(until: plan.exam))日").font(.headline)
             if let step {
                 ForEach(plan.steps[step].minutes, id: \.self) { id in
-                    Button(model.library.minutes[id]?.title ?? "議事録") { model.open(id) }
+                    Button(model.library.minutes[id].map { model.title(of: $0) } ?? "議事録") { model.open(id) }
                 }
                 Toggle("今日の分が終わった", isOn: Binding(get: { plan.steps[step].done }, set: { done in
                     model.attempt { try model.study.change { data in
