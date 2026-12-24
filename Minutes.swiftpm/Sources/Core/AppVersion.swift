@@ -3,7 +3,7 @@ import Foundation
 /// アプリの版。GitHub の version.json と比べて、新しい版が出たことを知らせる。
 struct AppVersion: Codable, Equatable, Sendable {
     /// 出すたびに 1 つ増やす。version.json の build も同じにする。
-    static let build = 5
+    static let build = 6
 
     var build: Int
     /// 出した日
@@ -14,7 +14,7 @@ struct AppVersion: Codable, Equatable, Sendable {
     var isNew: Bool { build > AppVersion.build }
 
     private static let place = "https://raw.githubusercontent.com/prak59459-create/jugyogijiroku/main/version.json"
-    /// 新しい版を取るページ
+    /// 新しい版の全部のファイル。ふだんは AppUpdate で、変わったファイルだけを入れる。
     static let zip = URL(string: "https://github.com/prak59459-create/jugyogijiroku/archive/refs/heads/main.zip")!
 
     static func latest(session: URLSession = .shared) async throws -> AppVersion {

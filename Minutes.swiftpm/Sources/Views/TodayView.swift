@@ -240,12 +240,7 @@ private struct Notices: View {
             }
         }
         TiredNotice()
-        if let update = model.update {
-            Notice(icon: "arrow.up.circle", title: "新しい版が出ています", message: news(update)) {
-                Link("新しい版を取る", destination: AppVersion.zip).buttonStyle(.borderedProminent)
-                Button("後で") { model.skipUpdate() }.buttonStyle(.bordered)
-            }
-        }
+        if let update = model.update { UpdateNotice(update: update) }
         if model.transcriber.state != .ready {
             Notice(icon: "waveform", title: "文字起こしのモデルを入れてください", message: "授業の後の文字起こしが正確になります。") {
                 LocalModelStatus(store: model.transcriber)
@@ -272,11 +267,6 @@ private extension Notices {
     var isWeekEnd: Bool {
         let today = Day(), monday = today.adding(-((today.weekday + 5) % 7))
         return [6, 7, 1].contains(today.weekday) && model.library.minutes.values.contains { $0.date >= monday && !MinutesDigest.isDigest($0.id) }
-    }
-
-    func news(_ update: AppVersion) -> String {
-        let changes = update.changes.map { "・\($0)" }.joined(separator: "\n")
-        return "\(changes)\n取った zip を「ファイル」で開き、中の Minutes.swiftpm を Swift Playground で開きます。同じ保存先を選ぶと、前のデータが戻ります。"
     }
 }
 

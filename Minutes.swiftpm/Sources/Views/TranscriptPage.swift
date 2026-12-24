@@ -21,9 +21,9 @@ struct TranscriptView: View {
     var body: some View {
         let isHearing = model.processor.hearing == id
         // 文字にしている間は、できた所から順に出す
-        let new = isHearing ? model.processor.draft?.utterances ?? [] : []
-        let all = new.isEmpty ? transcript?.utterances ?? [] : new
-        let utterances = showsAsides ? all : all.filter { $0.aside != true }
+        let new: [Utterance] = isHearing ? model.processor.draft?.utterances ?? [] : []
+        let all: [Utterance] = new.isEmpty ? transcript?.utterances ?? [] : new
+        let utterances: [Utterance] = showsAsides ? all : all.filter { $0.aside != true }
         let asides = all.filter { $0.aside == true }.count
         let found = marks(in: utterances)
         let topics = new.isEmpty ? transcript?.topics ?? [] : []

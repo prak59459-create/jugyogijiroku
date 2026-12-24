@@ -138,6 +138,11 @@ case $part in
     install
     TEST_RUNNER_RESTORE=1 screens test-without-building -only-testing:Screens/BackupScreens/testRestoring || failed=1
     python3 Tests/ci/check_backup.py "$(data)" "$shared/授業議事録" || failed=1
+
+    echo "----- 新しい版を、「ファイル」の Minutes.swiftpm に入れられるか -----"
+    cp -R Minutes.swiftpm "$shared/"
+    echo '{"build": 999, "date": "2027-01-01", "changes": ["お知らせの試し"]}' > "$(data)/Library/Application Support/Minutes/version.json"
+    screens test-without-building -only-testing:Screens/UpdateScreens || failed=1
     ;;
 esac
 crashes || true

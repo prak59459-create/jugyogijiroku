@@ -6,13 +6,15 @@ import XCTest
 /// データは試験ごとに戻さないので、ほかの試験が見る所は変えない。
 class ScreenTest: XCTestCase {
     private(set) var app: XCUIApplication!
+    /// 試験ごとに足す、起動の時の指定
+    var arguments: [String] { [] }
 
     override func setUp() {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .landscapeLeft
         app = XCUIApplication(bundleIdentifier: "jp.jugyogijiroku.minutes")
         // 最初の案内は出さない
-        app.launchArguments = ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP", "-welcomed", "YES"]
+        app.launchArguments = ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP", "-welcomed", "YES"] + arguments
         launch()
     }
 

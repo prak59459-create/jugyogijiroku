@@ -1,5 +1,5 @@
 #!/bin/bash
-# 型を調べるのに時間がかかる関数と式を並べる
+# 型を調べるのに時間がかかる関数と式を並べる。LIMIT ミリ秒を超える式があれば失敗にする。
 set -euo pipefail
 cd "$(dirname "$0")/../../Minutes.swiftpm"
 module=$(mktemp -d)/module.swift

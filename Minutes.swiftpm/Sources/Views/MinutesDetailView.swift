@@ -39,9 +39,10 @@ private struct MinutesDetail: View {
     @AppStorage("fingerDraws") private var fingerDraws = false
 
     var body: some View {
-        let minutes = model.library.minutes[id]
-        let lesson = model.lessons.lessons[id]
-        let page = chosenPage ?? (model.processor.hearing == id ? .transcript : .minutes)
+        let minutes: Minutes? = model.library.minutes[id]
+        let lesson: Lesson? = model.lessons.lessons[id]
+        let page: Page = chosenPage ?? (model.processor.hearing == id ? .transcript : .minutes)
+        let title: String = minutes?.title ?? lesson?.subject ?? ""
         Group {
             switch page {
             case .minutes: MinutesPage(id: id, minutes: minutes, hidesTerms: hidesTerms, isInking: isInking, fingerDraws: fingerDraws)
@@ -54,7 +55,7 @@ private struct MinutesDetail: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.lessons.audioURL(id) != nil { PlayerBar(id: id) }
         }
-        .navigationTitle(minutes?.title ?? lesson?.subject ?? "")
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) { pagePicker(page) }

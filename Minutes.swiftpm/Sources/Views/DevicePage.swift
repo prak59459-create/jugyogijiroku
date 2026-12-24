@@ -22,9 +22,7 @@ struct DevicePage: View {
                 ForEach(facts, id: \.name) { LabeledContent($0.name, value: $0.value) }
                 Button("新しい版が出ていないか見る") { check() }
                 if isLatest { Label("いちばん新しい版です。", systemImage: "checkmark.circle").foregroundStyle(.secondary) }
-                if let update = model.update {
-                    Link("\(update.date.label)に出た版を取る", destination: AppVersion.zip)
-                }
+                if let update = model.update { UpdateNotice(update: update).listRowInsets(EdgeInsets()) }
             } header: {
                 Text("この iPad とアプリ")
             }

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""コンパイラが型を調べるのに時間がかかる関数と式を並べる。iPad の Swift Playground でのビルドを速くするために使う。
+"""コンパイラが型を調べるのに時間がかかる関数と式を並べ、LIMIT ミリ秒を超える式があれば失敗にする。
 
-usage: build_time.py SWIFTC_ARGS... SOURCES...
+iPad の Swift Playground でのビルドが、また遅くならないようにするためのもの。遅い式は、型を書くか、小さい関数に分ける。
+
+usage: LIMIT=500 build_time.py SWIFTC_ARGS... SOURCES...
 """
 import collections
+import os
 import re
 import subprocess
 import sys
@@ -41,7 +44,11 @@ for (path, _, _), (spent, _) in functions.items():
     folders[path.split("/")[0]] += spent
 print(f"関数 {len(functions)} 個で {sum(files.values()) / 1000:.1f} 秒、式 {len(expressions)} 個で {sum(spent for spent, _ in expressions.values()) / 1000:.1f} 秒")
 show("フォルダ（ミリ秒）", [f"{spent:8.0f} {path}" for path, spent in folders.most_common()], 20)
-show("ファイル（ミリ秒）", [f"{spent:8.0f} {path}" for path, spent in files.most_common()], 40)
+show("ファイル（ミリ秒）", [f"{spent:8.0f} {path}" for path, spent in files.most_common()], 20)
 order = lambda kind: sorted(kind.items(), key=lambda item: -item[1][0])
-show("関数（ミリ秒）", [f"{spent:8.0f} {path}:{row} {name.split('@/')[0][:90]}" for (path, row, _), (spent, name) in order(functions)], 120)
-show("式（ミリ秒）", [f"{spent:8.0f} {path}:{row}:{column}" for (path, row, column), (spent, _) in order(expressions)], 400)
+show("関数（ミリ秒）", [f"{spent:8.0f} {path}:{row} {name.split('@/')[0][:90]}" for (path, row, _), (spent, name) in order(functions)], 40)
+show("式（ミリ秒）", [f"{spent:8.0f} {path}:{row}:{column}" for (path, row, column), (spent, _) in order(expressions)], 40)
+limit = float(os.environ.get("LIMIT", "inf"))
+slow = [f"{path}:{row}:{column} {spent:.0f} ミリ秒" for (path, row, column), (spent, _) in order(expressions) if spent > limit]
+if slow:
+    sys.exit("\n遅すぎる式:\n" + "\n".join(slow))

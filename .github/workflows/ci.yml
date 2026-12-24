@@ -70,7 +70,6 @@ jobs:
         run: swift test --skip-build -c release -Xswiftc -enable-testing --filter RealHaasTests
 
   gpu:
-    if: false  # 測っている間だけ
     name: 端末内の AI を GPU で動かす
     # GPU が使えるのは Apple シリコンの Mac だけ。空きが少なく、始まらないまま取り消されることが多いので、ほかの試験は別の Mac で行う。
     runs-on: macos-26
@@ -111,7 +110,6 @@ jobs:
           MINUTES_SPEECH="$RUNNER_TEMP/speech.aiff" swift test --skip-build --filter SpeechTests
 
   playground:
-    if: false  # 測っている間だけ
     name: Swift Playground の決まりと、画面以外の試験
     runs-on: macos-26-intel
     timeout-minutes: 45
@@ -148,6 +146,9 @@ jobs:
           python3 Tests/ci/check_preview_literals.py "$RUNNER_TEMP/preview" -- \
             -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target "$(uname -m)-apple-ios26.0-simulator" -swift-version 5 -parse-as-library \
             -module-name AppModule -enable-upcoming-feature MemberImportVisibility $(find Minutes.swiftpm/Sources -name '*.swift' | sort)
+      - name: iPad でのビルドを遅くする式がないか確かめる
+        if: ${{ !cancelled() }}
+        run: LIMIT=500 Tests/ci/build_types.sh
       # iPad と同じ計算の部品（Accelerate）を使い、Swift Playground と同じく最適化なしで動かす
       - name: 文字起こしのモデルを動かす
         if: ${{ !cancelled() }}
@@ -156,7 +157,6 @@ jobs:
           HAAS_GGUF="$PWD/speech.gguf" swift test --skip-build --filter Haas
 
   app:
-    if: false  # 測っている間だけ
     name: アプリ（${{ matrix.name }}）
     runs-on: macos-26-intel
     timeout-minutes: 90

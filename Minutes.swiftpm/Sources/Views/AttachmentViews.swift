@@ -5,6 +5,11 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+private extension Attachment {
+    /// 並べる順。時刻が分からないものは後ろに置く。
+    var place: Double { time ?? .infinity }
+}
+
 /// 議事録の下の「板書・プリント」。写真、PDF、手書きを付けて見る。
 struct AttachmentsSection: View {
     let id: String
@@ -17,9 +22,9 @@ struct AttachmentsSection: View {
     @ScaledMetric(relativeTo: .footnote) private var margin = NotebookView.marginWidth
 
     var body: some View {
-        let items = model.attachments.items[id] ?? []
-        let photos = items.filter { $0.kind != .pdf }.sorted { ($0.time ?? .infinity) < ($1.time ?? .infinity) }
-        let files = items.filter { $0.kind == .pdf }
+        let items: [Attachment] = model.attachments.items[id] ?? []
+        let photos: [Attachment] = items.filter { $0.kind != .pdf }.sorted { $0.place < $1.place }
+        let files: [Attachment] = items.filter { $0.kind == .pdf }
         VStack(alignment: .leading, spacing: 10) {
             Text("板書・プリント").font(.title3.bold()).accessibilityAddTraits(.isHeader).padding(.top, 22)
             ScrollView(.horizontal) {
