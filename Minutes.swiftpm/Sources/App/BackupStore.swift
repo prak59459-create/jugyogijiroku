@@ -16,9 +16,12 @@ final class BackupStore {
 
     enum Failure: Guided {
         case unreadable(Int)
+        /// もう 1 か所に、同じフォルダを選んだ
+        case samePlace
 
         var errorDescription: String? {
             switch self {
+            case .samePlace: "1 か所目と同じフォルダです。別の場所を選んでください。"
             case .unreadable(let count): "\(count)個のファイルを戻せませんでした。保存先が iCloud なら、電波のある所でもう一度試してください。"
             }
         }
@@ -43,6 +46,10 @@ final class BackupStore {
     @ObservationIgnored private unowned let model: AppModel
     @ObservationIgnored private let source: BackupSource
     @ObservationIgnored private let file: URL
+    /// もう 1 か所の保存先。写すだけで、ここからは戻さない。
+    @ObservationIgnored private let isMirror: Bool
+    /// 2 か所の保存先を、同時には動かさない
+    private static var last: Task<Void, Never>?
     /// 起動した時に、なかったか壊れていたファイル。写しから戻す。
     @ObservationIgnored private var lost: Set<String>
     @ObservationIgnored private var needsRestore = true
@@ -55,11 +62,13 @@ final class BackupStore {
     @ObservationIgnored private var runsAgain = false
     @ObservationIgnored private var waiting: Task<Void, Never>?
 
-    init(model: AppModel, source: BackupSource, lost: Set<String>) {
+    init(model: AppModel, source: BackupSource, lost: Set<String> = [], isMirror: Bool = false) {
         self.model = model
         self.source = source
         self.lost = lost
-        file = source.data.appending(path: "backup.json")
+        self.isMirror = isMirror
+        needsRestore = !isMirror
+        file = source.data.appending(path: isMirror ? "backup-2.json" : "backup.json")
         memory = JSONFile.readOrSetAside(Memory.self, at: file).value ?? Memory()
     }
 
@@ -71,15 +80,28 @@ final class BackupStore {
     // MARK: 利用者の操作
 
     /// 選んだフォルダに保存する。前に保存したフォルダなら、アプリにないものをそこから戻す。
-    func choose(_ folder: URL) throws {
-        memory.place = try BackupPlace(picked: folder)
+    /// もう 1 か所の時は、1 か所目を other に渡す。
+    func choose(_ folder: URL, other: BackupStore? = nil) throws {
+        let place = try BackupPlace(picked: folder)
+        if let other, other.memory.place?.label == place.label { throw Failure.samePlace }
+        memory.place = place
         memory.record.copies = [:]
         memory.savedAt = nil
-        lost = Set(BackupSource.merged)
-        needsRestore = true
+        if !isMirror {
+            lost = Set(BackupSource.merged)
+            needsRestore = true
+        }
         // 写し終わる前にアプリが終わっても、選んだ場所は残す
         try? JSONFile.write(memory, to: file)
         saveNow()
+    }
+
+    /// ここへの保存をやめる。写した分は、そのまま残る。
+    func forget() throws {
+        waiting?.cancel()
+        memory = Memory()
+        try JSONFile.write(memory, to: file)
+        state = .idle
     }
 
     func saveNow() {
@@ -154,7 +176,8 @@ final class BackupStore {
     /// 起動した時は、アプリからなくなったファイルがないかを確かめる。前に失敗した分もやり直す。
     func becameActive() {
         guard memory.place != nil else { return }
-        if needsRestore || isDirty { saveNow() }
+        if needsRestore || isDirty || seen.isEmpty { saveNow() }
+        guard !isMirror else { return }
         Task {
             try? await Task.sleep(for: .seconds(60))
             await rehearseIfNeeded()
@@ -178,7 +201,20 @@ final class BackupStore {
             return
         }
         isRunning = true
-        let time = BackgroundTime()
+        let time = BackgroundTime(), previous = BackupStore.last
+        let work = Task {
+            await previous?.value
+            await self.work()
+        }
+        BackupStore.last = work
+        await work.value
+        time.end()
+        isRunning = false
+        // 終わる間際に頼まれた分
+        if runsAgain { await run() }
+    }
+
+    private func work() async {
         repeat {
             runsAgain = false
             do {
@@ -190,8 +226,6 @@ final class BackupStore {
                 state = .failed(error.localizedDescription)
             }
         } while runsAgain
-        time.end()
-        isRunning = false
     }
 
     private func copy() async throws {
@@ -213,7 +247,7 @@ final class BackupStore {
         state = .saving
         let old = memory, seenBefore = seen, busy = model.busyFolders, checks = needsCheck
         needsCheck = false
-        let models = model.models.map { (folder: $0.folder, isReady: $0.state == .ready) }
+        let models = isMirror ? [] : model.models.map { (folder: $0.folder, isReady: $0.state == .ready) }
         let result = try await aside {
             var opened = place, record = old.record, seen = seenBefore, failure: Error?, restored: Set<URL> = []
             try opened.use { folder in

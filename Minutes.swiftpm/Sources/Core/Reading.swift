@@ -4,7 +4,7 @@ import Foundation
 /// 文の読み。iPadOS に入っている日本語の辞書で、漢字も読む。
 enum Reading {
     private static let language: String = "ja"
-    private static var japanese: CFLocale? { CFLocaleCreate(kCFAllocatorDefault, CFLocaleIdentifier(rawValue: language as CFString)) }
+    static var japanese: CFLocale? { CFLocaleCreate(kCFAllocatorDefault, CFLocaleIdentifier(rawValue: language as CFString)) }
 
     /// ローマ字の読み。空白と記号は除く。
     static func romaji(_ text: String) -> String {
@@ -28,10 +28,22 @@ enum Reading {
     }
 
     /// ひらがなの読み。ふりがなに使う。
-    static func hiragana(_ text: String) -> String {
-        let text = NSMutableString(string: romajiWithSpaces(text))
+    static func hiragana(_ text: String) -> String { hiragana(latin: romajiWithSpaces(text)) }
+
+    /// 「shōnen」などのローマ字を、「しょうねん」にする
+    static func hiragana(latin: String) -> String {
+        var plain = ""
+        for scalar in latin.decomposedStringWithCanonicalMapping.unicodeScalars {
+            // 伸ばす音の印（ō や ô）
+            if scalar.value == 0x0304 || scalar.value == 0x0302 {
+                plain += plain.hasSuffix("o") ? "u" : String(plain.suffix(1))
+            } else {
+                plain.unicodeScalars.append(scalar)
+            }
+        }
+        let text = NSMutableString(string: plain)
         CFStringTransform(text as CFMutableString, nil, kCFStringTransformLatinHiragana, false)
-        return (text as String).replacingOccurrences(of: " ", with: "")
+        return (text as String).replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "'", with: "")
     }
 
     private static func romajiWithSpaces(_ text: String) -> String {

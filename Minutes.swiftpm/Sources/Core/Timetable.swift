@@ -183,6 +183,10 @@ struct SubjectTemplate: Codable, Equatable, Identifiable {
     var sections: [String]
     /// この科目の議事録を書く AI への頼み方
     var request: String?
+    /// 科目の色（SubjectColor の名前）。nil なら並びの順に決める。
+    var color: String?
+    /// 科目のアイコン（SF Symbols の名前）。nil なら科目の名前から決め、"" なら丸だけにする。
+    var icon: String?
     var id: String { subject }
 
     static let standard: [SubjectTemplate] = [

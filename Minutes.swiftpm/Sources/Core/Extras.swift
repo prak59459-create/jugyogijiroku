@@ -10,6 +10,8 @@ struct LessonExtra: Codable, Equatable, Sendable {
     var locked: Bool?
     /// 議事録に引いた線（行の言葉と色）
     var marks: [LineMark]?
+    /// 外の AI に送る文を見て、名前の見落としがないと確かめた
+    var sendChecked: Bool?
 
     var isEmpty: Bool { self == LessonExtra() }
 }

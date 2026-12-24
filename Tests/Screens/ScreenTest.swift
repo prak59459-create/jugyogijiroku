@@ -11,7 +11,8 @@ class ScreenTest: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .landscapeLeft
         app = XCUIApplication(bundleIdentifier: "jp.jugyogijiroku.minutes")
-        app.launchArguments = ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        // 最初の案内は出さない
+        app.launchArguments = ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP", "-welcomed", "YES"]
         launch()
     }
 

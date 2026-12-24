@@ -26,6 +26,7 @@ struct TodayView: View {
                 }
                 .navigationTitle(today.label)
             }
+            .toolbar { StreakButton() }
             .background(Paper.page)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             // ボイスメモなどを横に並べて、録音をここへ運んでも取り込める
@@ -405,6 +406,8 @@ private struct BackupNotice: View {
 /// データの保存先にするフォルダを選ぶ
 struct FolderButton: View {
     var title: String
+    /// もう 1 か所の保存先を選ぶ
+    var isMirror = false
     @Environment(AppModel.self) private var model
     @State private var isPicking = false
 
@@ -412,6 +415,7 @@ struct FolderButton: View {
         Button(title) { isPicking = true }
             .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
                 model.attempt {
+                    if isMirror { return try model.mirror.choose(result.get(), other: model.backup) }
                     try model.backup.choose(result.get())
                     model.collector.collect()
                 }

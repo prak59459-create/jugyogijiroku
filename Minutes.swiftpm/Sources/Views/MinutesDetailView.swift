@@ -1,7 +1,17 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// 鍵がかかっていれば、開けるまで中身を見せない
 struct MinutesDetailView: View {
+    let id: String
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.isShut(id) { LockedLesson(id: id) } else { MinutesDetail(id: id) }
+    }
+}
+
+private struct MinutesDetail: View {
     enum Page: String, CaseIterable {
         case minutes = "議事録"
         case transcript = "文字起こし"
@@ -25,6 +35,7 @@ struct MinutesDetailView: View {
     @State private var isInking = false
     @State private var isSharing = false
     @State private var usesTools = false
+    @State private var isSideBySide = false
     @AppStorage("fingerDraws") private var fingerDraws = false
 
     var body: some View {
@@ -103,6 +114,7 @@ struct MinutesDetailView: View {
         .sheet(isPresented: $editsExtra) { ExtraEditor(id: id) }
         .sheet(isPresented: $isSharing) { ShareSheet(id: id) }
         .sheet(isPresented: $usesTools) { ToolRunner(id: id) }
+        .fullScreenCover(isPresented: $isSideBySide) { SideBySideView(id: id) }
         .fileImporter(isPresented: $isJoining, allowedContentTypes: [.audio, .movie]) { result in
             model.attempt { try model.join(result.get(), to: id) }
         }
@@ -157,6 +169,7 @@ struct MinutesDetailView: View {
         if let lesson {
             WriteMenu(id: id, title: model.library.minutes[id] == nil ? "議事録を作る" : "議事録を作り直す")
             Button("単元とタグ", systemImage: "tag") { editsExtra = true }
+            Button("ほかの授業と並べて見る", systemImage: "rectangle.split.2x1") { isSideBySide = true }
             Button("ほかの MCP の道具を使う", systemImage: "wrench.and.screwdriver") { usesTools = true }
             Menu("この授業の議事録の長さ", systemImage: "text.alignleft") {
                 Picker("長さ", selection: Binding(get: { lesson.length }, set: { length in model.attempt { try model.lessons.update(id) { $0.length = length } } })) {
@@ -183,6 +196,8 @@ struct MinutesDetailView: View {
                 .disabled(model.editor.working[id] != nil)
             }
         }
+        let isLocked = model.extras[id].locked == true
+        Button(isLocked ? "鍵を外す" : "この授業に鍵をかける", systemImage: isLocked ? "lock.open" : "lock") { model.setLocked(id, !isLocked) }
         Button("消す", systemImage: "trash", role: .destructive) { confirmsDelete = true }
     }
 }
@@ -336,6 +351,7 @@ private struct MinutesEditor: View {
                         }
                         dismiss()
                     }
+                    .saves()
                 }
             }
         }

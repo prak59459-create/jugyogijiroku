@@ -30,6 +30,13 @@ final class LessonStore {
         }
     }
 
+    /// 控えから戻したフォルダを読み直す
+    func reload(_ names: Set<String>) throws {
+        for (id, folder) in folders where names.contains(folder.lastPathComponent) { folders[id] = nil }
+        try load()
+        onChange()
+    }
+
     /// その授業のファイルを入れてあるフォルダの名前
     func folderName(_ id: String) -> String? { folders[id]?.lastPathComponent }
 

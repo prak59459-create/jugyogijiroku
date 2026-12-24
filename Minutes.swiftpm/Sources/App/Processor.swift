@@ -48,6 +48,8 @@ final class Processor {
         case wrong
         /// 比べるための、もう 1 つのやり方がない
         case noSecondWay
+        /// 外の AI に送る前に、送る文を確かめてもらう
+        case unchecked(SummaryEngine)
 
         var errorDescription: String? {
             switch self {
@@ -59,6 +61,7 @@ final class Processor {
             case .recording: "録音中は、端末内の AI を使えません。録音が終わってから試してください。"
             case .wrong: "モデルの答えが正しくありませんでした。"
             case .noSecondWay: "比べるには、文字起こしのモデルを入れてください。iPadOS の文字起こしと比べます。"
+            case .unchecked(let engine): "\(engine.label) に送る前に、名前が残っていないかを確かめてください。"
             }
         }
 
@@ -72,6 +75,7 @@ final class Processor {
             case .recording: nil
             case .wrong: .models
             case .noSecondWay: .models
+            case .unchecked: .check
             }
         }
     }
@@ -95,6 +99,8 @@ final class Processor {
     @ObservationIgnored private var wasInBackground = false
     /// 利用者が待っている頼みごとの順番
     @ObservationIgnored private var asking: [UUID] = []
+    /// 送る文を確かめるのを待っている処理
+    private(set) var unchecked: [String: Work] = [:]
 
     init(model: AppModel, device: DeviceStore) {
         self.model = model
@@ -113,7 +119,10 @@ final class Processor {
         // 頼まれた時は、最初からやり直す
         if activity?.lessonID != id {
             switch work {
-            case .transcribe: model.lessons.discard(model.lessons.hearingURL(id))
+            case .transcribe:
+                model.lessons.discard(model.lessons.hearingURL(id))
+                // 聞き直すと、別の名前が出てくるかもしれない
+                try? model.extras.change(id) { $0.sendChecked = nil }
             case .summarize: model.lessons.discard(model.lessons.writingURL(id))
             case .fix, .compare, .alternative: break
             }
@@ -480,7 +489,7 @@ final class Processor {
         await encoding.value
         encodings[id] = nil
         UIApplication.shared.endBackgroundTask(background)
-        model.backup.schedule()
+        model.scheduleBackup()
     }
 
     // MARK: 文字起こし
@@ -557,6 +566,7 @@ final class Processor {
 
     private func fix(_ id: String, engine: SummaryEngine) async throws {
         guard let lesson = model.lessons.lessons[id], var transcript = model.lessons.transcript(id), !transcript.isEmpty else { throw Failure.noTranscript }
+        try waitForCheck(id, engine, .fix(engine))
         let words = model.settings.glossary.words(for: lesson.subject)
         var utterances = transcript.utterances, changed = 0
         let parts = stride(from: 0, to: utterances.count, by: TranscriptFixer.size).map { $0..<min($0 + TranscriptFixer.size, utterances.count) }
@@ -610,18 +620,12 @@ final class Processor {
     private func summarize(_ id: String, engine: SummaryEngine, alternative: Bool = false) async throws {
         guard let lesson = model.lessons.lessons[id] else { return }
         guard let transcript = model.lessons.transcript(id), !transcript.isEmpty else { throw Failure.noTranscript }
+        try waitForCheck(id, engine, alternative ? .alternative(engine) : .summarize(engine))
         let settings = model.settings
         let library = model.library
-        try library.updateNames { names in transcript.utterances.forEach { names.detect(in: $0.text) } }
-
         let headings = SubjectTemplate.headings(for: lesson.subject, in: settings.templates)
         let nextLesson = settings.timetable.nextDay(of: lesson.subject, after: lesson.date)
-        var source = PromptBuilder.source(
-            lesson: lesson, transcript: transcript, headings: headings, words: settings.glossary.words(for: lesson.subject), nextLesson: nextLesson)
-        source.length = lesson.length ?? settings.minutesLength
-        source.board = model.attachments.boardLines(id)
-        source.request = [settings.templates.first { $0.subject == lesson.subject }?.request ?? "", settings.minutesRequest]
-            .filter { !$0.isEmpty }.joined(separator: " ")
+        let source = try self.source(of: lesson, transcript, headings: headings, nextLesson: nextLesson)
         let names = library.names
         let report: @Sendable (GenerationProgress) -> Void = { [weak self] progress in
             Task { @MainActor [weak self] in self?.wrote(progress, of: id, names) }
@@ -684,6 +688,43 @@ final class Processor {
         _ = try? model.study.add(CardMaker.cards(from: minutes))
         try model.lessons.save(thinking: draft?.thinking ?? "", for: id)
         try model.lessons.update(id) { $0.stage = .summarized }
+    }
+
+    /// 議事録を書く AI に読ませるもの。新しく見つけた名前は、名簿に足す。
+    private func source(of lesson: Lesson, _ transcript: Transcript, headings: [String], nextLesson: Day?) throws -> MinutesSource {
+        let settings = model.settings
+        try model.library.updateNames { names in transcript.utterances.forEach { names.detect(in: $0.text) } }
+        var source = PromptBuilder.source(
+            lesson: lesson, transcript: transcript, headings: headings, words: settings.glossary.words(for: lesson.subject), nextLesson: nextLesson)
+        source.length = lesson.length ?? settings.minutesLength
+        source.board = model.attachments.boardLines(lesson.id)
+        source.request = [settings.templates.first { $0.subject == lesson.subject }?.request ?? "", settings.minutesRequest]
+            .filter { !$0.isEmpty }.joined(separator: " ")
+        return source
+    }
+
+    // MARK: 外の AI に送る文を確かめる
+
+    /// 設定していれば、送る文を見てもらうまで待つ
+    private func waitForCheck(_ id: String, _ engine: SummaryEngine, _ work: Work) throws {
+        guard engine != .local, model.settings.confirmsSending, model.extras[id].sendChecked != true else { return }
+        unchecked[id] = work
+        throw Failure.unchecked(engine)
+    }
+
+    /// 外の AI に送る文（名前は伏せた後）
+    func outsideText(_ id: String) throws -> String {
+        guard let lesson = model.lessons.lessons[id], let transcript = model.lessons.transcript(id), !transcript.isEmpty else { throw Failure.noTranscript }
+        let headings = SubjectTemplate.headings(for: lesson.subject, in: model.settings.templates)
+        let nextLesson = model.settings.timetable.nextDay(of: lesson.subject, after: lesson.date)
+        let source = try self.source(of: lesson, transcript, headings: headings, nextLesson: nextLesson)
+        return PromptBuilder.build(source.map(model.library.names.mask)).user
+    }
+
+    /// 送る文を見て、よいと言われた
+    func approve(_ id: String) {
+        model.attempt { try model.extras.change(id) { $0.sendChecked = true } }
+        request(unchecked.removeValue(forKey: id) ?? .summarize(model.settings.engine), for: id)
     }
 
     /// 同じ科目の前回の議事録と、今日の要点から、つながりを 1、2 文で書く。書けなければ nil。

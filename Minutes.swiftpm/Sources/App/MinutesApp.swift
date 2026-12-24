@@ -17,5 +17,6 @@ struct MinutesApp: App {
         .onChange(of: phase, initial: true) { _, phase in
             if case .success(let model) = model { model.phaseChanged(phase) }
         }
+        .commands { LessonCommands(model: try? model.get()) }
     }
 }

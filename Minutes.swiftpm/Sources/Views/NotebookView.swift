@@ -68,6 +68,7 @@ struct NotebookView: View {
             }
         }
         .foregroundStyle(Paper.ink)
+        .dynamicTypeSize(model.settings.noteSize.range)
         .task(id: minutes) {
             aiLines = model.library.aiLines(minutes.id)
             thinking = model.lessons.thinking(minutes.id)
@@ -141,6 +142,7 @@ struct NotebookContext {
 /// 左に余白の線を引いたページ
 private struct NotebookPage<Content: View>: View {
     @ViewBuilder var content: Content
+    @Environment(AppModel.self) private var model
     @ScaledMetric(relativeTo: .footnote) private var margin = NotebookView.marginWidth
 
     var body: some View {
@@ -148,6 +150,7 @@ private struct NotebookPage<Content: View>: View {
             .background(alignment: .leading) {
                 Rectangle().fill(Paper.margin).frame(width: 1.5).padding(.leading, margin)
             }
+            .background { if model.settings.ruling == .grid { GridPaper() } }
             .frame(maxWidth: 820).frame(maxWidth: .infinity)
     }
 }
@@ -203,10 +206,47 @@ private struct ThinkingText: View {
 }
 
 private extension Text {
-    /// 太字などの、行の中の飾りだけを読む
-    init(markdown: String) {
+    /// 太字などの、行の中の飾りだけを読む。readings なら、難しい漢字の言葉の後に、小さく読みを書く。
+    init(markdown: String, readings: Bool = false) {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        self.init((try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(markdown))
+        var text = (try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(markdown)
+        if readings {
+            let plain = String(text.characters)
+            // 後ろから入れると、前の場所がずれない
+            for item in Furigana.items(in: plain).reversed() {
+                let offset = plain.distance(from: plain.startIndex, to: item.range.upperBound)
+                var note = AttributedString("（\(item.reading)）")
+                note[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = Font.caption
+                note[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Color.secondary
+                text.insert(note, at: text.index(text.startIndex, offsetByCharacters: offset))
+            }
+        }
+        self.init(text)
+    }
+}
+
+/// 方眼
+private struct GridPaper: View {
+    private let step: CGFloat = 26
+
+    var body: some View {
+        Canvas { context, size in
+            var path = Path()
+            var x: CGFloat = 0
+            while x <= size.width {
+                path.move(to: CGPoint(x: x, y: 0))
+                path.addLine(to: CGPoint(x: x, y: size.height))
+                x += step
+            }
+            var y: CGFloat = 0
+            while y <= size.height {
+                path.move(to: CGPoint(x: 0, y: y))
+                path.addLine(to: CGPoint(x: size.width, y: y))
+                y += step
+            }
+            context.stroke(path, with: .color(Paper.rule), lineWidth: 0.7)
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -320,13 +360,13 @@ private struct LineView: View {
             Spacer(minLength: 24)
         }
         .foregroundStyle(isOwn ? Paper.pen : Paper.ink)
-        .padding(.vertical, 7)
+        .padding(.vertical, CGFloat(model.settings.lineGap.padding))
         .background(isDoubtful ? Color.orange.opacity(0.08) : .clear)
         .background(context.changed.contains(MinutesText.lineKey(line)) ? Color.purple.opacity(0.12) : .clear)
         .background(alignment: .leading) {
             if let color = context.marks[MinutesText.lineKey(line)] { color.tint.opacity(0.3).padding(.leading, margin + 8) }
         }
-        .overlay(alignment: .bottom) { Rectangle().fill(Paper.rule).frame(height: 1) }
+        .overlay(alignment: .bottom) { if model.settings.ruling == .lines { Rectangle().fill(Paper.rule).frame(height: 1) } }
         .contextMenu {
             Menu("マーカー", systemImage: "highlighter") {
                 ForEach(LineMark.Color.allCases, id: \.self) { color in
@@ -369,9 +409,9 @@ private struct LineView: View {
             .buttonStyle(.plain)
             .accessibilityHint("押すと、隠した言葉が見えます")
         } else {
-            Text(markdown: note.text)
+            Text(markdown: note.text, readings: model.settings.showsReadings)
                 .font(note.kind == .heading ? .headline : .body)
-                .lineSpacing(4)
+                .lineSpacing(CGFloat(model.settings.lineGap.spacing))
                 .textSelection(.enabled)
         }
     }

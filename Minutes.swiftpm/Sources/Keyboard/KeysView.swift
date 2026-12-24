@@ -14,6 +14,8 @@ final class KeysView: UIView {
     /// 押されたキー。フリックは、選ばれた文字の .text にして渡す。
     var onPress: (Key.Action) -> Void = { _ in }
     private(set) var page = KeyboardPage.romaji
+    /// 手書きの面で、字を書く所
+    let pad = HandwritingPad()
     /// 変換の途中かどうかで変わる、空白と改行の文字
     private var titles = (space: "空白", enter: "改行")
 
@@ -37,6 +39,7 @@ final class KeysView: UIView {
         bubble.layer.cornerRadius = 12
         bubble.clipsToBounds = true
         bubble.isHidden = true
+        addSubview(pad)
         show(.romaji)
     }
 
@@ -53,6 +56,8 @@ final class KeysView: UIView {
         caps = rows.flatMap(\.keys).map { KeyCap(key: $0) }
         for cap in caps { addSubview(cap) }
         addSubview(bubble)
+        pad.isHidden = page != .hand
+        pad.reset()
         for cap in caps where cap.key.action == .page(page) { cap.isSelected = true }
         updateTitles()
         setNeedsLayout()
@@ -81,6 +86,8 @@ final class KeysView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let height = bounds.height / CGFloat(max(rows.count, 1))
+        let writing = CGSize(width: bounds.width * KeyboardLayout.handShare - 6, height: height * CGFloat(rows.count - 1) - 8)
+        pad.frame = CGRect(x: 3, y: 4, width: max(writing.width, 0), height: max(writing.height, 0))
         var index = 0
         for (number, row) in rows.enumerated() {
             // フリックのキーは、広い画面でも指の届く幅にまとめる

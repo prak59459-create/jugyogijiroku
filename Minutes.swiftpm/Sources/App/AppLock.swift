@@ -1,0 +1,80 @@
+import LocalAuthentication
+import Observation
+import SwiftUI
+import UIKit
+
+/// アプリ全体の鍵と、授業ごとの鍵。Touch ID か Face ID、なければ iPad のパスコードで開く。
+@MainActor @Observable
+final class AppLock {
+    private(set) var isLocked = false
+    /// この起動の間に開けた、鍵のかかった授業
+    private(set) var opened: Set<String> = []
+    /// 前面に戻った時に、すぐに確かめる。やめた後は、「開く」を押すまで待つ。
+    @ObservationIgnored private var asksSoon = false
+    @ObservationIgnored private var isAsking = false
+    /// シートなども隠すために、いちばん上に重ねる
+    @ObservationIgnored private var cover: UIWindow?
+
+    /// アプリを開いた時と、離れた時に、鍵をかける
+    func lock() {
+        isLocked = true
+        asksSoon = true
+        show()
+    }
+
+    /// 裏に回った時は、授業の鍵もかけ直す
+    func left() { opened = [] }
+
+    func returned() {
+        guard isLocked else { return }
+        show()
+        guard asksSoon else { return }
+        asksSoon = false
+        Task { await unlock() }
+    }
+
+    func unlock() async {
+        guard isLocked else { return }
+        let isOpen = await ask("授業議事録を開きます。")
+        guard isOpen else { return }
+        isLocked = false
+        cover?.isHidden = true
+        cover = nil
+    }
+
+    func open(_ id: String) async {
+        let isOpen = await ask("鍵のかかった授業を開きます。")
+        if isOpen { opened.insert(id) }
+    }
+
+    private func ask(_ reason: String) async -> Bool {
+        guard !isAsking else { return false }
+        isAsking = true
+        defer { isAsking = false }
+        let context = LAContext()
+        // パスコードも付けていない iPad では確かめようがないので、そのまま開く
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return true }
+        return (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+    }
+
+    private func show() {
+        guard cover == nil, let scene = UIWindow.current?.windowScene else { return }
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = UIWindow.Level.alert + 1
+        window.rootViewController = UIHostingController(rootView: LockCover(lock: self))
+        window.isHidden = false
+        cover = window
+    }
+}
+
+extension AppModel {
+    /// 鍵がかかっていて、まだ開けていない授業
+    func isShut(_ id: String) -> Bool { extras[id].locked == true && !lock.opened.contains(id) }
+
+    /// 鍵のかかっていない議事録。探したり集めたりする時は、ここから見る。
+    var readableMinutes: [Minutes] { library.minutes.values.filter { !isShut($0.id) } }
+
+    func setLocked(_ id: String, _ isLocked: Bool) {
+        attempt { try extras.change(id) { $0.locked = isLocked ? true : nil } }
+    }
+}

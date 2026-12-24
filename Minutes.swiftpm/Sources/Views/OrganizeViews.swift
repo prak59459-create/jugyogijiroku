@@ -44,6 +44,7 @@ struct ExtraEditor: View {
                         }
                         dismiss()
                     }
+                    .saves()
                 }
             }
             .onAppear {
@@ -87,7 +88,7 @@ struct CalendarPage: View {
                                             Text("\(number)").font(.callout)
                                             HStack(spacing: 2) {
                                                 ForEach(entries.prefix(4)) { entry in
-                                                    Circle().fill(SubjectLabel.color(of: entry.subject, in: model.settings.subjects)).frame(width: 6, height: 6)
+                                                    Circle().fill(SubjectLabel.color(of: entry.subject, in: model.settings.templates)).frame(width: 6, height: 6)
                                                 }
                                             }
                                             .frame(height: 6)
@@ -126,7 +127,7 @@ struct BookPage: View {
     @State private var page = 0
 
     var body: some View {
-        let pages = model.library.minutes.values.filter { $0.subject == subject && !MinutesDigest.isDigest($0.id) }.sorted { $0.date < $1.date }
+        let pages = model.readableMinutes.filter { $0.subject == subject && !MinutesDigest.isDigest($0.id) }.sorted { $0.date < $1.date }
         VStack(spacing: 0) {
             Picker("科目", selection: $subject) { ForEach(model.settings.subjects, id: \.self) { Text($0).tag($0) } }
                 .pickerStyle(.segmented).padding()
@@ -236,7 +237,7 @@ struct RelatedList: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let related = RelatedLessons.related(to: minutes, in: Array(model.library.minutes.values))
+        let related = RelatedLessons.related(to: minutes, in: model.readableMinutes)
         if !related.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text("関係のある授業").font(.title3.bold()).accessibilityAddTraits(.isHeader)
@@ -309,7 +310,7 @@ struct QuickAskSheet: View {
     private func ask() {
         let today = Day()
         let parsed = QuickAnswer.parse(question, subjects: model.settings.subjects, today: today)
-        answer = QuickAnswer.answer(parsed, homework: Array(model.library.homework.values), minutes: Array(model.library.minutes.values),
+        answer = QuickAnswer.answer(parsed, homework: Array(model.library.homework.values), minutes: model.readableMinutes,
                                     timetable: model.settings.timetable, today: today)
     }
 }

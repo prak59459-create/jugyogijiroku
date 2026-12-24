@@ -69,7 +69,7 @@ final class AudioEditor {
         defer {
             working[id] = nil
             KeepAwake.set(.editing, !working.isEmpty)
-            model.backup.schedule()
+            model.scheduleBackup()
             model.processor.kick()
         }
         await model.processor.leave(id)

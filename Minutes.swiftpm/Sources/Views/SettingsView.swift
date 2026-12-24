@@ -49,6 +49,30 @@ struct SettingsView: View {
                     NavigationLink("Gemini", value: SettingsPage.gemini)
                     NavigationLink("ChatGPT、Claude、Manus から読む (MCP)", value: SettingsPage.mcp)
                     NavigationLink("伏せる名前", value: SettingsPage.names)
+                    Toggle("送る前に、文を見て名前を確かめる", isOn: $model.settings.confirmsSending)
+                }
+                Section {
+                    Toggle("アプリを開く時に鍵をかける", isOn: $model.settings.locksApp)
+                } header: {
+                    Text("鍵")
+                } footer: {
+                    Text("Touch ID か Face ID、なければ iPad のパスコードで開きます。議事録の「その他」から、授業ごとにもかけられます。鍵はこの iPad の画面で隠すためのもので、MCP でつないだ AI からは読めます。")
+                }
+                Section {
+                    Picker("紙", selection: $model.settings.ruling) {
+                        ForEach(Ruling.allCases) { Text($0.label).tag($0) }
+                    }
+                    Picker("文字の大きさ", selection: $model.settings.noteSize) {
+                        ForEach(NoteTextSize.allCases) { Text($0.label).tag($0) }
+                    }
+                    Picker("行の間", selection: $model.settings.lineGap) {
+                        ForEach(NoteLineGap.allCases) { Text($0.label).tag($0) }
+                    }
+                    Toggle("難しい漢字に読みを付ける", isOn: $model.settings.showsReadings)
+                } header: {
+                    Text("議事録の見た目")
+                } footer: {
+                    Text("紙は印刷にも使います。読みは、常用漢字にない漢字の言葉だけに、（）で小さく付けます。")
                 }
                 Section {
                     Toggle("アプリのキーボードを使う", isOn: $model.settings.appKeyboard)
@@ -60,7 +84,9 @@ struct SettingsView: View {
                 BackupSection()
                 Section("この iPad") {
                     NavigationLink("容量", value: SettingsPage.storage)
+                    NavigationLink("前の日に戻す", value: SettingsPage.history)
                     NavigationLink("うまく動かない時", value: SettingsPage.device)
+                    Button("最初の案内を見る") { model.showsWelcome = true }
                 }
                 if !model.library.unreadable.isEmpty {
                     Section("読めなかったファイル") {
@@ -85,6 +111,7 @@ struct SettingsView: View {
                 case .mcp: SyncSettings()
                 case .names: NamesEditor()
                 case .storage: StoragePage()
+                case .history: SnapshotPage()
                 case .device: DevicePage()
                 }
             }
@@ -102,6 +129,31 @@ private struct BackupSection: View {
 
     var body: some View {
         let backup: BackupStore = model.backup
+        main(backup)
+        if backup.place != nil { second(model.mirror) }
+    }
+
+    /// もう 1 か所の保存先
+    private func second(_ mirror: BackupStore) -> some View {
+        Section {
+            if let place = mirror.place {
+                LabeledContent("もう1か所の保存先", value: place)
+                if case .failed(let reason) = mirror.state {
+                    Text(reason).foregroundStyle(.red)
+                } else if mirror.state == .saving {
+                    Text("保存しています").foregroundStyle(.secondary)
+                } else if let date = mirror.savedAt {
+                    LabeledContent("最後の保存", value: date.formatted(.dateTime.month().day().hour().minute()))
+                }
+                Button("もう1か所への保存をやめる") { model.attempt { try mirror.forget() } }
+            }
+            FolderButton(title: mirror.place == nil ? "もう1か所にも保存する" : "もう1か所の保存先を変える", isMirror: true)
+        } footer: {
+            Text("「このiPad内」と「iCloud Drive」のように場所を分けると、片方がなくなっても残ります。")
+        }
+    }
+
+    private func main(_ backup: BackupStore) -> some View {
         Section {
             if let place = backup.place {
                 LabeledContent("保存先", value: place)
@@ -377,9 +429,35 @@ private struct TemplateEditor: View {
             } header: {
                 Text("この科目の、AI への頼み方")
             }
+            Section("時間割や一覧での見た目") {
+                LabeledContent("今の見た目") { SubjectLabel(subject: template.subject) }
+                Picker("色", selection: color) {
+                    Text("自動").tag("")
+                    ForEach(SubjectColor.all) { item in
+                        Label { Text(item.label) } icon: { Image(systemName: "circle.fill").foregroundStyle(item.color) }.tag(item.id)
+                    }
+                }
+                Picker("アイコン", selection: icon) {
+                    Text("自動").tag(TemplateEditor.automatic)
+                    Text("丸だけ").tag("")
+                    ForEach(SubjectIcon.all) { item in Label(item.label, systemImage: item.id).tag(item.id) }
+                }
+            }
+            .pickerStyle(.navigationLink)
         }
         .navigationTitle(template.subject)
         .toolbar { EditButton() }
+    }
+
+    /// アイコンを科目の名前から決める時の、選択肢の値
+    private static let automatic = "auto"
+
+    private var color: Binding<String> {
+        Binding(get: { template.color ?? "" }, set: { template.color = $0.isEmpty ? nil : $0 })
+    }
+
+    private var icon: Binding<String> {
+        Binding(get: { template.icon ?? TemplateEditor.automatic }, set: { template.icon = $0 == TemplateEditor.automatic ? nil : $0 })
     }
 
     private func add() {

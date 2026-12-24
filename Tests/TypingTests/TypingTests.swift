@@ -63,6 +63,16 @@ private let file = URL(filePath: #filePath).deletingLastPathComponent().deleting
 
     private func texts(_ reading: String, _ converter: inout KanaConverter) -> [String] { converter.candidates(for: reading).map { $0.text } }
 
+    /// 今の科目の用語は、打ち終わる前から先に出す
+    @Test func offersTermsFirst() {
+        var converter = KanaConverter(dictionary: dictionary)
+        converter.terms = [.init(reading: "くっせつかく", text: "屈折角"), .init(reading: "こうごうせい", text: "光合成")]
+        let unfinished = texts("くっせ", &converter), whole = texts("こうごうせい", &converter), other = texts("りか", &converter)
+        #expect(unfinished.prefix(2).contains("屈折角"))
+        #expect(whole.first == "光合成" && whole.filter { $0 == "光合成" }.count == 1)
+        #expect(other.first == "理科" && !other.contains("屈折角"))
+    }
+
     /// 期待する結果は、同じ計算を Python で行って確かめたもの
     @Test func convertsClassroomSentences() {
         let samples: [String: String] = [

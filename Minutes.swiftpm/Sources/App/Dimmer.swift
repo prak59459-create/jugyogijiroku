@@ -79,7 +79,8 @@ final class Dimmer {
     private var delay: TimeInterval { model.recorder.isActive ? 60 : 180 }
 
     private func check() {
-        if idle >= delay, let window = UIWindow.current, fillsScreen(window) { dim(window) } else { update() }
+        // 鍵の画面を暗くすると、開け方が分からなくなる
+        if idle >= delay, !model.lock.isLocked, let window = UIWindow.current, fillsScreen(window) { dim(window) } else { update() }
     }
 
     /// 画面を分けて、ほかのアプリを使っている時は暗くしない

@@ -97,6 +97,18 @@ struct MinutesListView: View {
         .task(id: query) { await search() }
         // 見つけた議事録を開いたら、キーボードをしまう
         .onChange(of: model.opened) { isTyping = false }
+        .onChange(of: model.wantsSearch, initial: true) { focusSearch() }
+    }
+
+    /// 外付けのキーボードの ⌘F
+    private func focusSearch() {
+        guard model.wantsSearch else { return }
+        model.wantsSearch = false
+        // 画面が切り替わった後に選ぶ
+        Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            isTyping = true
+        }
     }
 
     private var groups: [(day: Day, entries: [AppModel.Entry])] {
@@ -229,8 +241,11 @@ private struct EntryRow: View {
                 if model.library.minutes[entry.id]?.conflictOf != nil { Text("別の版").foregroundStyle(.orange) }
             }
             .font(.subheadline)
-            Text(entry.title.isEmpty ? "（題名なし）" : entry.title).font(.headline)
-            if let hit {
+            let isShut = model.isShut(entry.id)
+            Text(isShut ? "鍵のかかった授業" : entry.title.isEmpty ? "（題名なし）" : entry.title).font(.headline)
+            if isShut {
+                Label("開くまで、中身は出しません", systemImage: "lock.fill").font(.subheadline).foregroundStyle(.secondary)
+            } else if let hit {
                 Text((hit.time.map { "\(Clock.text($0)) " } ?? "") + hit.snippet).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
             } else if let status = model.status(of: entry.id) {
                 Text(status).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)

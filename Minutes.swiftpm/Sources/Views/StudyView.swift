@@ -37,6 +37,12 @@ struct StudyView: View {
                     NavigationLink { ExamPrepPage() } label: { Label("テスト対策と勉強の計画", systemImage: "calendar.badge.clock") }
                     ForEach(model.study.data.plans.filter { $0.exam >= today }) { plan in PlanRow(plan: plan, today: today) }
                 }
+                Section("ふりかえる") {
+                    NavigationLink { NewspaperPage() } label: { Label("授業新聞", systemImage: "newspaper") }
+                    NavigationLink { WordRankingPage() } label: { Label("よく出た言葉", systemImage: "chart.bar.xaxis") }
+                    NavigationLink { StreakPage() } label: { Label("続いた日数", systemImage: "flame") }
+                    NavigationLink { TermPage() } label: { Label("学期のふりかえり", systemImage: "flag.checkered") }
+                }
                 if !model.study.data.results.isEmpty {
                     Section("苦手な科目") { AccuracyChart(results: model.study.data.results).frame(height: 220) }
                 }
@@ -257,7 +263,7 @@ private struct AskAllPage: View {
     private func ask() {
         isAsking = true
         let words = Letters.runs(of: question).filter { $0.count >= 2 }
-        let scored = model.library.minutes.values.map { minutes -> (Minutes, Int) in
+        let scored = model.readableMinutes.map { minutes -> (Minutes, Int) in
             let text = minutes.title + minutes.body + minutes.subject + minutes.date.label
             return (minutes, words.filter { text.contains($0) }.count)
         }

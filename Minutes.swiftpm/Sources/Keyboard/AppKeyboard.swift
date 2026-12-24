@@ -30,6 +30,14 @@ final class AppKeyboard: NSObject {
     private var composer = Composer()
     /// 入力欄に入れてある、まだ決まっていない文字
     private var shown = ""
+    /// 手書きを読んだ候補
+    private var written: [String] = []
+    /// 今の科目の用語。変換の候補の先に出す。
+    var terms: [TypingMemory.Word] = [] {
+        didSet { composer.converter?.terms = terms }
+    }
+    /// 入力欄を選んだ時に呼ぶ
+    var onBegin: () -> Void = {}
     private var memoryFile: URL?
     private var saved: [TypingMemory.Word] = []
     /// 下を空けてある画面
@@ -44,8 +52,13 @@ final class AppKeyboard: NSObject {
         // 辞書を読めない時も、かなと英数字は打てる
         if let url = Bundle.resource("kana", "dictionary"), let dictionary = try? KanaDictionary(url: url) {
             composer.converter = KanaConverter(dictionary: dictionary, memory: TypingMemory(saved))
+            composer.converter?.terms = terms
         }
         view.keys.onPress = { [weak self] in self?.press($0) }
+        view.keys.pad.onRead = { [weak self] texts in
+            self?.written = texts
+            self?.refresh()
+        }
         view.strip.onChoose = { [weak self] in self?.choose($0) }
         view.onResize = { [weak self] in self?.makeRoom() }
 
@@ -65,6 +78,7 @@ final class AppKeyboard: NSObject {
         guard isEnabled else { return replaceInputView(of: field, with: nil) }
         replaceInputView(of: field, with: blank)
         self.field = field
+        onBegin()
         forget()
         view.keys.show(firstPage(for: field))
         refresh()
@@ -129,14 +143,16 @@ final class AppKeyboard: NSObject {
         case .space:
             if composer.selectNext() { apply() } else { apply(composer.confirm() + " ") }
         case .enter:
-            if composer.isEmpty { enter(field) } else { apply(composer.confirmSelected()) }
+            if !written.isEmpty { choose(0) } else if composer.isEmpty { enter(field) } else { apply(composer.confirmSelected()) }
+        case .undoStroke: view.keys.pad.undoStroke()
+        case .clearStrokes: view.keys.pad.clear()
         case .left, .right:
             apply(composer.confirm())
             move(action == .left ? .left : .right, in: field)
         case .hide:
             field.resignFirstResponder()
         case .page(let page):
-            if page == .letters { apply(composer.confirm()) }
+            if page == .letters || page == .hand { apply(composer.confirm()) }
             if page.isJapanese { japanesePage = page }
             view.keys.show(page)
             refresh()
@@ -160,6 +176,13 @@ final class AppKeyboard: NSObject {
     }
 
     private func choose(_ index: Int) {
+        if view.keys.page == .hand {
+            guard let field, written.indices.contains(index) else { return }
+            field.insertText(written[index])
+            // 次の字を書けるようにする
+            view.keys.pad.clear()
+            return reveal()
+        }
         guard let field, !composer.isEmpty else { return }
         keepInStep(with: field)
         apply(composer.choose(index))
@@ -222,9 +245,12 @@ final class AppKeyboard: NSObject {
 
     /// 候補と、空白と改行のキーの文字を今の状態に合わせる
     private func refresh() {
-        let isComposing = !composer.isEmpty
-        view.strip.show(composer.candidates.map { $0.text }, selected: composer.selected)
-        view.keys.setTitles(space: composer.candidates.isEmpty ? "空白" : "次の候補", enter: isComposing ? "確定" : enterTitle)
+        if view.keys.page == .hand {
+            view.strip.show(written)
+        } else {
+            view.strip.show(composer.candidates.map { $0.text }, selected: composer.selected)
+        }
+        view.keys.setTitles(space: composer.candidates.isEmpty ? "空白" : "次の候補", enter: composer.isEmpty && written.isEmpty ? enterTitle : "確定")
     }
 
     private var enterTitle: String {

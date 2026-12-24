@@ -291,6 +291,7 @@ private struct UtteranceEditor: View {
                         onSave(utterance.text, text.trimmingCharacters(in: .whitespacesAndNewlines))
                         dismiss()
                     }
+                    .saves()
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }

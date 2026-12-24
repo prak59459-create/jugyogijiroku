@@ -308,7 +308,7 @@ struct EmphasisPage: View {
     }
 
     private func read() async {
-        let lessons = model.lessons.lessons.values.sorted { $0.startedAt > $1.startedAt }
+        let lessons = model.lessons.lessons.values.filter { !model.isShut($0.id) }.sorted { $0.startedAt > $1.startedAt }
         let files = lessons.compactMap { lesson in model.lessons.transcriptURL(lesson.id).map { (lesson, $0) } }
         found = await Task.detached(priority: .userInitiated) { () -> [Group] in
             files.compactMap { file -> Group? in

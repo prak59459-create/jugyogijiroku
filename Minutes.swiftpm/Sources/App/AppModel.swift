@@ -6,7 +6,7 @@ import UIKit
 /// アプリ全体の状態と、部品どうしのつなぎ
 @MainActor @Observable
 final class AppModel {
-    enum Screen: Hashable {
+    enum Screen: String, CaseIterable {
         case today, minutes, study, homework, settings
     }
 
@@ -27,22 +27,27 @@ final class AppModel {
     let transcriber: ModelStore
     let player = Player()
     let narrator = Narrator()
+    let lock = AppLock()
     /// この iPad での、速さとメモリの記録
     let device: DeviceStore
     @ObservationIgnored private(set) var processor: Processor!
     @ObservationIgnored private(set) var backup: BackupStore!
+    /// もう 1 か所の保存先
+    @ObservationIgnored private(set) var mirror: BackupStore!
+    @ObservationIgnored private(set) var snapshots: SnapshotStore!
     @ObservationIgnored private(set) var dimmer: Dimmer!
     @ObservationIgnored private(set) var bell: Bell!
     @ObservationIgnored private(set) var collector: Collector!
     @ObservationIgnored private(set) var editor: AudioEditor!
     @ObservationIgnored private(set) var placement: PlacementTest!
+    @ObservationIgnored private var hints: TermHints!
 
     var settings: AppSettings {
         didSet {
             guard settings != oldValue else { return }
             attempt { try JSONFile.write(settings, to: settingsFile) }
             AppKeyboard.shared.isEnabled = settings.appKeyboard
-            backup.schedule()
+            scheduleBackup()
             dimmer.update()
             bell.check()
             processor.kick()
@@ -56,6 +61,10 @@ final class AppModel {
     /// 議事録の画面で開いているもの
     var opened: String?
     var showsRecorder = false
+    /// 外付けのキーボードで、検索欄を選びたい
+    var wantsSearch = false
+    /// 最初の案内を出す
+    var showsWelcome = false
     /// 取り込む前の録音。授業を確かめてから保存する。
     var imports: [ImportedRecording] = []
     var isImporting = false
@@ -99,31 +108,43 @@ final class AppModel {
         device = DeviceStore(data: data)
         Journal.shared.open(data.appending(path: "journal.txt"))
         processor = Processor(model: self, device: device)
-        backup = BackupStore(model: self, source: BackupSource(documents: documents, data: data), lost: Set(lost))
+        let source = BackupSource(documents: documents, data: data)
+        backup = BackupStore(model: self, source: source, lost: Set(lost))
+        mirror = BackupStore(model: self, source: source, isMirror: true)
+        snapshots = SnapshotStore(model: self, source: source)
         dimmer = Dimmer(model: self)
         bell = Bell(model: self)
         collector = Collector(model: self)
         editor = AudioEditor(model: self)
         placement = PlacementTest(model: self)
+        hints = TermHints(model: self)
 
         library.onChange = { [weak self] in
             self?.scheduleSync()
-            self?.backup.schedule()
+            self?.scheduleBackup()
             self?.scheduleAlarms()
         }
-        lessons.onChange = { [weak self] in self?.backup.schedule() }
-        study.onChange = { [weak self] in self?.backup.schedule() }
-        extras.onChange = { [weak self] in self?.backup.schedule() }
-        attachments.onChange = { [weak self] in self?.backup.schedule() }
+        lessons.onChange = { [weak self] in self?.scheduleBackup() }
+        study.onChange = { [weak self] in self?.scheduleBackup() }
+        extras.onChange = { [weak self] in self?.scheduleBackup() }
+        attachments.onChange = { [weak self] in self?.scheduleBackup() }
         recorder.onFinish = { [weak self] lesson in self?.finished(lesson) }
         for store in models { store.onFinish = { [weak self, weak store] in self?.installed(store) } }
         AppKeyboard.shared.start(data: data)
-        AppKeyboard.shared.onLearn = { [weak self] in self?.backup.schedule() }
+        AppKeyboard.shared.onLearn = { [weak self] in self?.scheduleBackup() }
+        AppKeyboard.shared.onBegin = { [weak self] in self?.hints.refresh() }
         AppKeyboard.shared.isEnabled = settings.appKeyboard
         update = (try? JSONFile.read(AppVersion.self, at: versionFile)).flatMap { $0.isNew ? $0 : nil }
+        if settings.locksApp { lock.lock() }
         Journal.write("起動: 版 \(AppVersion.build)、\(DeviceStore.model)、iPadOS \(UIDevice.current.systemVersion)")
         processor.checkLastRun()
         finishOldRecordings()
+    }
+
+    /// 変わった分を、アプリの外の保存先に写す
+    func scheduleBackup() {
+        backup.schedule()
+        mirror.schedule()
     }
 
     /// 失敗したら理由を画面に出す
@@ -158,6 +179,8 @@ final class AppModel {
         case .geminiKey: show(.gemini)
         case .storage: show(.storage)
         case .server: show(.mcp)
+        case .check:
+            if let id { open(id) }
         case .engine, .folder:
             settingsPath = []
             screen = .settings
@@ -200,11 +223,14 @@ final class AppModel {
     func phaseChanged(_ phase: ScenePhase) {
         switch phase {
         case .active:
+            lock.returned()
             finishOldRecordings()
             recorder.becameActive()
             for store in models { store.becameActive() }
             processor.becameActive()
             backup.becameActive()
+            mirror.becameActive()
+            snapshots.becameActive()
             KeepAwake.refresh()
             dimmer.becameActive()
             bell.start()
@@ -218,12 +244,15 @@ final class AppModel {
             processor.leftForeground()
             dimmer.brighten()
         case .background:
+            lock.left()
+            if settings.locksApp { lock.lock() }
             bell.stop()
             placement.stop()
             wakeTest.left(idle: dimmer.idle)
             recorder.enteredBackground(idle: dimmer.idle)
             processor.leftForeground()
             backup.enteredBackground()
+            mirror.enteredBackground()
         @unknown default:
             break
         }
@@ -248,11 +277,37 @@ final class AppModel {
         start(Lesson(date: day, period: period, subject: subject, startedAt: now, autoStopAt: end))
     }
 
+    /// 今使っている科目。録音中の授業、開いている授業、今の時限の順に見る。
+    var currentSubject: String? {
+        if let id = recorder.isActive ? recorder.lesson?.id : screen == .minutes ? opened : nil,
+           let subject = lessons.lessons[id]?.subject ?? library.minutes[id]?.subject { return subject }
+        let now = Date()
+        guard let number = settings.timetable.period(at: now)?.number else { return nil }
+        return settings.timetable.slots(on: Day(now)).first { $0.id == number }?.subject
+    }
+
+    /// 外付けのキーボードから、今の時限の授業を録音する
+    func recordCurrent() {
+        let now = Date()
+        guard !recorder.isActive else {
+            showsRecorder = true
+            return
+        }
+        guard let number = settings.timetable.period(at: now)?.number,
+              let slot = settings.timetable.slots(on: Day(now)).first(where: { $0.id == number })
+        else {
+            trouble = Trouble("今は授業の時間ではありません。「今日」で科目を選んで録音してください。")
+            return
+        }
+        record(subject: slot.subject, period: number)
+    }
+
     func start(_ lesson: Lesson) {
         placement.stop()
         player.unload()
         processor.hold()
         backup.hold()
+        mirror.hold()
         let options = recordingOptions(for: lesson)
         Task {
             do {
@@ -292,6 +347,7 @@ final class AppModel {
     /// 録音の間に止めていたことを再開する
     private func releaseAll() {
         backup.release()
+        mirror.release()
         processor.release()
     }
 

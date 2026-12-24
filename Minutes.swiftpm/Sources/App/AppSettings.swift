@@ -35,6 +35,54 @@ enum SummaryEngine: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// 議事録の文字の大きさ
+enum NoteTextSize: String, Codable, CaseIterable, Identifiable {
+    case small, standard, large, larger, largest
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .small: "小さい"
+        case .standard: "ふつう"
+        case .large: "大きい"
+        case .larger: "もっと大きい"
+        case .largest: "いちばん大きい"
+        }
+    }
+}
+
+/// 議事録の行の間
+enum NoteLineGap: String, Codable, CaseIterable, Identifiable {
+    case narrow, standard, wide
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .narrow: "せまい"
+        case .standard: "ふつう"
+        case .wide: "広い"
+        }
+    }
+
+    /// 1 つの行の中で折り返した所の間
+    var spacing: Double {
+        switch self {
+        case .narrow: 1
+        case .standard: 4
+        case .wide: 10
+        }
+    }
+
+    /// 行の上と下
+    var padding: Double {
+        switch self {
+        case .narrow: 3
+        case .standard: 7
+        case .wide: 13
+        }
+    }
+}
+
 struct AppSettings: Codable, Equatable {
     var timetable = Timetable()
     var templates = SubjectTemplate.standard
@@ -79,6 +127,15 @@ struct AppSettings: Codable, Equatable {
     var paper = PaperSize.a4
     /// ルーズリーフの穴の分、左を空けて印刷する
     var leavesHoles = false
+    /// 議事録の文字の大きさと、行の間
+    var noteSize = NoteTextSize.standard
+    var lineGap = NoteLineGap.standard
+    /// 常用漢字にない漢字の言葉に、ふりがなを付ける
+    var showsReadings = false
+    /// アプリを開く時に、Touch ID か Face ID、パスコードで確かめる
+    var locksApp = false
+    /// 外の AI に送る前に、送る文を見て、名前の見落としを確かめる
+    var confirmsSending = false
     /// 名前を伏せた文字起こしをサーバーに送り、AI が全文を読めるようにする
     var sendsTranscripts = true
     /// アプリから使う、ほかの MCP サーバー
@@ -132,6 +189,11 @@ extension AppSettings {
         try read(.ruling, &ruling)
         try read(.paper, &paper)
         try read(.leavesHoles, &leavesHoles)
+        try read(.noteSize, &noteSize)
+        try read(.lineGap, &lineGap)
+        try read(.showsReadings, &showsReadings)
+        try read(.locksApp, &locksApp)
+        try read(.confirmsSending, &confirmsSending)
         try read(.sendsTranscripts, &sendsTranscripts)
         try read(.mcpServers, &mcpServers)
         try read(.appKeyboard, &appKeyboard)
@@ -174,6 +236,11 @@ extension AppSettings {
         take(\.ruling)
         take(\.paper)
         take(\.leavesHoles)
+        take(\.noteSize)
+        take(\.lineGap)
+        take(\.showsReadings)
+        take(\.locksApp)
+        take(\.confirmsSending)
         take(\.sendsTranscripts)
         take(\.mcpServers)
         take(\.appKeyboard)

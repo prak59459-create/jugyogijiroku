@@ -7,6 +7,8 @@ enum NextStep: String, Codable, CaseIterable, Sendable {
     /// 軽くしたやり方を元に戻して、もう一度
     case forgive
     case models, openAIKey, groqKey, geminiKey, engine, storage, permission, folder, server
+    /// 外の AI に送る文を見て、名前の見落としを確かめる
+    case check
 
     var label: String {
         switch self {
@@ -19,6 +21,7 @@ enum NextStep: String, Codable, CaseIterable, Sendable {
         case .permission: "iPad の設定を開く"
         case .folder: "保存先を選ぶ"
         case .server: "つなぎ直す"
+        case .check: "送る文を確かめる"
         }
     }
 

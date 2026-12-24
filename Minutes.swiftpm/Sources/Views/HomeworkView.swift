@@ -181,6 +181,7 @@ private struct HomeworkEditor: View {
                         model.attempt { try model.library.save(item) }
                         dismiss()
                     }
+                    .saves()
                     .disabled(item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }

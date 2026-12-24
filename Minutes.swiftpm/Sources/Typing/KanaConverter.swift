@@ -13,6 +13,8 @@ struct KanaConverter {
     var memory: TypingMemory {
         didSet { lattice = KanaLattice(dictionary) }
     }
+    /// 今の科目の用語。ほかの候補より先に出す。
+    var terms: [TypingMemory.Word] = []
 
     init(dictionary: KanaDictionary, memory: TypingMemory = TypingMemory()) {
         self.dictionary = dictionary
@@ -31,7 +33,14 @@ struct KanaConverter {
         let paths = lattice.paths(10, end: count)
         let katakana = Candidate(text: Kana.katakana(reading), length: count, words: [.init(reading: reading, text: Kana.katakana(reading))])
 
-        paths.prefix(3).forEach { add(candidate($0)) }
+        terms.filter { $0.reading == reading }.prefix(3).forEach { add(Candidate(text: $0.text, length: count, words: [$0])) }
+        paths.prefix(1).forEach { add(candidate($0)) }
+        // 用語は、打ち終わる前から出す
+        if count > 1 {
+            terms.filter { $0.reading.hasPrefix(reading) && $0.reading != reading }.prefix(3)
+                .forEach { add(Candidate(text: $0.text, length: count, words: [$0])) }
+        }
+        paths.dropFirst().prefix(2).forEach { add(candidate($0)) }
         predictions(reading).forEach { add($0) }
         if reading.contains(Character("ー")) { add(katakana) }
         paths.dropFirst(3).forEach { add(candidate($0)) }

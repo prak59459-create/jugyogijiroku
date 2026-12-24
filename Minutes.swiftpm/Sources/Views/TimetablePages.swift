@@ -119,6 +119,7 @@ struct TimetableEditor: View {
     private func cell(weekday: Int, period: Int) -> some View {
         let subject = model.settings.timetable.subject(weekday: weekday, period: period, isWeekB: isWeekB)
         let detail = model.settings.timetable.details?[Timetable.key(weekday, period)]
+        let color = SubjectLabel.color(of: subject, in: model.settings.templates)
         return Menu {
             ForEach(model.settings.subjects, id: \.self) { name in
                 Button(name) { model.settings.timetable.setSubject(name, weekday: weekday, period: period, isWeekB: isWeekB) }
@@ -128,11 +129,16 @@ struct TimetableEditor: View {
             Button("先生と教室…", systemImage: "person.crop.rectangle") { self.detail = Cell(weekday: weekday, period: period) }
         } label: {
             VStack(spacing: 2) {
-                Text(subject.isEmpty ? "–" : subject).lineLimit(1).minimumScaleFactor(0.6)
+                HStack(spacing: 4) {
+                    if let icon = subject.isEmpty ? nil : SubjectLabel.icon(of: subject, in: model.settings.templates) {
+                        Image(systemName: icon).imageScale(.small).foregroundStyle(color)
+                    }
+                    Text(subject.isEmpty ? "–" : subject).lineLimit(1).minimumScaleFactor(0.6)
+                }
                 if let room = detail?.room, !room.isEmpty { Text(room).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, minHeight: 40)
-            .background(Paper.rule.opacity(subject.isEmpty ? 0.3 : 0.8), in: .rect(cornerRadius: 8))
+            .background(subject.isEmpty ? Paper.rule.opacity(0.3) : color.opacity(0.2), in: .rect(cornerRadius: 8))
             .accessibilityLabel("\(Day.weekdayNames[weekday - 1])曜 \(period)時間目、\(subject.isEmpty ? "なし" : subject)")
         }
         .tint(Paper.ink)
@@ -253,6 +259,7 @@ private struct DetailEditor: View {
                         model.settings.timetable.details = details
                         dismiss()
                     }
+                    .saves()
                 }
             }
             .onAppear { detail = model.settings.timetable.details?[cell.id] ?? Timetable.Detail() }
