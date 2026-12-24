@@ -6,6 +6,8 @@ import UIKit
 struct TimetableEditor: View {
     @Environment(AppModel.self) private var model
     @State private var isWeekB = false
+    /// 科目を選んでいるコマ
+    @State private var choosing: String?
     @State private var detail: Cell?
     @State private var addsSpecial = false
     @State private var addsVacation = false
@@ -120,14 +122,9 @@ struct TimetableEditor: View {
         let subject = model.settings.timetable.subject(weekday: weekday, period: period, isWeekB: isWeekB)
         let detail = model.settings.timetable.details?[Timetable.key(weekday, period)]
         let color = SubjectLabel.color(of: subject, in: model.settings.templates)
-        return Menu {
-            ForEach(model.settings.subjects, id: \.self) { name in
-                Button(name) { model.settings.timetable.setSubject(name, weekday: weekday, period: period, isWeekB: isWeekB) }
-            }
-            Divider()
-            Button("なし") { model.settings.timetable.setSubject("", weekday: weekday, period: period, isWeekB: isWeekB) }
-            Button("先生と教室…", systemImage: "person.crop.rectangle") { self.detail = Cell(weekday: weekday, period: period) }
-        } label: {
+        let cell = Cell(weekday: weekday, period: period)
+        // コマの数だけ Menu を並べると、画面を開くのが遅くなる
+        return Button { choosing = cell.id } label: {
             VStack(spacing: 2) {
                 HStack(spacing: 4) {
                     if let icon = subject.isEmpty ? nil : SubjectLabel.icon(of: subject, in: model.settings.templates) {
@@ -137,11 +134,21 @@ struct TimetableEditor: View {
                 }
                 if let room = detail?.room, !room.isEmpty { Text(room).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
             }
-            .frame(maxWidth: .infinity, minHeight: 40)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .background(subject.isEmpty ? Paper.rule.opacity(0.3) : color.opacity(0.2), in: .rect(cornerRadius: 8))
-            .accessibilityLabel("\(Day.weekdayNames[weekday - 1])曜 \(period)時間目、\(subject.isEmpty ? "なし" : subject)")
         }
         .tint(Paper.ink)
+        .accessibilityLabel("\(Day.weekdayNames[weekday - 1])曜 \(period)時間目、\(subject.isEmpty ? "なし" : subject)")
+        .confirmationDialog(
+            "\(Day.weekdayNames[weekday - 1])曜 \(period)時間目", isPresented: Binding(get: { choosing == cell.id }, set: { if !$0 { choosing = nil } }),
+            titleVisibility: .visible
+        ) {
+            ForEach(model.settings.subjects, id: \.self) { name in
+                Button(name) { model.settings.timetable.setSubject(name, weekday: weekday, period: period, isWeekB: isWeekB) }
+            }
+            Button("なし") { model.settings.timetable.setSubject("", weekday: weekday, period: period, isWeekB: isWeekB) }
+            Button("先生と教室…") { self.detail = cell }
+        }
     }
 
     private func setWeeks(_ isOn: Bool) {

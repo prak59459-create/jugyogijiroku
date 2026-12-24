@@ -64,6 +64,15 @@ final class Screens: ScreenTest {
 
         select(app.buttons["文字起こし"].firstMatch, toShow: app.buttons["いい質問ですね。一つ一つの光は反射の法則どおりに反射しています。"])
         photo("transcript")
+        // 声で見分けた人が違う時は、同じ声の発言をまとめて直せる
+        let student = app.buttons["生徒2"].firstMatch
+        scroll(to: student)
+        student.tap()
+        let fix = app.buttons["生徒2の発言は、全部先生"]
+        waitFor(fix)
+        photo("transcript-voices")
+        fix.tap()
+        XCTAssert(student.waitForNonExistence(timeout: 30))
 
         try search("743", photo: "search")
         app.buttons["検索の文字を消す"].tap()

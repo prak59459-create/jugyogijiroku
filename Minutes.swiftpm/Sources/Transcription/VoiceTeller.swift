@@ -10,13 +10,7 @@ enum VoiceTeller {
     static func listen(
         _ url: URL, to spans: [ClosedRange<Double>], weights: URL, control: GenerationControl, progress: @escaping @Sendable (Double) -> Void
     ) async throws -> [VoiceGroups.Voice?] {
-        try await withCheckedThrowingContinuation { continuation in
-            queue.async {
-                continuation.resume(with: Result {
-                    try autoreleasepool { try listen(url, spans, weights, control, progress) }
-                })
-            }
-        }
+        try await queue.run { try listen(url, spans, weights, control, progress) }
     }
 
     /// 発言の始まりと終わりに少し余裕を持たせた、聞く所。となりの発言には入らない。
@@ -32,29 +26,28 @@ enum VoiceTeller {
         }
     }
 
-    /// 先生が続けて話している所。となりの人の発言との境目は、間（ま）の真ん中にする。長い間は含めない。
-    static func stretches(of speakers: [VoiceGroups.Speaker?], in pieces: [SpeechEngine.Piece]) -> [Range<Double>] {
-        let margin = 0.5, longest = 3.0
+    /// もう 1 度聞く所。先生が続けて話している所と、ほかの人たちの所に分け、先生の所には印を付ける。
+    /// 話す人が変わる境目は、間（ま）の真ん中にする。長い間は含めない。speakers がなければ、話す人では分けない。
+    static func parts(of speakers: [VoiceGroups.Speaker?]?, in pieces: [SpeechEngine.Piece]) -> [HaasTranscriber.Part] {
+        let margin = 0.5, longest = 10.0
+        let speakers = speakers ?? pieces.map { _ in nil }
         // 短くて声を見分けられなかった発言は、前後がどちらも先生なら、先生のものとみなす
         var isTeacher = speakers.map { $0 == .teacher }
         for index in speakers.indices where speakers[index] == nil {
             let next: VoiceGroups.Speaker? = speakers[index...].first { $0 != nil } ?? nil
             isTeacher[index] = index > 0 && isTeacher[index - 1] && next == .teacher
         }
-        var found: [Range<Double>] = [], first: Int?
-        for index in pieces.indices where isTeacher[index] {
-            let start = first ?? index, isLast = index + 1 == pieces.count
-            if !isLast, isTeacher[index + 1], pieces[index + 1].start - pieces[index].end <= longest {
-                first = start
-                continue
-            }
-            first = nil
+        var parts: [HaasTranscriber.Part] = [], start = 0
+        for index in pieces.indices {
+            let isLast = index + 1 == pieces.count
+            if !isLast, isTeacher[index + 1] == isTeacher[index], pieces[index + 1].start - pieces[index].end <= longest { continue }
             let before = start > 0 ? (pieces[start - 1].end + pieces[start].start) / 2 : 0
             let after = isLast ? .infinity : (pieces[index].end + pieces[index + 1].start) / 2
             let lower = max(pieces[start].start - margin, before), upper = min(pieces[index].end + margin, after)
-            if lower < upper { found.append(lower..<upper) }
+            if lower < upper { parts.append(.init(span: lower..<upper, isFollowed: isTeacher[index])) }
+            start = index + 1
         }
-        return found
+        return parts
     }
 
     /// 先生の声の見本にできる、2 秒より長い発言

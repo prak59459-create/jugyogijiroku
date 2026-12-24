@@ -187,11 +187,13 @@ private struct SearchField: View {
     var isFocused: FocusState<Bool>.Binding
     var voice: VoiceQuery
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").allowsHitTesting(false).accessibilityHidden(true)
-            TextField("議事録と文字起こしを検索", text: $text)
+            // 入りきらない説明は小さくされてしまうので、文字を大きくしている時は短くする
+            TextField(textSize.isAccessibilitySize ? "検索" : "議事録と文字起こしを検索", text: $text)
                 .focused(isFocused)
                 .submitLabel(.search)
                 .autocorrectionDisabled()

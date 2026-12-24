@@ -92,6 +92,8 @@ struct AppSettings: Codable, Equatable {
     var liveTranscription = true
     /// 授業の後の文字起こしで、「えー」「あのー」などを見せない（文字起こしのモデルで聞いたものだけ）
     var omitsFillers = true
+    /// 文字起こしのモデルで、短く区切ってもう 1 度聞き、聞き間違いを減らす
+    var hearsTwice = true
     /// 文字起こしの後に、声の違いから、先生と生徒を分ける
     var tellsVoices = true
     /// 授業が終わってから録音を止めるまでの分
@@ -172,6 +174,7 @@ extension AppSettings {
         try read(.glossary, &glossary)
         try read(.liveTranscription, &liveTranscription)
         try read(.omitsFillers, &omitsFillers)
+        try read(.hearsTwice, &hearsTwice)
         try read(.tellsVoices, &tellsVoices)
         try read(.stopMargin, &stopMargin)
         try read(.bell, &bell)
@@ -220,6 +223,7 @@ extension AppSettings {
         take(\.glossary)
         take(\.liveTranscription)
         take(\.omitsFillers)
+        take(\.hearsTwice)
         take(\.tellsVoices)
         take(\.stopMargin)
         take(\.bell)

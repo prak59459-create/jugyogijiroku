@@ -12,6 +12,8 @@ struct NotebookView: View {
     @State private var aiLines: Set<String>?
     @State private var thinking: String?
     @State private var transcript: Transcript?
+    /// 文字起こしと見比べて分かったこと。長い授業では時間がかかるので、裏で調べておく。
+    @State private var facts = LessonFacts()
     /// AI が MCP で直す前の本文
     @State private var revision: AIRevision?
     /// 書き直させている見出し
@@ -27,12 +29,10 @@ struct NotebookView: View {
 
     var body: some View {
         let sections = MinutesText.sections(of: minutes.body).filter { $0.heading != SubjectTemplate.memo }
-        let lesson = model.lessons.lessons[minutes.id]
-        let emphasis = transcript.map { EmphasisFinder.find(in: $0, marks: lesson?.marks ?? []) } ?? []
         let hidden = hidesTerms ? Set(model.study.data.cards.values.filter { $0.minutesId == minutes.id }.map(\.front)) : []
         let marks = Dictionary((model.extras[minutes.id].marks ?? []).map { ($0.line, $0.color) }) { _, last in last }
         let context = NotebookContext(
-            id: minutes.id, isMath: minutes.subject.contains("数学"), aiLines: aiLines, utterances: transcript?.utterances,
+            id: minutes.id, isMath: minutes.subject.contains("数学"), aiLines: aiLines, isRecorded: transcript != nil, doubtful: facts.doubtful,
             hidden: hidden, marks: marks, changed: revision?.changed ?? [],
             rewrite: { rewriting = $0 }, trace: { tracing = $0 }, explain: { explaining = ($0, $1) },
             mark: { line, color in mark(line, color) })
@@ -47,7 +47,7 @@ struct NotebookView: View {
                     }
                     .padding(.leading, margin + 16).padding(.trailing, 24).padding(.bottom, 12)
                 }
-                if !emphasis.isEmpty { EmphasisList(id: minutes.id, items: emphasis).padding(.leading, margin + 16).padding(.trailing, 24) }
+                if !facts.emphasis.isEmpty { EmphasisList(id: minutes.id, items: facts.emphasis).padding(.leading, margin + 16).padding(.trailing, 24) }
                 ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
                     SectionView(section: section, context: context)
                 }
@@ -72,8 +72,15 @@ struct NotebookView: View {
         .task(id: minutes) {
             aiLines = model.library.aiLines(minutes.id)
             thinking = model.lessons.thinking(minutes.id)
-            transcript = model.lessons.transcript(minutes.id)
+            let lines = model.lessons.transcript(minutes.id)
+            transcript = lines
             revision = model.library.aiRevision(minutes.id)
+            var found = LessonFacts()
+            if let lines {
+                let body = minutes.body, marks = model.lessons.lessons[minutes.id]?.marks ?? []
+                found = await Task.detached(priority: .userInitiated) { LessonFacts(body: body, transcript: lines, marks: marks) }.value
+            }
+            if !Task.isCancelled { facts = found }
         }
         .sheet(item: Binding(get: { rewriting.map { Named(name: $0) } }, set: { rewriting = $0?.name })) { heading in
             RewriteSheet(id: minutes.id, heading: heading.name)
@@ -125,8 +132,10 @@ struct NotebookContext {
     /// 数式を教科書のように出す
     var isMath = false
     var aiLines: Set<String>?
-    /// 授業にない内容を見つけるための、文字起こし。書いている途中は nil。
-    var utterances: [Utterance]?
+    /// 元の発言がある。書いている途中は false。
+    var isRecorded = false
+    /// 授業の中に見つからない行（MinutesText.lineKey）
+    var doubtful: Set<String> = []
     /// 隠して覚える言葉
     var hidden: Set<String> = []
     /// 線を引いた行（MinutesText.lineKey）と色
@@ -263,11 +272,11 @@ private struct SectionView: View {
                     Text(section.heading).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                     if isSupplement { Text("授業では話されていない内容").font(.caption).foregroundStyle(.secondary) }
                     Spacer(minLength: 0)
-                    if context.utterances != nil {
-                        Menu("この所を直させる", systemImage: "wand.and.sparkles") {
-                            Button("書き直させる…", systemImage: "pencil.and.outline") { context.rewrite(section.heading) }
+                    if context.isRecorded {
+                        Button { context.rewrite(section.heading) } label: {
+                            Label("この所を直させる", systemImage: "wand.and.sparkles").labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
                         }
-                        .labelStyle(.iconOnly).foregroundStyle(.secondary).frame(minWidth: 44, minHeight: 44)
+                        .foregroundStyle(.secondary)
                     }
                 }
                 .padding(.leading, margin + 16).padding(.trailing, 24)
@@ -279,7 +288,7 @@ private struct SectionView: View {
                 case .line(let line):
                     LineView(
                         line: line, context: context, heading: section.heading, isHomework: section.heading == SubjectTemplate.homework,
-                        isOwn: isOwn(line), isDoubtful: isDoubtful(line, isSupplement: isSupplement))
+                        isOwn: isOwn(line), isDoubtful: !isOwn(line) && context.doubtful.contains(MinutesText.lineKey(line)))
                 }
             }
         }
@@ -314,12 +323,6 @@ private struct SectionView: View {
     private func isOwn(_ line: String) -> Bool {
         guard let aiLines = context.aiLines else { return false }
         return !aiLines.contains(MinutesText.lineKey(line))
-    }
-
-    /// AI が書いた行のうち、授業の中に言葉が見つからないもの
-    private func isDoubtful(_ line: String, isSupplement: Bool) -> Bool {
-        guard !isSupplement, section.heading != SubjectTemplate.connection, let utterances = context.utterances, !isOwn(line) else { return false }
-        return SourceFinder.support(of: line, in: utterances) < 0.3
     }
 }
 
@@ -374,7 +377,7 @@ private struct LineView: View {
                 }
                 if context.marks[MinutesText.lineKey(line)] != nil { Button("線を消す", role: .destructive) { context.mark(line, nil) } }
             }
-            if context.utterances != nil {
+            if context.isRecorded {
                 Button("元の発言を見る", systemImage: "quote.bubble") { context.trace(line) }
                 if !heading.isEmpty { Button("この所を書き直させる", systemImage: "wand.and.sparkles") { context.rewrite(heading) } }
                 Button("やさしく言いかえる", systemImage: "face.smiling") { context.explain(line, true) }

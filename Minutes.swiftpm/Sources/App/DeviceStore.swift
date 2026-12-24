@@ -80,7 +80,7 @@ final class DeviceStore {
 
     static func summary(_ run: DeviceRecord.Run) -> String {
         let names: [DeviceRecord.Stage: String] = [
-            .loading: "準備", .hearing: "聞く", .telling: "見分ける", .following: "聞き直す", .reading: "読む", .thinking: "考える", .writing: "書く",
+            .loading: "準備", .hearing: "聞く", .telling: "見分ける", .again: "聞き直す", .reading: "読む", .thinking: "考える", .writing: "書く",
         ]
         let times = run.kind.stages.compactMap { stage in run.stages[stage].map { "\(names[stage] ?? "")\(Int($0))秒" } }
         var parts = [run.end.label, times.joined(separator: "・")]

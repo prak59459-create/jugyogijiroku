@@ -8,7 +8,7 @@ struct DeviceRecord: Codable, Equatable {
 
         var label: String { self == .hearing ? "文字起こし" : "議事録" }
         /// 進む順
-        var stages: [Stage] { self == .hearing ? [.loading, .hearing, .telling, .following] : [.loading, .reading, .thinking, .writing] }
+        var stages: [Stage] { self == .hearing ? [.loading, .hearing, .telling, .again] : [.loading, .reading, .thinking, .writing] }
     }
 
     /// 処理の段階
@@ -16,8 +16,8 @@ struct DeviceRecord: Codable, Equatable {
         case loading, hearing, reading, thinking, writing
         /// 話している人を見分ける
         case telling
-        /// 先生の声だけを追って聞き直す
-        case following
+        /// もう 1 度聞く
+        case again
     }
 
     /// 処理 1 回分
@@ -50,6 +50,8 @@ struct DeviceRecord: Codable, Equatable {
         var length: Double
         /// 前に止まった所の続きから始めた
         var isContinued = false
+        /// 1 度しか聞かない設定で文字にした。前の版の記録と、もう 1 度聞く時は nil。
+        var isOnce: Bool?
         /// 段階ごとにかかった秒数
         var stages: [Stage: Double] = [:]
         /// 書いた文章の長さ（字）
@@ -128,7 +130,7 @@ struct DeviceRecord: Codable, Equatable {
 
     /// 前に最後まで進んだ、同じ処理
     func last(like run: Run) -> Run? {
-        runs.first { $0.kind == run.kind && $0.engine == run.engine && $0.end == .done && !$0.isContinued && !$0.isAsked }
+        runs.first { $0.kind == run.kind && $0.engine == run.engine && $0.isOnce == run.isOnce && $0.end == .done && !$0.isContinued && !$0.isAsked }
     }
 
     /// そのモデルが動くかを、最後に試した時の記録
@@ -141,7 +143,7 @@ struct DeviceRecord: Codable, Equatable {
         /// 前にかかった秒数。聞く時と読む時は、長さに合わせて変える。
         func past(_ stage: Stage) -> Double? {
             guard let last else { return nil }
-            let isByLength = [.hearing, .telling, .following, .reading].contains(stage)
+            let isByLength = [.hearing, .telling, .again, .reading].contains(stage)
             return (last.stages[stage] ?? 0) * (isByLength && last.length > 0 ? run.length / last.length : 1)
         }
         var total: Double
@@ -158,10 +160,10 @@ struct DeviceRecord: Codable, Equatable {
         for later in run.kind.stages.drop(while: { $0 != stage }).dropFirst() {
             if let seconds = past(later) {
                 total += seconds
-            } else if later == .following {
-                // 初めての時は、聞くのと同じくらいかかるとみなす。iPadOS の文字起こしでは、聞き直さない。
-                let isLocal = run.engine == LocalModel.transcriber.name
-                total += !isLocal ? 0 : stage == .hearing ? spent + total : run.stages[.hearing] ?? 0
+            } else if later == .again {
+                // 初めての時は、1 度目と同じくらいかかるとみなす。iPadOS の文字起こしでは、1 度しか聞かない。
+                let isTwice = run.engine == LocalModel.transcriber.name && run.isOnce != true
+                total += !isTwice ? 0 : stage == .hearing ? spent + total : run.stages[.hearing] ?? 0
             } else if later != .telling {
                 // 見分ける時間は短いので、まだ分からなくても見積もる
                 return nil

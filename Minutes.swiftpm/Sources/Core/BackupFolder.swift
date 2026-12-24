@@ -303,7 +303,7 @@ struct BackupFolder: Sendable {
     private func copy(of model: URL) -> URL { url("モデル/\(model.lastPathComponent)") }
 
     private func clone(_ source: URL, to target: URL) -> Bool {
-        guard !isInCloud else { return false }
+        guard !folder.isInCloud else { return false }
         let files = BackupSource.contents(source)
         guard !files.isEmpty, !BackupSource.exists(target) else { return false }
         let temporary = target.deletingLastPathComponent().appending(path: ".copying")
@@ -357,28 +357,17 @@ struct BackupFolder: Sendable {
 
     // MARK: 「ファイル」や iCloud と順番に使う
 
-    private var isInCloud: Bool { (try? folder.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true }
-
     private func reading<T>(_ file: URL, _ work: (URL) throws -> T) throws -> T { try inTurn(file, writes: false, work) }
     private func writing(_ file: URL, _ work: (URL) throws -> Void) throws { try inTurn(file, writes: true, work) }
 
     /// 同じファイルを使っている相手が、順番を空けるのを待つ。相手が固まっていて返事がなければ、待つのをやめてそのまま使う。
     private func inTurn<T>(_ file: URL, writes: Bool, _ work: (URL) throws -> T) throws -> T {
         guard !turns.gaveUp else { return try work(file) }
-        let coordinator = NSFileCoordinator()
-        let limit = DispatchWorkItem { coordinator.cancel() }
+        let turn = FileTurn(file, writes: writes)
+        defer { turn.finish() }
         // iCloud から取り寄せる時だけは、時間がかかっても終わるまで待つ
-        if writes || !isInCloud { DispatchQueue.global().asyncAfter(deadline: .now() + turns.patience, execute: limit) }
-        var result: Result<T, Error>?, failure: NSError?
-        if writes {
-            coordinator.coordinate(writingItemAt: file, options: .forReplacing, error: &failure) { url in result = Result { try work(url) } }
-        } else {
-            coordinator.coordinate(readingItemAt: file, options: [], error: &failure) { url in result = Result { try work(url) } }
-        }
-        limit.cancel()
-        if let result { return try result.get() }
-        if let failure, failure.code != CocoaError.Code.userCancelled.rawValue { throw failure }
-        turns.gaveUp = true
-        return try work(file)
+        let place = try turn.wait(writes || !folder.isInCloud ? turns.patience : nil)
+        if place == nil { turns.gaveUp = true }
+        return try work(place ?? file)
     }
 }

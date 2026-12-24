@@ -27,11 +27,9 @@ enum LocalTranscriber {
         fileprivate var progress: HaasTranscriber.Progress
     }
 
-    /// 1 人の声を追って聞き直すのに要るもの
-    struct Target: Sendable {
-        /// その人が話している所（録音の頭からの秒数。早い順）
-        var spans: [Range<Double>]
-        /// その人の声の見本にする所。はっきり聞き取れた所から選ぶ。
+    /// もう 1 度聞く時に、先生の声だけを追うためのもの
+    struct Voice: Sendable {
+        /// 先生の声の見本にする所。はっきり聞き取れた所から選ぶ。
         var samples: [Range<Double>]
         /// 前の授業から覚えている声紋
         var known: [Float]?
@@ -39,11 +37,11 @@ enum LocalTranscriber {
         var printer: URL
     }
 
-    /// 1 人の声を追って聞き直した結果
-    struct Followed: Sendable {
+    /// もう 1 度聞いた結果
+    struct Again: Sendable {
         var heard: Heard
-        /// 使った声紋。同じ人の、次の授業でも使える。
-        var print: [Float]
+        /// 先生の声だけを追うのに使った声紋。同じ先生の、次の授業でも使える。追っていなければ nil。
+        var print: [Float]?
     }
 
     /// 途中まで聞いた所を、ファイルに書いておく時の形
@@ -51,7 +49,7 @@ enum LocalTranscriber {
         /// 聞いたモデルのフォルダの名前。違うモデルでは続きから聞けない。
         var model: String
         var progress: HaasTranscriber.Progress
-        /// 1 人の声を追って聞き直そうとして、少しも進まずに終わった回数
+        /// もう 1 度聞こうとして、少しも進まずに終わった回数
         var failures: Int?
     }
 
@@ -67,21 +65,17 @@ enum LocalTranscriber {
         _ url: URL, weights: URL, options: HaasTranscriber.Options, saved: URL? = nil, control: GenerationControl,
         progress: @escaping SpeechEngine.Progress
     ) async throws -> Heard {
-        try await run { try listen(url, weights: weights, options: options, saved: saved, control: control, progress: progress) }
+        try await queue.run { try listen(url, weights: weights, options: options, saved: saved, control: control, progress: progress) }
     }
 
-    /// 1 人の声だけを追って聞き直す。まわりの話し声が混じった所の、聞き間違いが減る。
+    /// parts の所を、短く区切って、もう 1 度聞く。voice を渡すと、先生の所（isFollowed）では先生の声だけを追う。
     /// 聞き直せない時は nil。
-    static func follow(
-        _ target: Target, in url: URL, _ heard: Heard, weights: URL, options: HaasTranscriber.Options, saved: URL? = nil, control: GenerationControl,
-        progress: @escaping @Sendable (Double) -> Void
-    ) async throws -> Followed? {
-        try await run { try listen(to: target, in: url, heard, weights: weights, options: options, saved: saved, control: control, progress: progress) }
-    }
-
-    private static func run<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
-        try await withCheckedThrowingContinuation { continuation in
-            queue.async { continuation.resume(with: Result { try autoreleasepool { try work() } }) }
+    static func hearAgain(
+        _ parts: [HaasTranscriber.Part], following voice: Voice?, in url: URL, _ heard: Heard, weights: URL, options: HaasTranscriber.Options,
+        saved: URL? = nil, control: GenerationControl, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> Again? {
+        try await queue.run {
+            try listen(again: parts, voice, in: url, heard, weights: weights, options: options, saved: saved, control: control, progress: progress)
         }
     }
 
@@ -117,18 +111,18 @@ enum LocalTranscriber {
     }
 
     private static func listen(
-        to target: Target, in url: URL, _ heard: Heard, weights: URL, options: HaasTranscriber.Options, saved: URL?, control: GenerationControl,
-        progress: (Double) -> Void
-    ) throws -> Followed? {
+        again parts: [HaasTranscriber.Part], _ voice: Voice?, in url: URL, _ heard: Heard, weights: URL, options: HaasTranscriber.Options,
+        saved: URL?, control: GenerationControl, progress: (Double) -> Void
+    ) throws -> Again? {
         let failures = read(saved, of: weights)?.failures ?? 0
         // 何度も同じ所で止まるなら、聞き直す前の文を使う
         guard failures < 3 else { return nil }
         let transcriber = try load(weights)
-        guard transcriber.voiceSize == FocusPrinter.size else { return nil }
         write(Saved(model: name(weights), progress: heard.progress, failures: failures + 1), to: saved)
-        guard let voice = try makePrint(of: target, in: url, heard, transcriber, control) else { return nil }
+        var print: [Float]?
+        if let voice, transcriber.voiceSize == FocusPrinter.size { print = try makePrint(of: voice, in: url, heard, transcriber, control) }
         let audio = try AudioWindow(url: url)
-        let latest = try transcriber.follow(voice, in: target.spans, options, from: heard.progress) { range in
+        let latest = try transcriber.hearAgain(parts, following: print, options, from: heard.progress) { range in
             try audio.samples(range)
         } save: { new in
             write(Saved(model: name(weights), progress: new), to: saved)
@@ -136,22 +130,22 @@ enum LocalTranscriber {
             try check(control)
             progress(ratio)
         }
-        return Followed(heard: Heard(pieces: pieces(transcriber.pieces(latest)), progress: latest), print: voice)
+        return Again(heard: Heard(pieces: pieces(transcriber.pieces(latest)), progress: latest), print: print)
     }
 
     /// 録音の中の見本から作った声紋に、前から覚えている声紋を合わせたもの
     private static func makePrint(
-        of target: Target, in url: URL, _ heard: Heard, _ transcriber: HaasTranscriber, _ control: GenerationControl
+        of voice: Voice, in url: URL, _ heard: Heard, _ transcriber: HaasTranscriber, _ control: GenerationControl
     ) throws -> [Float]? {
-        let printer = try FocusPrinter(url: target.printer), audio = try AudioWindow(url: url), rate = Double(AudioWindow.sampleRate)
-        let best = transcriber.clearest(target.samples, in: heard.progress, count: examples)
+        let printer = try FocusPrinter(url: voice.printer), audio = try AudioWindow(url: url), rate = Double(AudioWindow.sampleRate)
+        let best = transcriber.clearest(voice.samples, in: heard.progress, count: examples)
         var samples: [[Float]] = []
         for span in best.sorted(by: { $0.lowerBound < $1.lowerBound }) {
             let start = Int(span.lowerBound * rate), length = min(span.upperBound - span.lowerBound, FocusPrinter.longest)
             samples.append(try audio.samples(start..<start + Int(length * rate)))
         }
-        guard let new = try printer(samples.map { $0[...] }, checkpoint: { try check(control) }) else { return target.known }
-        guard let known = target.known, VoiceGroups.similarity(new, known) >= same else { return new }
+        guard let new = try printer(samples.map { $0[...] }, checkpoint: { try check(control) }) else { return voice.known }
+        guard let known = voice.known, VoiceGroups.similarity(new, known) >= same else { return new }
         return VoiceGroups.unit(zip(new, known).map { $0 + $1 })
     }
 

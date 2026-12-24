@@ -146,7 +146,7 @@ final class HandwritingPad: UIView {
             // 次の 1 画を書くのを待つ
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled, let (image, isShort) = self?.picture() else { return }
-            let found = await Task.detached(priority: .userInitiated) { HandwritingReader.candidates(in: image, isShort: isShort) }.value
+            let found = await HandwritingReader.candidates(in: image, isShort: isShort)
             guard !Task.isCancelled else { return }
             self?.onRead(found)
         }

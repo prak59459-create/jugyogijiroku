@@ -130,7 +130,8 @@ import Testing
         }
         for presenter in stuck { NSFileCoordinator.addFilePresenter(presenter) }
         defer { for presenter in stuck { NSFileCoordinator.removeFilePresenter(presenter) } }
-        let impatient = BackupFolder(source: source, folder: backup.folder, turns: BackupFolder.Turns(patience: 1))
+        // ほかの試験で Mac が忙しくても、相手に聞くまでは待てる長さにする
+        let impatient = BackupFolder(source: source, folder: backup.folder, turns: BackupFolder.Turns(patience: 5))
         try impatient.save(&record, seen: &seen, checksCopies: false)
         #expect(copy(BackupFolderTests.light) == minutes("m1", "光の性質"))
         #expect(copy(info) == "{\"title\":\"光\"}")

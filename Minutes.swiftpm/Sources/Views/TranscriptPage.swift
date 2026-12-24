@@ -15,6 +15,8 @@ struct TranscriptView: View {
     /// 辞書に覚えた語と、覚える前の辞書。取り消せるように残す。
     @State private var learned: (words: [String], before: Glossary)?
     @ScaledMetric private var timeWidth: CGFloat = 64
+    /// 「先生」と「生徒1」で、文の始まりがずれないようにする
+    @ScaledMetric private var nameWidth: CGFloat = 52
 
     var body: some View {
         let isHearing = model.processor.hearing == id
@@ -121,6 +123,7 @@ struct TranscriptView: View {
             Button(name(of: utterance, voices: voices)) {
                 if voices.isEmpty { change(utterance) { $0.speaker = utterance.speaker.other } } else { naming = utterance.id }
             }
+            .frame(minWidth: nameWidth, alignment: .leading)
             .tint(utterance.speaker == .teacher ? Color.secondary : .green)
             .accessibilityHint(voices.isEmpty ? "話した人を切り替えます" : "話した人を直します")
             .confirmationDialog(

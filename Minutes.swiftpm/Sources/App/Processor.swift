@@ -519,12 +519,16 @@ final class Processor {
         if let store = model.readyTranscriber {
             let control = GenerationControl(), saved = model.lessons.hearingURL(id)
             self.control = control
-            device.begin(.init(lessonID: id, kind: .hearing, engine: store.model.name, length: lesson.duration, isContinued: model.lessons.exists(saved)))
+            device.begin(.init(
+                lessonID: id, kind: .hearing, engine: store.model.name, length: lesson.duration, isContinued: model.lessons.exists(saved),
+                isOnce: model.settings.hearsTwice ? nil : true))
             let options = HaasTranscriber.Options(words: hints, group: device.record.clips)
             var heard = try await LocalTranscriber.transcribe(
                 url, weights: store.weights, options: options, saved: saved, control: control, progress: report)
             told = try await tellVoices(heard.pieces, of: lesson, audio: url)
-            try await followTeacher(in: &heard, &told, of: lesson, audio: url, weights: store.weights, options: options, saved: saved)
+            if model.settings.hearsTwice {
+                try await hearAgain(&heard, &told, of: lesson, audio: url, weights: store.weights, options: options, saved: saved)
+            }
             pieces = heard.pieces
         } else {
             device.begin(.init(lessonID: id, kind: .hearing, engine: "iPadOS", length: lesson.duration))
@@ -615,27 +619,31 @@ final class Processor {
         return Told(speakers: result.speakers, people: LessonVoices(result.people))
     }
 
-    /// 先生の声だけを追って聞き直し、まわりの話し声が混じった所を直す。聞き直せなければ、前の文のままにする。
-    private func followTeacher(
-        in heard: inout LocalTranscriber.Heard, _ told: inout Told?, of lesson: Lesson, audio: URL, weights: URL, options: HaasTranscriber.Options,
+    /// 短く区切ってもう 1 度聞き、聞き間違いを直す。先生の所では、先生の声だけを追う。聞き直せなければ、前の文のままにする。
+    private func hearAgain(
+        _ heard: inout LocalTranscriber.Heard, _ told: inout Told?, of lesson: Lesson, audio: URL, weights: URL, options: HaasTranscriber.Options,
         saved: URL?
     ) async throws {
-        guard let speakers = told?.speakers, let printer = Bundle.resource("focus", "gguf") else { return }
-        let target = LocalTranscriber.Target(
-            spans: VoiceTeller.stretches(of: speakers, in: heard.pieces), samples: VoiceTeller.samples(of: speakers, in: heard.pieces),
-            known: model.teachers.book.focus(for: lesson, in: model.settings.timetable), printer: printer)
-        guard !target.spans.isEmpty else { return }
-        let (control, report) = start(.following, of: lesson.id, "先生の声を追って、聞き直しています")
+        let speakers = told?.speakers, parts = VoiceTeller.parts(of: speakers, in: heard.pieces)
+        guard !parts.isEmpty else { return }
+        var voice: LocalTranscriber.Voice?
+        if let speakers, let printer = Bundle.resource("focus", "gguf") {
+            voice = .init(
+                samples: VoiceTeller.samples(of: speakers, in: heard.pieces),
+                known: model.teachers.book.focus(for: lesson, in: model.settings.timetable), printer: printer)
+        }
+        let (control, report) = start(.again, of: lesson.id, "短く区切って、もう一度聞いています")
         do {
-            guard let followed = try await LocalTranscriber.follow(
-                target, in: audio, heard, weights: weights, options: options, saved: saved, control: control, progress: report) else { return }
-            let before = Set(heard.pieces.map(\.text)), changes = followed.heard.pieces.filter { !before.contains($0.text) }.count
-            Journal.write("先生の声を追って聞き直した: \(changes)行が変わった")
-            told?.speakers = VoiceTeller.carry(speakers, from: heard.pieces, to: followed.heard.pieces)
-            told?.focus = followed.print
-            heard = followed.heard
+            guard let again = try await LocalTranscriber.hearAgain(
+                parts, following: voice, in: audio, heard, weights: weights, options: options, saved: saved, control: control, progress: report)
+            else { return }
+            let before = Set(heard.pieces.map(\.text)), changes = again.heard.pieces.filter { !before.contains($0.text) }.count
+            Journal.write("もう一度聞いた: \(changes)行が変わった\(again.print == nil ? "" : "、先生の声を追った")")
+            if let speakers { told?.speakers = VoiceTeller.carry(speakers, from: heard.pieces, to: again.heard.pieces) }
+            told?.focus = again.print
+            heard = again.heard
         } catch let error where !(error is CancellationError) {
-            Journal.write("先生の声を追って聞き直せなかった: \(error.localizedDescription)")
+            Journal.write("もう一度聞けなかった: \(error.localizedDescription)")
         }
     }
 

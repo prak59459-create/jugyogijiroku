@@ -10,11 +10,14 @@ struct ModelsPage: View {
             Section {
                 LocalModelStatus(store: model.transcriber)
                 ModelTrial(store: model.transcriber)
-                if model.transcriber.state == .ready { Toggle("「えー」「あのー」などを省く", isOn: $model.settings.omitsFillers) }
+                if model.transcriber.state == .ready {
+                    Toggle("もう一度聞いて、聞き間違いを減らす", isOn: $model.settings.hearsTwice)
+                    Toggle("「えー」「あのー」などを省く", isOn: $model.settings.omitsFillers)
+                }
             } header: {
                 Text("文字起こし（\(model.transcriber.model.name)）")
             } footer: {
-                Text("モデルを入れると、授業の後の文字起こしが、iPadOS のものからこのモデルに変わります。音声は iPad の外に出ません。前の授業は、「その他」の「文字起こしをやり直す」で作り直せます。")
+                Text("モデルを入れると、授業の後の文字起こしが、iPadOS のものからこのモデルに変わります。音声は iPad の外に出ません。前の授業は、「その他」の「文字起こしをやり直す」で作り直せます。もう一度聞く時は、短く区切って聞き、はっきり聞こえた方の文を使います。時間は2倍近くかかります。")
             }
             Section {
                 Picker("モデル", selection: $model.settings.writer) {

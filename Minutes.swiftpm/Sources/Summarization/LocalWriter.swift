@@ -79,15 +79,7 @@ enum LocalWriter {
         model: LocalModel, in folder: URL, prompt: Prompt, options: Options, saved: URL? = nil, control: GenerationControl,
         progress: @escaping @Sendable (GenerationProgress) -> Void
     ) async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
-            queue.async {
-                continuation.resume(with: Result {
-                    try autoreleasepool {
-                        try write(model: model, in: folder, prompt: prompt, options: options, saved: saved, control: control, progress: progress)
-                    }
-                })
-            }
-        }
+        try await queue.run { try write(model: model, in: folder, prompt: prompt, options: options, saved: saved, control: control, progress: progress) }
     }
 
     private static func write(

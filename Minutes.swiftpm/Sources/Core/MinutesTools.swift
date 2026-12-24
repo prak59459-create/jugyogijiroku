@@ -25,43 +25,25 @@ enum MinutesLength: String, Codable, CaseIterable, Identifiable, Sendable {
 
 /// 議事録の行が、授業のどの発言をもとにしているか
 enum SourceFinder {
-    /// 行の言葉と、発言の言葉の重なり（0 から 1）
-    static func overlap(_ line: String, _ text: String) -> Double {
-        let mine = bigrams(line)
-        guard !mine.isEmpty else { return 0 }
-        return Double(mine.intersection(bigrams(text)).count) / Double(mine.count)
-    }
-
     /// 行の時刻か、言葉の重なりから、もとの発言を見つける。近いものから。
     static func sources(for line: String, in utterances: [Utterance], limit: Int = 3) -> [Utterance] {
         let spoken = utterances.filter { $0.aside != true && !$0.text.isEmpty }
-        let times = NoteLine(line).times
-        if !times.isEmpty {
-            return times.compactMap { time in spoken.last { $0.start <= time + 1 } ?? spoken.first }.reduce(into: []) { found, utterance in
+        let note = NoteLine(line)
+        if !note.times.isEmpty {
+            return note.times.compactMap { time in spoken.last { $0.start <= time + 1 } ?? spoken.first }.reduce(into: []) { found, utterance in
                 if !found.contains(utterance) { found.append(utterance) }
             }
         }
-        let content = NoteLine(line).text
+        let mine = bigrams(note.text)
+        guard !mine.isEmpty else { return [] }
+        // 行の言葉のうち、それぞれの発言に出てくるもの
+        let shared = spoken.map { mine.intersection(bigrams($0.text)) }
         let scored = spoken.indices.map { index -> (Int, Double) in
-            // 次の発言ともつなげて比べる。1 つの文が 2 つの発言にまたがることがある。同じくらいなら、その発言だけで合う方を先にする。
-            let window = spoken[index...min(index + 1, spoken.count - 1)].map(\.text).joined()
-            return (index, max(overlap(content, spoken[index].text), overlap(content, window) * 0.95))
+            // 次の発言とも合わせて比べる。1 つの文が 2 つの発言にまたがることがある。同じくらいなら、その発言だけで合う方を先にする。
+            let both = index + 1 < shared.count ? shared[index].union(shared[index + 1]).count : 0
+            return (index, max(Double(shared[index].count), Double(both) * 0.95) / Double(mine.count))
         }
         return scored.filter { $0.1 >= 0.25 }.sorted { $0.1 > $1.1 }.prefix(limit).map { spoken[$0.0] }
-    }
-
-    /// 授業の中に、行の言葉がどれだけあるか（0 から 1）
-    static func support(of line: String, in utterances: [Utterance]) -> Double {
-        let content = NoteLine(line).text.replacing(#/[\[【［][0-9:\-–〜~\s]+[\]】］]/#, with: "")
-        guard bigrams(content).count >= 4 else { return 1 }
-        let spoken = utterances.filter { $0.aside != true }
-        var best = 0.0
-        for index in spoken.indices {
-            let window = spoken[index...min(index + 3, spoken.count - 1)].map(\.text).joined()
-            best = max(best, overlap(content, window))
-            if best >= 0.9 { break }
-        }
-        return best
     }
 
     /// 句読点と空白を除いた、隣り合う 2 文字
@@ -69,6 +51,59 @@ enum SourceFinder {
         let letters = Array(text.filter { !$0.isWhitespace && !$0.isPunctuation && !$0.isSymbol })
         guard letters.count >= 2 else { return [] }
         return Set((0..<letters.count - 1).map { String(letters[$0...$0 + 1]) })
+    }
+}
+
+/// 授業で話した言葉の索引。議事録の行の言葉が、授業の中にどれだけあるかを調べる。
+/// 行ごとに全部の発言と見比べると、長い授業では何秒もかかるので、どの言葉がどの発言にあるかを、先に調べておく。
+struct SpokenWords: Sendable {
+    /// 続けて話した 4 つの発言までを、まとめて見る。1 つの行が、いくつかの発言をまとめていることがある。
+    private static let window = 4
+    /// 隣り合う 2 文字 → 出てくる発言の番号（小さい順）
+    private var places: [String: [Int]] = [:]
+    private let count: Int
+
+    init(_ utterances: [Utterance]) {
+        let spoken = utterances.filter { $0.aside != true }
+        count = spoken.count
+        for (index, utterance) in spoken.enumerated() {
+            for pair in SourceFinder.bigrams(utterance.text) { places[pair, default: []].append(index) }
+        }
+    }
+
+    /// 行の言葉のうち、授業の中の 1 つの所に出てくるものの割合（0 から 1）。短くて分からない行は 1。
+    func support(of line: String) -> Double {
+        let content = NoteLine(line).text.replacing(#/[\[【［][0-9:\-–〜~\s]+[\]】］]/#, with: "")
+        let pairs = SourceFinder.bigrams(content)
+        guard pairs.count >= 4 else { return 1 }
+        // それぞれの発言から始まる 4 つの発言に、行の言葉がいくつあるか
+        var hits = [Int](repeating: 0, count: count)
+        for pair in pairs {
+            var next = 0
+            for place in places[pair] ?? [] {
+                for start in max(place - Self.window + 1, next)...place { hits[start] += 1 }
+                next = place + 1
+            }
+        }
+        return Double(hits.max() ?? 0) / Double(pairs.count)
+    }
+}
+
+/// 議事録と文字起こしを見比べて分かること
+struct LessonFacts: Equatable, Sendable {
+    /// 先生が強調した所
+    var emphasis: [Emphasis] = []
+    /// 授業の中に、言葉が見つからない行（MinutesText.lineKey）。AI の補足や、自分のメモは調べない。
+    var doubtful: Set<String> = []
+
+    init() {}
+
+    init(body: String, transcript: Transcript, marks: [Mark]) {
+        emphasis = EmphasisFinder.find(in: transcript, marks: marks)
+        let spoken = SpokenWords(transcript.utterances), others = [SubjectTemplate.supplement, SubjectTemplate.connection, SubjectTemplate.memo]
+        for section in MinutesText.sections(of: body) where !others.contains(section.heading) {
+            for line in section.lines where spoken.support(of: line) < 0.3 { doubtful.insert(MinutesText.lineKey(line)) }
+        }
     }
 }
 

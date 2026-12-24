@@ -247,7 +247,8 @@ struct SyncTests {
     }
 }
 
-/// クラスに見せるページ、AI が読む文字起こしと時間割、AI からの届け物（手元のサーバーで）
+/// クラスに見せるページ、AI が読む文字起こしと時間割、AI からの届け物。手元のサーバーがある時だけ行う。
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["MINUTES_SERVER"] != nil))
 struct ServerExtrasSyncTests {
     @Test func usesServerExtras() async throws {
         let environment = ProcessInfo.processInfo.environment

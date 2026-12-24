@@ -31,10 +31,46 @@ import Testing
         ]
         #expect(SourceFinder.sources(for: "- 反射の法則 [02:45]", in: utterances).map(\.start) == [160])
         #expect(SourceFinder.sources(for: "- 入射角と反射角は等しい", in: utterances).first?.start == 160)
-        #expect(SourceFinder.support(of: "- 入射角と反射角は等しい。[02:40]", in: utterances) > 0.8)
-        #expect(SourceFinder.support(of: "- 光ファイバーは通信に使われている", in: utterances) < 0.3)
+        // 2 つの発言にまたがる文
+        let halves = [Utterance(start: 0, end: 5, text: "水から空気に出る光は"), Utterance(start: 5, end: 9, text: "全部反射します"), Utterance(start: 9, end: 12, text: "次です")]
+        #expect(SourceFinder.sources(for: "- 水から空気に出る光は全部反射する", in: halves).first?.start == 0)
+        #expect(SourceFinder.sources(for: "- 班", in: halves).isEmpty && SourceFinder.sources(for: "- 反射", in: []).isEmpty)
+
+        let spoken = SpokenWords(utterances)
+        #expect(spoken.support(of: "- 入射角と反射角は等しい。[02:40]") > 0.8)
+        #expect(spoken.support(of: "- 光ファイバーは通信に使われている") < 0.3)
         // 短い行は、調べない
-        #expect(SourceFinder.support(of: "- なし", in: utterances) == 1)
+        #expect(spoken.support(of: "- なし") == 1 && SpokenWords([]).support(of: "- なし") == 1 && SpokenWords([]).support(of: "- 光は直進する") == 0)
+    }
+
+    /// 近くの 4 つの発言だけを、1 つの話とみなす
+    @Test func looksAtNearbyWords() {
+        let words = ["光は直進", "鏡で反射", "水で屈折", "全部反射", "虹が見え", "光は直進"]
+        let spoken = SpokenWords(words.enumerated().map { Utterance(start: Double($0) * 10, end: Double($0) * 10 + 5, text: $1) })
+        #expect(spoken.support(of: "光は直進、全部反射") > spoken.support(of: "鏡で反射、光は直進、虹が見え"))
+        #expect(spoken.support(of: "光は直進") == 1 && spoken.support(of: "鏡で反射") == 1)
+    }
+
+    @Test func findsWhatWasNotSaid() {
+        let transcript = Transcript(utterances: [
+            Utterance(start: 0, end: 5, text: "入射角と反射角は等しいです。ここはテストに出します。"), Utterance(start: 5, end: 9, text: "光ファイバーの話は、次にします。", aside: true),
+        ], complete: true)
+        let body = "## 要点\n\n- 入射角と反射角は等しい。[00:00]\n- 光ファイバーの話は次にする\n\n## AIの補足\n\n- 臨界角は約49度になる\n\n## 自分のメモ\n\n班の実験は60度のとき35度"
+        let facts = LessonFacts(body: body, transcript: transcript, marks: [])
+        #expect(facts.doubtful == ["- 光ファイバーの話は次にする"] && facts.emphasis.map(\.kind) == [.exam])
+    }
+
+    /// 50 分の授業でも、待たされない
+    @Test(.timeLimit(.minutes(1))) func comparesLongLessonsQuickly() {
+        let words = ["入射角", "反射角", "屈折", "全反射", "光ファイバー", "凸レンズ", "焦点", "実験", "角度", "水面"]
+        let utterances = (0..<600).map { index in
+            Utterance(start: Double(index) * 5, end: Double(index) * 5 + 4, text: "次は\(words[index % 10])と\(words[index / 10 % 10])の\(index)番目の話をします。")
+        }
+        let body = "## 要点\n" + (0..<80).map { "- \(words[$0 % 10])と\(words[$0 / 8])の関係を、\($0)個の例で確かめた" }.joined(separator: "\n")
+        let start = Date()
+        let facts = LessonFacts(body: body, transcript: Transcript(utterances: utterances, complete: true), marks: [])
+        let seconds = Date().timeIntervalSince(start)
+        #expect(seconds < 5 && facts.doubtful.count < 80, "\(seconds)秒")
     }
 
     @Test func findsEmphasis() {

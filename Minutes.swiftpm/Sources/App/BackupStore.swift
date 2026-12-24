@@ -310,7 +310,7 @@ final class BackupStore {
 
     /// 時間のかかる処理を、画面を止めずに行う
     private func aside<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
-        try await Task.detached(priority: .utility) { try work() }.value
+        try await DispatchQueue.global(qos: .utility).run(work)
     }
 }
 

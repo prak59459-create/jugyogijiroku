@@ -124,8 +124,11 @@ start = datetime(now.year, now.month, now.day).timestamp() - 978307200
 def recording(name, lesson, lines, seconds):
     folder = documents / "Recordings" / name
     write(folder / "lesson.json", {"startedAt": start, "duration": seconds, "marks": [], "speakerChanges": [], **lesson})
+    # 声で見分けた後の形。質問した生徒は、1 人ずつ違う人にする
+    students = [n for n, (_, who, _) in enumerate(lines) if who == "student"]
     write(folder / "transcript.json", {"complete": bool(lines), "utterances": [
-        {"id": f"00000000-0000-0000-0000-{n:012d}", "start": at, "end": at + 15, "speaker": who, "text": text} for n, (at, who, text) in enumerate(lines)]})
+        {"id": f"00000000-0000-0000-0000-{n:012d}", "start": at, "end": at + 15, "speaker": who, "text": text,
+         "voice": students.index(n) + 1 if n in students else 0} for n, (at, who, text) in enumerate(lines)]})
     samples = b"".join(struct.pack("<h", int(3000 * math.sin(n * 440 * 2 * math.pi / 16000))) for n in range(int(seconds) * 16000))
     header = b"caff" + struct.pack(">HH", 1, 0) + b"desc" + struct.pack(">qd4sIIIII", 32, 16000.0, b"lpcm", 2, 2, 1, 1, 16)
     (folder / "audio.caf").write_bytes(header + b"data" + struct.pack(">qI", -1, 0) + samples)

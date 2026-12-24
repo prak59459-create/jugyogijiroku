@@ -51,7 +51,8 @@ final class AccessScreens: ScreenTest {
 
     /// 1 回の検査にかけられる時間は決まっていて、CI の Mac は遅い。種類ごとに分けて行い、終わらなければ、少し待ってやり直す。
     private func audit(_ page: String) throws {
-        let kinds: [XCUIAccessibilityAuditType] = [.dynamicType, .elementDetection, .hitRegion, .sufficientElementDescription, .textClipped, .trait]
+        // 文字の大きさ（.dynamicType）は testTextSizes で確かめる
+        let kinds: [XCUIAccessibilityAuditType] = [.elementDetection, .hitRegion, .sufficientElementDescription, .textClipped, .trait]
         for kind in kinds {
             try XCTContext.runActivity(named: "\(page) の検査 \(kind.rawValue)") { _ in
                 for turn in 1... {
@@ -81,6 +82,73 @@ final class AccessScreens: ScreenTest {
             if !issues.contains(line) { issues.append(line) }
         }
         if found.count > 12 { issues.append("\(page): \(found.first?.compactDescription ?? "") などが、ほかに \(found.count - 12) 個") }
+    }
+
+    /// 文字の大きさの設定が、どの文にも効く。
+    /// XCTest の検査（.dynamicType）は、行の多い画面では決まった時間の中で終わらない。ふつうの大きさと、いちばん大きい時で開いて、同じ文の高さを比べる。
+    func testTextSizes() throws {
+        let usual = try heights(at: "UICTContentSizeCategoryL", screens: 2)
+        let largest = try heights(at: "UICTContentSizeCategoryAccessibilityXXXL", screens: 5)
+        for (page, texts) in usual.sorted(by: { $0.key < $1.key }) {
+            let large = largest[page] ?? [:], both = texts.filter { large[$0.key] != nil }
+            // 上のバーの 5 つは、どの画面にもある
+            if both.count < 8 { issues.append("\(page): 比べられた文が \(both.count) 個しかない") }
+            for (text, height) in both.sorted(by: { $0.key < $1.key }) {
+                // 押しやすいように高さを 44 にしたボタンの中の小さい文字は、枠の高さがあまり変わらない
+                let least = abs(height - 44) < 1 ? 1.1 : 1.3
+                guard let new = large[text], new < height * least else { continue }
+                issues.append("\(page): 文字が大きくならない「\(text)」\(height) → \(new)")
+            }
+        }
+        check()
+    }
+
+    /// 画面ごとの、見えた文とボタンの高さ。1 画面ずつ下へ送りながら集める。
+    private func heights(at size: String, screens: Int) throws -> [String: [String: CGFloat]] {
+        app.terminate()
+        let option = "-UIPreferredContentSizeCategoryName"
+        app.launchArguments = Array(app.launchArguments.prefix { $0 != option }) + [option, size]
+        launch()
+        var found: [String: [String: CGFloat]] = [:]
+        func collect(_ page: String) throws {
+            photo("size-\(size.dropFirst(22))-\(page)")
+            for screen in 0..<screens {
+                if screen > 0 { app.swipeUp() }
+                found[page, default: [:]].merge(heights(in: try app.snapshot())) { max($0, $1) }
+            }
+        }
+        waitFor(app.staticTexts["数学"].firstMatch)
+        scroll(to: app.buttons["光の性質"])
+        app.buttons["光の性質"].tap()
+        waitFor(app.staticTexts["要点"])
+        try collect("議事録")
+        app.buttons["文字起こし"].firstMatch.tap()
+        waitFor(find("label BEGINSWITH %@", "声で、先生と生徒2人に分けました"))
+        try collect("文字起こし")
+        open("宿題")
+        waitFor(homework("単語テストの直し"))
+        try collect("宿題")
+        open("勉強")
+        try collect("勉強")
+        open("設定")
+        openSettings("時間割", title: "時間割")
+        try collect("時間割")
+        app.navigationBars["時間割"].buttons.firstMatch.tap()
+        waitFor(app.navigationBars["設定"])
+        try collect("設定")
+        open("今日")
+        try collect("今日")
+        return found
+    }
+
+    private func heights(in element: any XCUIElementSnapshot) -> [String: CGFloat] {
+        // iPadOS が出す帯や時刻を選ぶ欄は、文字の大きさをあまり変えない決まり
+        let fixed: Set<XCUIElement.ElementType> = [.navigationBar, .toolbar, .statusBar, .segmentedControl, .datePicker, .picker, .keyboard]
+        if fixed.contains(element.elementType) { return [:] }
+        var found: [String: CGFloat] = [:]
+        if element.elementType == .staticText || element.elementType == .button, !element.label.isEmpty { found[element.label] = element.frame.height }
+        for child in element.children { found.merge(heights(in: child)) { max($0, $1) } }
+        return found
     }
 
     /// 文字をいちばん大きくしても、大事なボタンが押せる

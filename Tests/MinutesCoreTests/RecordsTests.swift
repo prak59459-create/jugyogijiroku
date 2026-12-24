@@ -100,9 +100,9 @@ import Testing
     }
 
     /// 印刷した字と同じ形の字なら、読めない漢字も候補に出る
-    @Test func readsDrawnKanji() throws {
+    @Test func readsDrawnKanji() async throws {
         for word in ["薔", "光", "齟齬"] {
-            let found = HandwritingReader.candidates(in: try drawing(of: word), isShort: true)
+            let found = await HandwritingReader.candidates(in: try drawing(of: word), isShort: true)
             #expect(found.contains(word), "\(word): \(found)")
         }
     }

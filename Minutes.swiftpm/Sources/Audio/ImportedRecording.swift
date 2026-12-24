@@ -36,8 +36,10 @@ struct ImportedRecording: Identifiable, Sendable {
         var folder: URL { file.deletingLastPathComponent() }
     }
 
-    /// 選ばれたファイルを写し取り、m4a でなければ変換する
-    static func read(_ file: URL) async throws -> ImportedRecording { try await read(copy(file)) }
+    /// 選ばれたファイルを写し取り、m4a でなければ変換する。iCloud にあれば、取り寄せるのを待つ。
+    static func read(_ file: URL) async throws -> ImportedRecording {
+        try await read(DispatchQueue.global(qos: .userInitiated).run { try copy(file) })
+    }
 
     static func copy(_ file: URL) throws -> Copy {
         let folder = URL.temporaryDirectory.appending(path: "import-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -84,16 +86,12 @@ struct ImportedRecording: Identifiable, Sendable {
     private static func copyItem(_ file: URL, to destination: URL) throws -> Date {
         let isScoped = file.startAccessingSecurityScopedResource()
         defer { if isScoped { file.stopAccessingSecurityScopedResource() } }
-        var coordination: NSError?
-        var result = Result<Date, any Error>.failure(CocoaError(.fileReadUnknown))
-        NSFileCoordinator().coordinate(readingItemAt: file, options: [], error: &coordination) { url in
-            result = Result {
-                try FileManager.default.copyItem(at: url, to: destination)
-                return try url.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date()
-            }
-        }
-        if let coordination { throw coordination }
-        return try result.get()
+        let turn = FileTurn(file, writes: false)
+        defer { turn.finish() }
+        // iCloud から取り寄せる時は、終わるまで待つ。ほかのアプリが固まっていて順番が来ない時は、そのまま写す。
+        let place = try turn.wait(file.isInCloud ? nil : 20) ?? file
+        try FileManager.default.copyItem(at: place, to: destination)
+        return try place.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date()
     }
 }
 

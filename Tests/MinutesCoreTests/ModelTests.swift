@@ -8,7 +8,7 @@ import Testing
         let control = GenerationControl()
         try control.checkpoint()
         control.setPaused(true)
-        let waiting = Task.detached { try control.checkpoint() }
+        let waiting = Task { try await DispatchQueue.global().run { try control.checkpoint() } }
         try await Task.sleep(for: .milliseconds(200))
         control.cancel()
         await #expect(throws: CancellationError.self) { try await waiting.value }
@@ -343,6 +343,47 @@ struct HaasFileTests {
         try read(as: format) { try file.write(from: $0) }
         file.close()
         try await check(audio)
+    }
+
+    /// 2 人が同時に話している所を、もう 1 度聞く。1 人だけの所で覚えた声を追うと、その人の文だけになる。
+    @Test(.timeLimit(.minutes(20))) func followsOneVoice() async throws {
+        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false))
+        let tests = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        func samples(_ number: Int) throws -> [Float] {
+            let reader = try AudioReader(url: tests.appending(path: "Fixtures/speech-\(number).wav"), format: format)
+            var samples: [Float] = []
+            while let new = try reader.samples() { samples += new }
+            return samples
+        }
+        func strength(_ samples: [Float]) -> Float { (samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count)).squareRoot() }
+        // 初めは 1 人だけ。1 秒あけて、同じ文に、別の人の声を同じ大きさで重ねる。
+        let voice = try samples(3), other = try samples(2), scale = strength(voice) / strength(other)
+        let mixed = voice.indices.map { voice[$0] + ($0 < other.count ? other[$0] * scale : 0) }, silence = [Float](repeating: 0, count: 16_000)
+        let whole = voice + silence + mixed + silence, peak = max(whole.map(abs).max() ?? 1, 1)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(whole.count)))
+        for (index, sample) in whole.enumerated() { buffer.floatChannelData?[0][index] = sample / peak }
+        buffer.frameLength = buffer.frameCapacity
+        let audio = folder.url.appending(path: "a.caf"), recording = try RecordingFile(url: audio)
+        try recording.append(try BufferConverter(from: format, to: RecordingFile.format).convert(buffer))
+        try recording.finish()
+
+        let heard = try await LocalTranscriber.transcribe(audio, weights: weights, options: .init(), control: GenerationControl()) { _, _ in }
+        let start = Double(voice.count) / 16_000 + 1, end = Double(whole.count) / 16_000
+        let parts = [HaasTranscriber.Part(span: start - 0.5..<end, isFollowed: true)]
+        let speakers: [VoiceGroups.Speaker?] = heard.pieces.map { $0.end < start ? .teacher : nil }
+        let teacher = LocalTranscriber.Voice(
+            samples: VoiceTeller.samples(of: speakers, in: heard.pieces), known: nil,
+            printer: tests.deletingLastPathComponent().appending(path: "Minutes.swiftpm/Sources/Resources/focus.gguf"))
+        func hearAgain(_ voice: LocalTranscriber.Voice?) async throws -> LocalTranscriber.Again {
+            let again = try await LocalTranscriber.hearAgain(
+                parts, following: voice, in: audio, heard, weights: weights, options: .init(), control: GenerationControl()) { _ in }
+            return try #require(again)
+        }
+        let plain = try await hearAgain(nil), followed = try await hearAgain(teacher)
+        #expect(plain.print == nil && followed.print?.count == FocusPrinter.size)
+        let texts = [heard, plain.heard, followed.heard].map { ($0.pieces.last?.text ?? "").replacing("、", with: "") }
+        print("重なった声:", texts)
+        #expect(texts[2] == "宇宙にある人工衛星は通話を受信してほぼ瞬時にそれを反映します。" && texts[0] != texts[2] && texts[1] != texts[2])
     }
 
     /// 止まった時に書いておいた所から、続きを聞く

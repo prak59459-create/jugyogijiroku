@@ -190,8 +190,8 @@ import Testing
     }
 }
 
-/// 先生の声を追って、聞き直す所を決める
-@Suite struct FollowTests {
+/// もう 1 度聞く所を決める
+@Suite struct AgainTests {
     private func piece(_ start: Double, _ end: Double, _ text: String = "あ") -> SpeechEngine.Piece {
         SpeechEngine.Piece(text: text, start: start, end: end, isFinal: true)
     }
@@ -200,15 +200,19 @@ import Testing
         found.count == expected.count && zip(found, expected).allSatisfy { abs($0.lowerBound - $1.lowerBound) < 0.001 && abs($0.upperBound - $1.upperBound) < 0.001 }
     }
 
-    @Test func findsStretches() {
-        let pieces = [piece(0.2, 4), piece(5, 9), piece(9.4, 10), piece(10.2, 14), piece(15, 15.4), piece(16, 20), piece(26, 30), piece(30.2, 31)]
+    @Test func findsParts() {
+        let pieces = [piece(0.2, 4), piece(5, 9), piece(9.4, 10), piece(10.2, 14), piece(15, 15.4), piece(16, 20), piece(32, 36), piece(36.2, 37)]
         let speakers: [VoiceGroups.Speaker?] = [.teacher, .teacher, .student(1), .teacher, nil, .teacher, .teacher, nil]
         // となりの人との境目は間の真ん中。長い間で分ける。声が分からない発言は、前後が先生なら先生のもの。
-        let found = VoiceTeller.stretches(of: speakers, in: pieces)
-        #expect(isNear(found, [0..<9.2, 10.1..<20.5, 25.5..<30.1]), "\(found)")
-        #expect(isNear(VoiceTeller.samples(of: speakers, in: pieces), [0..<4, 4.8..<9, 10..<14, 15.8..<20, 25.8..<30]))
-        #expect(VoiceTeller.stretches(of: [], in: []).isEmpty && VoiceTeller.stretches(of: [.student(1)], in: [piece(0, 5)]).isEmpty)
-        #expect(isNear(VoiceTeller.stretches(of: [.teacher], in: [piece(1, 5)]), [0.5..<5.5]))
+        let found = VoiceTeller.parts(of: speakers, in: pieces)
+        #expect(isNear(found.map(\.span), [0..<9.2, 9.2..<10.1, 10.1..<20.5, 31.5..<36.1, 36.1..<37.5]), "\(found)")
+        #expect(found.map(\.isFollowed) == [true, false, true, true, false])
+        #expect(isNear(VoiceTeller.samples(of: speakers, in: pieces), [0..<4, 4.8..<9, 10..<14, 15.8..<20, 31.8..<36]))
+        // 話す人を見分けていなければ、長い間だけで分ける
+        let whole = VoiceTeller.parts(of: nil, in: pieces)
+        #expect(isNear(whole.map(\.span), [0..<20.5, 31.5..<37.5]) && whole.allSatisfy { !$0.isFollowed })
+        #expect(VoiceTeller.parts(of: [], in: []).isEmpty && VoiceTeller.parts(of: nil, in: []).isEmpty)
+        #expect(isNear(VoiceTeller.parts(of: [.teacher], in: [piece(1, 5)]).map(\.span), [0.5..<5.5]))
     }
 
     @Test func carriesSpeakers() {

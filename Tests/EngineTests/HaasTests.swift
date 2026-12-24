@@ -193,7 +193,7 @@ struct TinyHaasTests {
         }
     }
 
-    /// 決めた所だけを聞き直し、途中で止まっても、続きから同じ結果になる
+    /// 決めた所だけをもう 1 度聞き、途中で止まっても、続きから同じ結果になる
     @Test func listensAgain() throws {
         let transcriber = try HaasTranscriber(url: url)
         let long = (0..<30).flatMap { index in samples.map { $0 * (index % 4 == 3 ? 0.001 : 1) } }
@@ -202,13 +202,11 @@ struct TinyHaasTests {
             defer { rest = nil }
             return rest
         }, save: { heard = $0 }, checkpoint: { _, _ in })
-        let cuts = try #require(heard.cuts)
-        #expect(cuts.first == 0 && cuts.count > 2 && cuts.allSatisfy { $0 % 1280 == 0 } && cuts == cuts.sorted())
 
-        func follow(_ spans: [Range<Double>], from start: HaasTranscriber.Progress, _ save: (HaasTranscriber.Progress) -> Void = { _ in })
+        func again(_ parts: [HaasTranscriber.Part], from start: HaasTranscriber.Progress, _ save: (HaasTranscriber.Progress) -> Void = { _ in })
             throws -> (progress: HaasTranscriber.Progress, read: [Range<Int>]) {
             var read: [Range<Int>] = []
-            let progress = try transcriber.follow(voice, in: spans, .init(group: 1), from: start) { range in
+            let progress = try transcriber.hearAgain(parts, following: voice, .init(group: 1), from: start) { range in
                 read.append(range)
                 return Array(long[range.clamped(to: 0..<long.count)])
             } save: {
@@ -219,27 +217,37 @@ struct TinyHaasTests {
             return (progress, read)
         }
         // 短い所は聞き直さない
-        let nothing = try follow([1..<1.5], from: heard)
+        let nothing = try again([.init(span: 1..<1.5)], from: heard)
         #expect(nothing.progress == heard && nothing.read.isEmpty)
-        // 区切った所をまたぐ時は、分けて聞く
-        let edge = Double(cuts[1]) / 16000, spans = [2..<6, edge - 3..<edge + 4]
+        // 声を追う所と、追わない所があってもよい
+        let parts: [HaasTranscriber.Part] = [.init(span: 2..<18, isFollowed: true), .init(span: 19..<40)]
         var saved: [HaasTranscriber.Progress] = []
-        let whole = try follow(spans, from: heard) { saved.append($0) }
-        #expect(whole.read.count == 3 && whole.read.contains { $0.upperBound == cuts[1] } && whole.read.contains { $0.lowerBound == cuts[1] })
-        #expect(saved.count == 3 && saved.last == whole.progress)
+        let whole = try again(parts, from: heard) { saved.append($0) }
+        #expect(!whole.read.isEmpty && whole.read.allSatisfy { $0.lowerBound % 1280 == 0 && $0.upperBound % 1280 == 0 })
+        func isInside(_ range: Range<Int>) -> Bool {
+            parts.contains { part in
+                let start = Int(part.span.lowerBound * 16000) - 1280, end = Int(part.span.upperBound * 16000) + 1280
+                return start <= range.lowerBound && range.upperBound <= end
+            }
+        }
+        #expect(whole.read.allSatisfy { isInside($0) })
+        #expect(zip(whole.read, whole.read.dropFirst()).allSatisfy { $0.upperBound <= $1.lowerBound })
+        #expect(saved.count == whole.read.count && saved.last == whole.progress)
         // ほかの所の文は変わらない
-        let last = Int((edge + 4) / 0.08) + 1
+        let last = Int(40 / 0.08) + 1
         func tail(_ text: HaasText) -> HaasText { HaasText(scalars: [], frames: text.frames.filter { $0 > last }) }
         #expect(tail(whole.progress.text) == tail(heard.text) && whole.progress.text.frames == whole.progress.text.frames.sorted())
+        // 声を追わない時と、声紋を渡さない時は同じ
+        let plain = try again(parts.map { .init(span: $0.span) }, from: heard)
+        let without = try transcriber.hearAgain(parts, .init(group: 1), from: heard, read: { Array(long[$0.clamped(to: 0..<long.count)]) }, checkpoint: { _ in })
+        #expect(plain.progress == without)
+        // もう聞いた所は飛ばす
         for progress in saved {
             let copy = try JSONDecoder().decode(HaasTranscriber.Progress.self, from: JSONEncoder().encode(progress))
-            let continued = try follow(spans, from: copy)
+            let continued = try again(parts, from: copy), done = progress.again ?? 0
+            #expect(continued.read == whole.read.filter { $0.lowerBound >= done })
             #expect(continued.progress.text.scalars == whole.progress.text.scalars && continued.progress.full.scalars == whole.progress.full.scalars)
         }
-        // 前の版のアプリで途中まで聞いた分は、区切った所が分からないので聞き直さない
-        var old = heard
-        old.cuts = nil
-        #expect(try follow(spans, from: old).read.isEmpty)
     }
 
     @Test func stopsHalfway() throws {
@@ -267,6 +275,16 @@ struct HaasSplitTests {
         #expect(HaasTranscriber.longestPause(strengths, from: 800) == 2005)
         // 音が無い録音
         #expect((800...2400).contains(HaasTranscriber.longestPause([Float](repeating: 0, count: 2400), from: 800)))
+    }
+
+    /// もう 1 度聞く時は、初めに区切った所では必ず、文の切れ目では長くなりそうな時だけ分ける
+    @Test func dividesLongParts() {
+        func divide(_ range: Range<Int>, _ breaks: [Int]) -> [Range<Int>] { HaasTranscriber.divide(range, at: breaks, length: 125) }
+        #expect(divide(0..<100, [50]) == [0..<100])
+        #expect(divide(0..<300, [20, 60, 110, 170, 200, 290]) == [0..<110, 110..<200, 200..<300])
+        // 短すぎる所はできないようにする
+        #expect(divide(0..<300, [25]) == [0..<300] && divide(0..<300, [26]) == [0..<26, 26..<300] && divide(0..<300, []) == [0..<300])
+        #expect(divide(10..<400, [5, 60, 100, 150, 260, 500]) == [10..<100, 100..<150, 150..<260, 260..<400])
     }
 
     private func split(_ parts: HaasText...) -> [HaasTranscriber.Piece] {

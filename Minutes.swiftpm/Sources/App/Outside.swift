@@ -142,10 +142,12 @@ struct CameraPicker: UIViewControllerRepresentable {
 
 /// 写真の中の文字を読む（iPadOS の文字認識）
 enum PhotoText {
+    private static let queue = DispatchQueue(label: "photo-text", qos: .userInitiated)
+
     static func pieces(in image: UIImage) async throws -> [TimetableReader.Piece] {
         guard let cgImage = image.cgImage else { return [] }
         let orientation = CGImagePropertyOrientation(image.imageOrientation)
-        return try await Task.detached(priority: .userInitiated) { () -> [TimetableReader.Piece] in
+        return try await queue.run { () -> [TimetableReader.Piece] in
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.recognitionLanguages = ["ja-JP", "en-US"]
@@ -156,7 +158,7 @@ enum PhotoText {
                 let box = observation.boundingBox
                 return TimetableReader.Piece(text: text, x: Double(box.midX), y: Double(1 - box.midY))
             }
-        }.value
+        }
     }
 
     /// 上から下、左から右の順に並べた文

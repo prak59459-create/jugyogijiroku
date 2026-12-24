@@ -4,8 +4,14 @@ import Vision
 
 /// 手で書いた字の画像を、文字の候補にする。iPadOS に入っている文字の読み取りを使うので、圏外でも動く。
 enum HandwritingReader {
+    private static let queue = DispatchQueue(label: "handwriting", qos: .userInitiated)
+
     /// 白い紙に黒い線で書いた画像を渡す。1、2 文字だけの時は isShort。
-    static func candidates(in image: CGImage, isShort: Bool) -> [String] {
+    static func candidates(in image: CGImage, isShort: Bool) async -> [String] {
+        (try? await queue.run { find(in: image, isShort: isShort) }) ?? []
+    }
+
+    private static func find(in image: CGImage, isShort: Bool) -> [String] {
         var found: [String] = []
         // 短いものは文字の行と見てもらえないことがあるので、同じものを 3 つ並べたものも読ませる
         if isShort { found = read(sheet(image, copies: 3)).compactMap { unit(of: $0) } }
