@@ -47,6 +47,7 @@ final class LessonStore {
         static let hearing = "hearing.json"
         static let writing = "writing.json"
         static let alternative = "alternative.json"
+        static let voices = "voices.json"
         static let recording = "audio.caf"
         static let encoded = "audio.m4a"
     }
@@ -133,6 +134,17 @@ final class LessonStore {
         guard let url = transcriptURL(id) else { return }
         try JSONFile.write(transcript, to: url)
         onChange()
+    }
+
+    // MARK: 話した人の声
+
+    private func voicesURL(_ id: String) -> URL? { folders[id]?.appending(path: Name.voices) }
+
+    /// 授業の中で見分けた、人ごとの声。この iPad の中だけに置き、写しは作らない。
+    func voices(_ id: String) -> LessonVoices? { voicesURL(id).flatMap { try? JSONFile.read(LessonVoices.self, at: $0) } }
+
+    func save(_ voices: LessonVoices, for id: String) throws {
+        if let url = voicesURL(id) { try JSONFile.write(voices, to: url) }
     }
 
     // MARK: 途中まで進んだ分

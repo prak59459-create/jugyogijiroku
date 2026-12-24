@@ -91,18 +91,18 @@ jobs:
       - run: xcodebuild -version && swift --version
       - run: swift build --build-tests
       - name: 試験
-        run: swift test --skip-build
+        run: Tests/ci/watch.sh 900 swift test --skip-build
       # メモリを多く使うので、1 つずつ行う
       - name: 9B のモデルで議事録を作る
         if: ${{ !cancelled() }}
         env:
           BONSAI_GGUF: ${{ github.workspace }}/bonsai.gguf
-        run: swift test --skip-build --no-parallel --filter "RealModelTests|BonsaiWriterTests"
+        run: Tests/ci/watch.sh 1800 swift test --skip-build --no-parallel --filter "RealModelTests|BonsaiWriterTests"
       - name: 軽いモデルで議事録を作る
         if: ${{ !cancelled() }}
         env:
           MINUTES_GGUF: ${{ github.workspace }}/model.gguf
-        run: swift test --skip-build --no-parallel --filter "RealModelTests|LocalWriterTests"
+        run: Tests/ci/watch.sh 1200 swift test --skip-build --no-parallel --filter "RealModelTests|LocalWriterTests"
       - name: 文字起こし（Apple のデータが使える時だけ）
         continue-on-error: true
         run: |

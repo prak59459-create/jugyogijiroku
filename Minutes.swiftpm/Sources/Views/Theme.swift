@@ -149,15 +149,57 @@ struct Notice<Actions: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             Label(title, systemImage: icon).font(.headline)
             if !message.isEmpty { Text(message).font(.subheadline).foregroundStyle(.secondary) }
-            // 文字が大きくて横に並ばない時は、縦に並べる
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { actions }
-                VStack(alignment: .leading, spacing: 12) { actions }
-            }
+            WrapLayout { actions }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(Paper.card, in: .rect(cornerRadius: 14))
+    }
+}
+
+/// 横に並べ、入りきらない分は次の行に送る。
+/// ViewThatFits と違って、文字の大きさが変わっても部品を作り直さないので、VoiceOver で選んでいる所が飛ばない。
+struct WrapLayout: Layout {
+    var spacing: CGFloat = 12
+    var isCentered = false
+
+    private struct Row {
+        var items: [(index: Int, size: CGSize)]
+        var size: CGSize
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let all = rows(of: subviews, width: proposal.width ?? .infinity)
+        let gaps = spacing * CGFloat(max(all.count - 1, 0))
+        return CGSize(width: all.map(\.size.width).max() ?? 0, height: all.reduce(gaps) { $0 + $1.size.height })
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(of: subviews, width: bounds.width) {
+            var x = bounds.minX + (isCentered ? (bounds.width - row.size.width) / 2 : 0)
+            for item in row.items {
+                let place = CGPoint(x: x, y: y + (row.size.height - item.size.height) / 2)
+                subviews[item.index].place(at: place, proposal: ProposedViewSize(item.size))
+                x += item.size.width + spacing
+            }
+            y += row.size.height + spacing
+        }
+    }
+
+    private func rows(of subviews: Subviews, width: CGFloat) -> [Row] {
+        var rows: [Row] = []
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
+            // 測った時と置く時の、計算の端数の違いで折り返さないようにする
+            if let last = rows.last, last.size.width + spacing + size.width <= width + 0.5 {
+                rows[rows.count - 1].items.append((index, size))
+                rows[rows.count - 1].size = CGSize(width: last.size.width + spacing + size.width, height: max(last.size.height, size.height))
+            } else {
+                rows.append(Row(items: [(index, size)], size: size))
+            }
+        }
+        return rows
     }
 }
 

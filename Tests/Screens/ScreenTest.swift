@@ -97,6 +97,9 @@ class ScreenTest: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: format, argumentArray: words)).firstMatch
     }
 
+    /// 宿題の一覧の 1 件。科目と期限もまとめて 1 つの名前になっている。
+    func homework(_ text: String) -> XCUIElement { find("label BEGINSWITH %@", text + "、") }
+
     /// 縦に伸びる入力欄は、OS によって種類が変わる
     private let fieldTypes = [XCUIElement.ElementType.textField, .textView].map { NSNumber(value: $0.rawValue) }
 

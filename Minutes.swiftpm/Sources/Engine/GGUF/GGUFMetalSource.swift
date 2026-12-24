@@ -33,8 +33,11 @@ enum GGUFMetalSource {
         case linearQ4Matrix = "linear_q4_mma"
         case linearQ5Matrix = "linear_q5_mma"
         case linearQ8Matrix = "linear_q8_mma"
-        /// 3 つの値だけの重みと、入力の回転（GGUFMetalTernary。数字は 1 度に回転する要素の数）
+        /// 3 つの値だけの重みと、入力の回転（GGUFMetalTernary。few の数字はまとめるトークンの数、rotate の数字は 1 度に回転する要素の数）
         case linearTernaryRows = "linear_ternary_rows"
+        case linearTernaryFew2 = "linear_ternary_few2"
+        case linearTernaryFew3 = "linear_ternary_few3"
+        case linearTernaryFew4 = "linear_ternary_few4"
         case linearTernaryMatrix = "linear_ternary_mma"
         case rotateBlocks256 = "rotate_blocks_256"
         case rotateBlocks512 = "rotate_blocks_512"
@@ -45,8 +48,9 @@ enum GGUFMetalSource {
         /// simdgroup の行列の計算を使うもの（Apple7 以降の GPU だけ。matrixCode と ternaryMatrixCode にある）
         static let matrixKernels: Set<Kernel> = [.linearQ4Matrix, .linearQ5Matrix, .linearQ8Matrix, .linearTernaryMatrix]
         /// 3 つの値だけの重みのモデルだけが使うもの（ternaryCode と ternaryMatrixCode にある）
-        static let ternaryKernels: Set<Kernel> = [.linearTernaryRows, .linearTernaryMatrix, .rotateBlocks256, .rotateBlocks512,
-                                                  .rotateBlocks1024, .rotateBlocks2048, .rotateBlocks4096]
+        static let ternaryKernels: Set<Kernel> = [.linearTernaryRows, .linearTernaryFew2, .linearTernaryFew3, .linearTernaryFew4,
+                                                  .linearTernaryMatrix, .rotateBlocks256, .rotateBlocks512, .rotateBlocks1024,
+                                                  .rotateBlocks2048, .rotateBlocks4096]
 
         /// 少しまとめての計算（bits は 4・5・8、tokens は 2 … fewTokens。コンパイル時にその数に決めたもの）
         static func few(bits: Int, tokens: Int) -> Kernel {
@@ -1507,20 +1511,18 @@ enum GGUFMetalSource {
         output[gid.y * a.columns + gid.x] = silu(sum);
     }
 
-    // 2: 畳み込みの記録を、並べた入力の最後の (長さ − 1) 行にする（delta_convolve のあと）。gid = チャンネル。
-    // どのスレッドも自分のチャンネルだけを読んでから書くので、記録をそのまま書き換えられる（長さは 9 まで）
+    // 2: count トークン読んだ時の、畳み込みの記録（並べた入力の最後の (長さ − 1) 行）を next に書く。gid = チャンネル
     kernel void delta_history(device const float *projected [[buffer(0)]],
-                              device float *history [[buffer(1)]],
-                              constant Args &a [[buffer(2)]],
+                              device const float *history [[buffer(1)]],
+                              device float *next [[buffer(2)]],
+                              constant Args &a [[buffer(3)]],
                               uint gid [[thread_position_in_grid]]) {
         if (gid >= a.columns) { return; }
-        uint keep = min(a.size - 1u, 8u);
-        float values[8];
+        uint keep = a.size - 1u;
         for (uint r = 0u; r < keep; r++) {
             uint source = a.count + r;
-            values[r] = source < keep ? history[source * a.columns + gid] : projected[(source - keep) * a.columns + gid];
+            next[r * a.columns + gid] = source < keep ? history[source * a.columns + gid] : projected[(source - keep) * a.columns + gid];
         }
-        for (uint r = 0u; r < keep; r++) { history[r * a.columns + gid] = values[r]; }
     }
 
     // 8 つのスレッド（SIMD グループの中の、8 の倍数から並んだ 8 つ）での合計
@@ -1538,7 +1540,7 @@ enum GGUFMetalSource {
     //   β = sigmoid(betaRaw)、減衰 = exp(softplus(alphaRaw + timeStepBias) × decay)
     // S は [バリューのヘッド][バリューの次元 i][キーの次元 j]。行 i どうしは別々に更新できるので、threadgroup 1 つで
     // 1 つのヘッドの 32 行を受け持ち、1 行を 8 つのスレッドで分ける。スレッドは C 列（キーのヘッドの大きさ ÷ 8）を
-    // レジスタに持ったまま全部のトークンを読み、最後に書き戻す。
+    // レジスタに持ったまま全部のトークンを読み、最後に next に書く。start > 0 なら、start トークン読んだ時の状態も middle に書く。
     // mixed = [トークン][q（キー全体） | k（キー全体） | v（バリュー全体）]（畳み込みと SiLU のあと）、columns はその行の長さ。
     // heads = バリューのヘッドの数、kvHeads = キーのヘッドの数（バリューのヘッド h はキーのヘッド h % kvHeads を使う）、
     // size = キーのヘッドの大きさ、pairs = バリューのヘッドの大きさ、epsilon = L2 正規化の ε、scale = 出力の倍率
@@ -1548,9 +1550,11 @@ enum GGUFMetalSource {
                                    device const float *alphaRaw [[buffer(2)]],
                                    device const float *timeStepBias [[buffer(3)]],
                                    device const float *decay [[buffer(4)]],
-                                   device float *state [[buffer(5)]],
+                                   device const float *state [[buffer(5)]],
                                    device float *core [[buffer(6)]],
-                                   constant Args &a [[buffer(7)]],
+                                   device float *next [[buffer(7)]],
+                                   device float *middle [[buffer(8)]],
+                                   constant Args &a [[buffer(9)]],
                                    uint group [[threadgroup_position_in_grid]],
                                    uint tid [[thread_position_in_threadgroup]],
                                    uint threads [[threads_per_threadgroup]]) {
@@ -1564,9 +1568,9 @@ enum GGUFMetalSource {
         if (head >= a.heads || i >= dv) { return; }
         uint keySize = a.kvHeads * dk;
         uint keyHead = head % a.kvHeads;
-        device float *row = state + (head * dv + i) * dk;
+        uint first = (head * dv + i) * dk + lane;
         float s[C];
-        for (uint c = 0u; c < C; c++) { s[c] = row[lane + c * DELTA_LANES]; }
+        for (uint c = 0u; c < C; c++) { s[c] = state[first + c * DELTA_LANES]; }
         float bias = timeStepBias[head];
         float rate = decay[head];
         for (uint t = 0u; t < a.count; t++) {
@@ -1601,8 +1605,11 @@ enum GGUFMetalSource {
             }
             out = sum8(out) * qn * a.scale;
             if (lane == 0u) { core[t * a.heads * dv + head * dv + i] = out; }
+            if (t + 1u == a.start) {
+                for (uint c = 0u; c < C; c++) { middle[first + c * DELTA_LANES] = s[c]; }
+            }
         }
-        for (uint c = 0u; c < C; c++) { row[lane + c * DELTA_LANES] = s[c]; }
+        for (uint c = 0u; c < C; c++) { next[first + c * DELTA_LANES] = s[c]; }
     }
     typedef decltype(delta_recurrence_t<16>) delta_recurrence_kernel_t;
     template [[host_name("delta_recurrence_1")]] kernel delta_recurrence_kernel_t delta_recurrence_t<1>;

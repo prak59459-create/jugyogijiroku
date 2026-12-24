@@ -24,7 +24,7 @@ files() {
 
 screens() {
   xcodebuild "$@" -project Tests/Screens.xcodeproj -scheme Screens -destination "id=$UDID" -derivedDataPath build/screens \
-    | tee -a screens.log | grep -E "error:|Test Case|skipped|TEST|開き直す" || { tail -80 screens.log; return 1; }
+    | tee -a screens.log | grep -E "error:|Test Case|skipped|TEST|開き直す|困る所: " || { tail -80 screens.log; return 1; }
 }
 
 # api.groq.com の代わりに返事をするサーバーを、この Mac の中で動かし、シミュレーターに信用させる
@@ -73,7 +73,7 @@ watch_trouble() {
   until grep -Eqs "idle notification not received|error: -\[" screens.log; do sleep 2; done
   local pid
   pid=$(pgrep -f "/$(basename "$app")/" | head -1) || true
-  { uptime; ps -axo pid,stat,%cpu,time,ucomm -r | head -30; ps -M -p "$pid"; vm_stat; sudo sample "$pid" 5 -mayDie; } > screens/trouble.txt 2>&1 || true
+  { uptime; ps -axo pid,stat,%cpu,time,ucomm -r | head -30; ps -M -p "$pid"; vm_stat; sudo sample "$pid" 5 -mayDie -file "$RUNNER_TEMP/sample.txt"; cat "$RUNNER_TEMP/sample.txt"; } > screens/trouble.txt 2>&1 || true
   # カーネルの中で待っている時は、sample では分からない
   sudo spindump "$pid" 5 -noBinary -file "$PWD/screens/trouble-spindump.txt" > /dev/null 2>&1 || true
   perl -e 'alarm 90; exec @ARGV' xcrun simctl spawn "$UDID" log show --last 5m --style compact \
@@ -113,6 +113,10 @@ case $part in
     TEST_RUNNER_DARK=1 screens test-without-building -only-testing:Screens/Screens/testDarkMode || failed=1
     ;;
   access)
+    # 画面の動きと透け方を減らす設定にして使う人もいる。この設定でも困らないことを、あわせて確かめる。
+    for key in ReduceMotionEnabled EnhancedBackgroundContrastEnabled; do
+      xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility $key -bool true
+    done
     screens test -only-testing:Screens/AccessScreens || failed=1
     ;;
   keyboard)

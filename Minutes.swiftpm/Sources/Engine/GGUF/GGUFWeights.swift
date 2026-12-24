@@ -385,15 +385,21 @@ extension GGUFGlobalWeights {
     }
 }
 
-/// 推測デコード（MTP の先読み）ができる本体。使い方: draft → verify → verifiedLogits（受け入れを決める）→ accept
+/// 推測デコード（続きの予想を、まとめて確かめる）ができる本体。
+/// 使い方: draft（MTP の先読み）か GGUFGuesser で予想 → verify → verifiedLogits（受け入れを決める）→ accept
 protocol GGUFSpeculativeEvaluator: GGUFEvaluator {
+    /// 1 回にまとめて計算できるトークンの数
+    var batchCapacity: Int { get }
+    /// accept で巻き戻したあと、次の計算で一緒に読み直すトークンの数
+    var replayCount: Int { get }
     /// 先読み用のモデルがつながっているか
     var canDraft: Bool { get }
     /// 最後に計算した位置（受け入れたあとは、最後に受け入れた位置）の、出力層の前の隠れ状態
     var lastHidden: [Float] { get }
     /// token（位置 length の、まだ読んでいないトークン）と、その前の位置の隠れ状態 hidden から、count 個を貪欲に予想する
     func draft(after token: Int, hidden: [Float], count: Int) throws -> [Int]
-    /// tokens（まだ読んでいないトークンと予想）をまとめて読む。どの位置の logits も、次の計算まで verifiedLogits で取り出せる
+    /// tokens（まだ読んでいないトークンと予想）をまとめて読む。どの位置の logits も、次の計算まで verifiedLogits で取り出せる。
+    /// 読み直すトークンと合わせて、batchCapacity 個まで
     func verify(_ tokens: [Int]) throws
     /// verify した i 番目の位置の、次のトークンの logits
     func verifiedLogits(_ index: Int) -> [Float]

@@ -31,6 +31,8 @@ final class Processor {
         case fix(SummaryEngine)
         /// もう 1 つのやり方でも聞いて、違う所を見せる
         case compare
+        /// 声で、話している人を見分け直す
+        case voices
         /// 比べるために、議事録をもう 1 つ書く
         case alternative(SummaryEngine)
     }
@@ -124,7 +126,7 @@ final class Processor {
                 // 聞き直すと、別の名前が出てくるかもしれない
                 try? model.extras.change(id) { $0.sendChecked = nil }
             case .summarize: model.lessons.discard(model.lessons.writingURL(id))
-            case .fix, .compare, .alternative: break
+            case .fix, .compare, .voices, .alternative: break
             }
         }
         requests.removeAll { $0.id == id && $0.work == work }
@@ -299,7 +301,7 @@ final class Processor {
         case .summarize(let engine):
             return lesson.stage == .transcribed && model.settings.autoSummary && engine == model.settings.engine
                 && model.canSummarize(with: engine) && model.library.minutes[id] == nil
-        case .fix, .compare, .alternative:
+        case .fix, .compare, .voices, .alternative:
             return false
         }
     }
@@ -310,6 +312,7 @@ final class Processor {
         case .summarize(let engine): try await summarize(id, engine: engine)
         case .fix(let engine): try await fix(id, engine: engine)
         case .compare: try await compare(id)
+        case .voices: try await tellVoices(id)
         case .alternative(let engine): try await summarize(id, engine: engine, alternative: true)
         }
     }
@@ -463,9 +466,9 @@ final class Processor {
                 Task { @MainActor [weak self] in if ratio > 0 { self?.device.move(to: .hearing) } }
             }
             do {
-                let pieces = try await LocalTranscriber.transcribe(
+                let heard = try await LocalTranscriber.transcribe(
                     file, weights: store.weights, options: .init(group: device.record.clips), control: control, progress: report)
-                let text = pieces.map(\.text).joined()
+                let text = heard.pieces.map(\.text).joined()
                 device.finish(.done, written: text.count)
                 return text
             } catch {
@@ -503,6 +506,8 @@ final class Processor {
         guard let url = model.lessons.audioURL(id) else { throw Failure.noAudio }
         show(id, "文字起こしをしています", 0)
         let glossary = model.settings.glossary
+        // その先生がよく使う言葉も、聞き取る手がかりにする
+        let hints = glossary.hints(for: lesson.subject, learned: model.teachers.book.words(for: lesson, in: model.settings.timetable))
         let correct = Processor.corrector(glossary, for: lesson)
         let report: SpeechEngine.Progress = { [weak self] ratio, pieces in
             // 数が多いと時間がかかるので、画面を止めないように、ここで直してから渡す
@@ -510,24 +515,30 @@ final class Processor {
             Task { @MainActor [weak self] in self?.heard(utterances, ratio, of: id) }
         }
         let pieces: [SpeechEngine.Piece]
+        var told: Told?
         if let store = model.readyTranscriber {
             let control = GenerationControl(), saved = model.lessons.hearingURL(id)
             self.control = control
             device.begin(.init(lessonID: id, kind: .hearing, engine: store.model.name, length: lesson.duration, isContinued: model.lessons.exists(saved)))
-            let options = HaasTranscriber.Options(words: glossary.hints(for: lesson.subject), group: device.record.clips)
-            pieces = try await LocalTranscriber.transcribe(
+            let options = HaasTranscriber.Options(words: hints, group: device.record.clips)
+            var heard = try await LocalTranscriber.transcribe(
                 url, weights: store.weights, options: options, saved: saved, control: control, progress: report)
+            told = try await tellVoices(heard.pieces, of: lesson, audio: url)
+            try await followTeacher(in: &heard, &told, of: lesson, audio: url, weights: store.weights, options: options, saved: saved)
+            pieces = heard.pieces
         } else {
             device.begin(.init(lessonID: id, kind: .hearing, engine: "iPadOS", length: lesson.duration))
-            pieces = try await FileTranscriber.transcribe(url, words: glossary.words(for: lesson.subject), progress: report)
+            pieces = try await FileTranscriber.transcribe(url, words: hints.map(\.written), progress: report)
+            told = try await tellVoices(pieces, of: lesson, audio: url)
         }
         // 待っている間に、科目が変わっていることがある
-        let latest = model.lessons.lessons[id] ?? lesson
-        var utterances = markingBreaks(pieces.map(Processor.corrector(glossary, for: latest)), of: latest)
+        let latest = model.lessons.lessons[id] ?? lesson, finish = Processor.corrector(glossary, for: latest)
+        var utterances = markingBreaks(await Task.detached(priority: .userInitiated) { pieces.map(finish) }.value, of: latest)
         guard !utterances.isEmpty else { throw Failure.noTranscript }
         utterances = await polish(utterances, of: latest, audio: url)
         var transcript = Transcript(utterances: utterances, complete: true)
         transcript.topics = TopicSplitter.topics(in: utterances)
+        if let told { try keep(told, in: &transcript, of: latest) }
         try model.lessons.save(transcript, for: id)
         model.lessons.discard(model.lessons.hearingURL(id))
         try model.lessons.update(id) { $0.stage = model.library.minutes[id] == nil ? .transcribed : .summarized }
@@ -560,6 +571,94 @@ final class Processor {
             result = await EnglishTranscriber.rewrite(result, audio: audio)
         }
         return result
+    }
+
+    // MARK: 話している人を見分ける
+
+    /// 声で見分けた結果
+    private struct Told {
+        /// 発言ごとの、話した人
+        var speakers: [VoiceGroups.Speaker?]
+        var people: LessonVoices
+        /// 先生の声だけを追うのに使った声紋
+        var focus: [Float]?
+    }
+
+    private func tellVoices(_ id: String) async throws {
+        guard let lesson = model.lessons.lessons[id], var transcript = model.lessons.transcript(id), !transcript.isEmpty else { throw Failure.noTranscript }
+        guard let url = model.lessons.audioURL(id) else { throw Failure.noAudio }
+        let times = transcript.utterances.map { $0.start...max($0.start, $0.end) }
+        guard let told = try await sortVoices(at: times, of: lesson, audio: url) else { return }
+        try keep(told, in: &transcript, of: lesson)
+        try model.lessons.save(transcript, for: id)
+    }
+
+    /// 文字起こしの途中で見分ける。見分けられなくても、文字起こしは使えるので、失敗にはしない。
+    private func tellVoices(_ pieces: [SpeechEngine.Piece], of lesson: Lesson, audio: URL) async throws -> Told? {
+        guard model.settings.tellsVoices, !pieces.isEmpty else { return nil }
+        do {
+            return try await sortVoices(at: pieces.map { $0.start...max($0.start, $0.end) }, of: lesson, audio: audio)
+        } catch let error where !(error is CancellationError) {
+            Journal.write("話している人を見分けられなかった: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// 声の違いから、先生と生徒を分ける。times は、発言の始まりと終わり。
+    private func sortVoices(at times: [ClosedRange<Double>], of lesson: Lesson, audio: URL) async throws -> Told? {
+        guard let weights = Bundle.resource("voices", "gguf") else { return nil }
+        let (control, report) = start(.telling, of: lesson.id, "話している人を見分けています")
+        let voices = try await VoiceTeller.listen(audio, to: VoiceTeller.spans(of: times), weights: weights, control: control, progress: report)
+        let known = model.teachers.book.voice(for: lesson, in: model.settings.timetable)
+        let result = await Task.detached(priority: .userInitiated) { VoiceGroups.sort(voices, teacher: known) }.value
+        Journal.write("話している人を見分けた: \(result.people.count)人\(known == nil ? "" : "、先生の声は覚えている")")
+        return Told(speakers: result.speakers, people: LessonVoices(result.people))
+    }
+
+    /// 先生の声だけを追って聞き直し、まわりの話し声が混じった所を直す。聞き直せなければ、前の文のままにする。
+    private func followTeacher(
+        in heard: inout LocalTranscriber.Heard, _ told: inout Told?, of lesson: Lesson, audio: URL, weights: URL, options: HaasTranscriber.Options,
+        saved: URL?
+    ) async throws {
+        guard let speakers = told?.speakers, let printer = Bundle.resource("focus", "gguf") else { return }
+        let target = LocalTranscriber.Target(
+            spans: VoiceTeller.stretches(of: speakers, in: heard.pieces), samples: VoiceTeller.samples(of: speakers, in: heard.pieces),
+            known: model.teachers.book.focus(for: lesson, in: model.settings.timetable), printer: printer)
+        guard !target.spans.isEmpty else { return }
+        let (control, report) = start(.following, of: lesson.id, "先生の声を追って、聞き直しています")
+        do {
+            guard let followed = try await LocalTranscriber.follow(
+                target, in: audio, heard, weights: weights, options: options, saved: saved, control: control, progress: report) else { return }
+            let before = Set(heard.pieces.map(\.text)), changes = followed.heard.pieces.filter { !before.contains($0.text) }.count
+            Journal.write("先生の声を追って聞き直した: \(changes)行が変わった")
+            told?.speakers = VoiceTeller.carry(speakers, from: heard.pieces, to: followed.heard.pieces)
+            told?.focus = followed.print
+            heard = followed.heard
+        } catch let error where !(error is CancellationError) {
+            Journal.write("先生の声を追って聞き直せなかった: \(error.localizedDescription)")
+        }
+    }
+
+    /// 発言に話した人を付け、先生の声と、よく使う言葉を覚える
+    private func keep(_ told: Told, in transcript: inout Transcript, of lesson: Lesson) throws {
+        transcript.mark(told.speakers, keepsSpeakers: !lesson.speakerChanges.isEmpty)
+        try model.lessons.save(told.people, for: lesson.id)
+        let marked = transcript, timetable = model.settings.timetable
+        try model.teachers.change { $0.learn(lesson, marked, told.people, focus: told.focus, timetable: timetable) }
+    }
+
+    /// 次の段階に進み、進み具合を画面に出せるようにする
+    private func start(_ stage: DeviceRecord.Stage, of id: String, _ label: String) -> (GenerationControl, @Sendable (Double) -> Void) {
+        let control = GenerationControl()
+        self.control = control
+        device.move(to: stage)
+        show(id, label, 0)
+        return (control, { [weak self] ratio in
+            Task { @MainActor [weak self] in
+                guard let self, self.control === control, self.activity?.lessonID == id else { return }
+                self.show(id, label, ratio)
+            }
+        })
     }
 
     // MARK: 文字起こしを直す

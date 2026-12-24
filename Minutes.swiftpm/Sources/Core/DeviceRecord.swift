@@ -8,12 +8,16 @@ struct DeviceRecord: Codable, Equatable {
 
         var label: String { self == .hearing ? "文字起こし" : "議事録" }
         /// 進む順
-        var stages: [Stage] { self == .hearing ? [.loading, .hearing] : [.loading, .reading, .thinking, .writing] }
+        var stages: [Stage] { self == .hearing ? [.loading, .hearing, .telling, .following] : [.loading, .reading, .thinking, .writing] }
     }
 
     /// 処理の段階
     enum Stage: String, Codable, CodingKeyRepresentable, Sendable {
         case loading, hearing, reading, thinking, writing
+        /// 話している人を見分ける
+        case telling
+        /// 先生の声だけを追って聞き直す
+        case following
     }
 
     /// 処理 1 回分
@@ -137,7 +141,7 @@ struct DeviceRecord: Codable, Equatable {
         /// 前にかかった秒数。聞く時と読む時は、長さに合わせて変える。
         func past(_ stage: Stage) -> Double? {
             guard let last else { return nil }
-            let isByLength = stage == .hearing || stage == .reading
+            let isByLength = [.hearing, .telling, .following, .reading].contains(stage)
             return (last.stages[stage] ?? 0) * (isByLength && last.length > 0 ? run.length / last.length : 1)
         }
         var total: Double
@@ -152,8 +156,16 @@ struct DeviceRecord: Codable, Equatable {
             return nil
         }
         for later in run.kind.stages.drop(while: { $0 != stage }).dropFirst() {
-            guard let seconds = past(later) else { return nil }
-            total += seconds
+            if let seconds = past(later) {
+                total += seconds
+            } else if later == .following {
+                // 初めての時は、聞くのと同じくらいかかるとみなす。iPadOS の文字起こしでは、聞き直さない。
+                let isLocal = run.engine == LocalModel.transcriber.name
+                total += !isLocal ? 0 : stage == .hearing ? spent + total : run.stages[.hearing] ?? 0
+            } else if later != .telling {
+                // 見分ける時間は短いので、まだ分からなくても見積もる
+                return nil
+            }
         }
         return total
     }

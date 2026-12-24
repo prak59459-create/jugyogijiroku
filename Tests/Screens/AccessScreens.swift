@@ -18,14 +18,14 @@ final class AccessScreens: ScreenTest {
         app.buttons["光の性質"].tap()
         waitFor(app.staticTexts["質疑応答"])
         try audit("議事録")
-        select(app.buttons["文字起こし"].firstMatch, toShow: app.staticTexts["いい質問ですね。一つ一つの光は反射の法則どおりに反射しています。"])
+        select(app.buttons["文字起こし"].firstMatch, toShow: app.buttons["いい質問ですね。一つ一つの光は反射の法則どおりに反射しています。"])
         try audit("文字起こし")
         check()
     }
 
     func testAuditHomework() throws {
         open("宿題")
-        waitFor(app.staticTexts["実験レポート"])
+        waitFor(homework("実験レポート"))
         try audit("宿題")
         check()
     }
@@ -44,6 +44,8 @@ final class AccessScreens: ScreenTest {
     }
 
     private func check() {
+        // CI の記録に 1 つずつ残す
+        for issue in issues { XCTContext.runActivity(named: "困る所: \(issue)") { _ in } }
         XCTAssert(issues.isEmpty, "困る所が \(issues.count) 個ある:\n\(issues.joined(separator: "\n"))")
     }
 
@@ -94,7 +96,7 @@ final class AccessScreens: ScreenTest {
         photo("large-minutes")
         XCTAssert(app.buttons["直す"].isHittable && app.buttons["再生"].isHittable)
         open("宿題")
-        waitFor(app.staticTexts["実験レポート"])
+        waitFor(homework("実験レポート"))
         photo("large-homework")
         open("設定")
         scroll(to: app.staticTexts["専門用語の辞書"])

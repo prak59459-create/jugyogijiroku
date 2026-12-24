@@ -25,7 +25,7 @@ iPadOS 26 以降の iPad、App Store の最新の Swift Playground（4.7 以降�
    - **アプリで録る**: 「今日」で授業の「録音」を押す。時間割の授業が始まる時刻には、「録音しますか」と聞く（設定 > 録音のしかた で、自動で始めることもできる）。録音しながら文字が出て、授業の終わりの 3 分後に止まる。電源ボタンで画面を消したり、ほかのアプリに移ったりしている間は録音できない。Swift Playground のアプリには、裏での録音が許されないため。
    - 録音の画面の「大事な所」「テスト」「宿題」「わからない」を押すと、その時刻に印が付き、議事録づくりに使われる。声が小さく聞こえる時は、その場で知らせる。置き場所は、設定 > 置き場所テスト で比べられる。
    - 2 台の iPad で録った時は、議事録の「その他」の「ほかの録音と合わせる」で、よく聞こえる方の声を使った 1 つの録音にできる。「始めと終わりを切り取る」で、休み時間の所を消せる。
-3. アプリを開いておくと、文字起こしと議事録を順番に作る。文字起こしには話題ごとの見出しが付き、聞き取りに自信がない言葉には下線が付く。行を押すと、声を聞きながら直せて、直した用語は辞書に覚える。「直す」から、AI に聞き間違いを直させたり、iPadOS の文字起こしと比べたりできる。英語の授業の英文と、国語の授業でよく習う古文・漢文は、自動で書き直す。作っている授業を「議事録」で開くと、文字になった所、AI が考えていること、書きかけの議事録が、その場で見える。考えたことは、書き終えた後も議事録のいちばん下で読める。
+3. アプリを開いておくと、文字起こしと議事録を順番に作る。文字起こしには話題ごとの見出しが付き、聞き取りに自信がない言葉には下線が付く。行を押すと、声を聞きながら直せて、直した用語は辞書に覚える。「直す」から、AI に聞き間違いを直させたり、iPadOS の文字起こしと比べたりできる。英語の授業の英文と、国語の授業でよく習う古文・漢文は、自動で書き直す。声の違いから、先生、生徒1、生徒2…に分ける。違う時は「先生」や「生徒」に触ると直せる。その後、先生の声だけを追ってもう一度聞き、まわりの話し声が混じった所の聞き間違いを減らす。先生の声は覚えておき、次の授業でも使う（設定 > 先生の声と言葉）。作っている授業を「議事録」で開くと、文字になった所、AI が考えていること、書きかけの議事録が、その場で見える。考えたことは、書き終えた後も議事録のいちばん下で読める。
 4. 文字起こしのモデルを入れる前の授業は、「その他」の「文字起こしをやり直す」と「議事録を作り直す」で作り直せる。
 5. 録音の画面の「黒板を撮る」や、議事録の「写真・プリント」で、板書の写真やプリントの PDF を付けられる。写っている文字は議事録づくりと検索に使われ、写真は撮った時刻の発言の後に並ぶ。議事録の「手書き」で Apple Pencil で書き込め、行を長く押すとマーカーを引ける。メモには「表を入れる」と、今の録音の時刻を入れるボタンがある。
 
@@ -104,9 +104,9 @@ AI から読み書きする時は、[server](server/README.md) を Cloudflare �
 | 場所 | 内容 |
 |---|---|
 | `Minutes.swiftpm` | アプリ（Swift Playground で開く） |
-| `Minutes.swiftpm/Sources/Engine` | GGUF のモデルを動かす部分。[LocalLLM](https://github.com/prak59459-create/LocalLLM) から写し、LFM3 と Ternary Bonsai に対応させた。`Haas` は文字起こしのモデルの計算 |
+| `Minutes.swiftpm/Sources/Engine` | GGUF のモデルを動かす部分。[LocalLLM](https://github.com/prak59459-create/LocalLLM) から写し、LFM3 と Ternary Bonsai に対応させた。`Haas` は文字起こしのモデル、`Voice` は声を見分けるモデルと、先生の声を追うためのモデルの計算 |
 | `Minutes.swiftpm/Sources/Typing`、`Keyboard` | かな漢字変換と、アプリの中のキーボード |
-| `Tools` | 変換の辞書を作るスクリプト |
+| `Tools` | 変換の辞書と、声のモデルを作るスクリプト |
 | `server` | MCP サーバー (Cloudflare Workers) |
 | `Tests` | 試験。GitHub Actions で動く |
 | [`docs/PLAN.md`](docs/PLAN.md) | 要件と計画 |
@@ -121,5 +121,8 @@ AI から読み書きする時は、[server](server/README.md) を Cloudflare �
 - [LFM3-1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF)（LFM Open License v1.0）: 議事録を書く軽いモデル。アプリには含めず、利用者がダウンロードする
 - [Haas-ja-v1.5](https://huggingface.co/third-intelligence/Haas-ja-v1.5-GGUF)（Apache License 2.0）: 録音を文字にするモデル。アプリには含めず、利用者がダウンロードする
 - [Haas-ASR](https://github.com/third-intelligence/Haas-ASR)（Apache License 2.0。[全文](Minutes.swiftpm/Sources/Resources/haas-license.txt)）: 上のモデルを動かす公式のプログラム。用語を扱う部分を Swift で短く書き直した
+- [CAM++](https://github.com/modelscope/3D-Speaker)（Alibaba の 3D-Speaker。Apache License 2.0。[全文](Minutes.swiftpm/Sources/Resources/voices-license.txt)）: 声を見分けるモデル。Swift で動く形に直して、アプリに入れてある
+- [ReDimNet2](https://github.com/PalabraAI/redimnet2)（Palabra.ai。MIT License。[全文](Minutes.swiftpm/Sources/Resources/focus-license.txt)）: 先生の声だけを追って聞き直すための、声紋を作るモデル。Haas-ja-v1.5 に入っているものを、Swift で動く形に直して、アプリに入れてある
+- [Common Voice](https://commonvoice.mozilla.org)（CC0）: 声を見分ける時に引く、平均の声を作るのに使った
 - [Mozc](https://github.com/google/mozc) の辞書（BSD 3-Clause ほか。[全文](Minutes.swiftpm/Sources/Resources/kana-license.txt)）: キーボードの変換に使う形に作り直したもの
 - [FLEURS](https://huggingface.co/datasets/google/fleurs)（CC BY 4.0）: 試験に使う音声

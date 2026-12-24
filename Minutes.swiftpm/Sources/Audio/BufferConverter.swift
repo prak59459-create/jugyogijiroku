@@ -90,6 +90,16 @@ final class AudioReader: @unchecked Sendable {
         file.framePosition = min(AVAudioFramePosition(place.rounded()), file.length)
     }
 
+    /// 続きの音を、Float の並びで返す（モノラルの Float で読む時に使う）。終わりなら nil。
+    func samples() throws -> [Float]? {
+        guard let buffer = next() else {
+            if let error { throw error }
+            return nil
+        }
+        guard let channels = buffer.floatChannelData else { throw AudioError.conversion }
+        return Array(UnsafeBufferPointer(start: channels[0], count: Int(buffer.frameLength)))
+    }
+
     /// 終わりか失敗なら nil。失敗した時は error に理由が入る。
     func next() -> AVAudioPCMBuffer? {
         guard error == nil, !isFinished else { return nil }
@@ -105,5 +115,41 @@ final class AudioReader: @unchecked Sendable {
             self.error = error
             return nil
         }
+    }
+}
+
+/// 音声ファイルの中の、決まった範囲の音だけを読む（16kHz、モノラル）。範囲は、始まりが早い順に渡す。
+final class AudioWindow {
+    static let sampleRate = 16_000
+
+    private let reader: AudioReader
+    /// 読んだ音のうち、まだ使うかもしれない分と、その始まりの場所（標本の数）
+    private var kept: [Float] = []
+    private var position = 0
+    private var isEnd = false
+
+    init(url: URL) throws {
+        guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(AudioWindow.sampleRate), channels: 1, interleaved: false) else {
+            throw AudioError.conversion
+        }
+        reader = try AudioReader(url: url, format: format)
+    }
+
+    /// 録音の終わりを越える分は、短くなる
+    func samples(_ range: Range<Int>) throws -> [Float] {
+        while true {
+            // 前の範囲との間の、使わない音は捨てる
+            let unused = min(max(range.lowerBound - position, 0), kept.count)
+            kept.removeFirst(unused)
+            position += unused
+            guard !isEnd, position + kept.count < range.upperBound else { break }
+            guard let samples = try autoreleasepool(invoking: { try reader.samples() }) else {
+                isEnd = true
+                break
+            }
+            kept += samples
+        }
+        let first = max(range.lowerBound - position, 0), last = min(range.upperBound - position, kept.count)
+        return first < last ? Array(kept[first..<last]) : []
     }
 }

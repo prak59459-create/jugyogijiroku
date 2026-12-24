@@ -138,7 +138,19 @@ struct HomeworkRow: View {
                     ProgressView(value: Double(progress), total: 100) { Text("\(progress)% できた").font(.caption) }.frame(maxWidth: 240)
                 }
             }
+            // VoiceOver では、1 件をまとめて読む
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken)
+            .accessibilityAddTraits(.isStaticText)
         }
+    }
+
+    private var spoken: String {
+        var parts = [item.text, item.subject]
+        if let due = item.due { parts.append("\(due.label)まで") }
+        if item.conflictOf != nil { parts.append("別の版") }
+        if !item.done, let progress = model.study.data.progress?[item.id] { parts.append("\(progress)% できた") }
+        return parts.filter { !$0.isEmpty }.joined(separator: "、")
     }
 }
 

@@ -162,6 +162,8 @@ enum LessonPackage {
     struct Manifest: Codable, Equatable {
         var version = 1
         var minutes: Minutes?
+        /// Minutes の JSON には番号が入らないので、別に入れておく
+        var minutesId: String?
         var lesson: Lesson?
         var attachments: [Attachment] = []
         /// audio.m4a か audio.caf。録音を入れなければ nil。
@@ -178,7 +180,7 @@ enum LessonPackage {
 
     /// 目次を JSON にする。重い ZIP づくりの前に、画面の側で済ませる。
     static func manifest(minutes: Minutes?, lesson: Lesson?, attachments: [Attachment], audioName: String?, hasTranscript: Bool) throws -> Data {
-        var manifest = Manifest(minutes: minutes, lesson: lesson)
+        var manifest = Manifest(minutes: minutes, minutesId: minutes?.id, lesson: lesson)
         manifest.attachments = attachments
         manifest.audioName = audioName
         manifest.hasTranscript = hasTranscript
@@ -203,7 +205,8 @@ enum LessonPackage {
         guard let manifestData = entries[manifestName] else { throw ZipReader.Failure.broken }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        let manifest = try decoder.decode(Manifest.self, from: manifestData)
+        var manifest = try decoder.decode(Manifest.self, from: manifestData)
+        if let id = manifest.minutesId ?? manifest.lesson?.id { manifest.minutes?.id = id }
         var files: [String: Data] = [:]
         for (name, content) in entries where name.hasPrefix("attachments/") { files[String(name.dropFirst("attachments/".count))] = content }
         let audio = manifest.audioName.flatMap { entries[$0] }

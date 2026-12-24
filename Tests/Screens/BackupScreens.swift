@@ -22,7 +22,7 @@ final class BackupScreens: ScreenTest {
         XCTAssertFalse(app.buttons["光の性質"].exists)
         chooseFolder()
         waitFor(app.buttons["光の性質"], 120)
-        waitFor(app.staticTexts["実験レポート"])
+        waitFor(homework("実験レポート"))
         photo("restored")
         open("議事録")
         waitFor(app.staticTexts["墾田永年私財法と荘園復習"].firstMatch)

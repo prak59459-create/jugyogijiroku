@@ -135,6 +135,36 @@ enum HaasMath {
         #endif
     }
 
+    /// low より小さい値を low にする
+    static func raise(_ x: Out, to low: Float, _ n: Int) {
+        #if canImport(Accelerate)
+        var low = low
+        vDSP_vthr(x, 1, &low, x, 1, vDSP_Length(n))
+        #else
+        for i in 0..<n where x[i] < low { x[i] = low }
+        #endif
+    }
+
+    /// out += a · s。a は stride ごとに読む。
+    static func accumulate(_ a: In, stride: Int, _ s: Float, into out: Out, _ n: Int) {
+        #if canImport(Accelerate)
+        var s = s
+        vDSP_vsma(a, stride, &s, out, 1, out, 1, vDSP_Length(n))
+        #else
+        for i in 0..<n { out[i] += a[i * stride] * s }
+        #endif
+    }
+
+    /// stride ごとに、同じ値を n 個置く
+    static func fill(_ out: Out, _ value: Float, stride: Int, _ n: Int) {
+        #if canImport(Accelerate)
+        var value = value
+        vDSP_vfill(&value, out, stride, vDSP_Length(n))
+        #else
+        for i in 0..<n { out[i * stride] = value }
+        #endif
+    }
+
     /// 作業場所に置く値の数
     static let temporaryCount = 1 << 14
 
@@ -154,6 +184,50 @@ enum HaasMath {
         #else
         for i in 0..<n { x[i] /= 1 + Foundation.exp(-y[i]) }
         #endif
+    }
+
+    /// GELU（誤差関数を使う、正確な方）。
+    static func gelu(_ x: Out, _ n: Int) {
+        #if canImport(Accelerate)
+        // max(x, 0) − |x| / 2 · erfc(|x| / √2)。erfc は Abramowitz と Stegun の近似式（誤差は 1.5e-7 まで）で求める。
+        let factors: [Float] = [1.061405429, -1.453152027, 1.421413741, -0.284496736, 0.254829592, 0]
+        let place = HaasBuffer(4 * min(n, temporaryCount))
+        var start = 0
+        while start < n {
+            let length = min(temporaryCount, n - start), count = vDSP_Length(length)
+            let size = place.pointer, near = size + length, rest = near + length, fall = rest + length, line = x + start
+            var total = Int32(length)
+            vDSP_vabs(line, 1, size, 1, count)
+            MiniVector.scaleShift(size, 0.3275911 * Float(0.5).squareRoot(), 1, near, length)
+            vvrecf(near, near, &total)
+            factors.withUnsafeBufferPointer { vDSP_vpoly($0.baseAddress!, 1, near, 1, rest, 1, count, 5) }
+            vDSP_vsq(size, 1, fall, 1, count)
+            MiniVector.scale(fall, -0.5, fall, length)
+            vvexpf(fall, fall, &total)
+            MiniVector.multiply(rest, fall, rest, length)
+            MiniVector.multiply(rest, size, rest, length)
+            rectify(line, length)
+            MiniVector.scaleAdd(rest, -0.5, line, line, length)
+            start += length
+        }
+        withExtendedLifetime(place) {}
+        #else
+        for i in 0..<n { x[i] *= 0.5 * Float(Foundation.erfc(-Double(x[i]) * 0.5.squareRoot())) }
+        #endif
+    }
+
+    /// GELU（tanh で近づけた方）。
+    static func quickGelu(_ x: Out, _ n: Int) {
+        let place = HaasBuffer(n), line = place.pointer
+        square(x, line, n)
+        MiniVector.scaleShift(line, 0.044715, 1, line, n)
+        MiniVector.multiply(line, x, line, n)
+        MiniVector.scale(line, (2 / Float.pi).squareRoot(), line, n)
+        MiniVector.tanh(line, line, n)
+        MiniVector.shift(line, 1, line, n)
+        MiniVector.multiply(x, line, x, n)
+        MiniVector.scale(x, 0.5, x, n)
+        withExtendedLifetime(place) {}
     }
 
     /// out = log(1 + eᵃ)。temporary は n 個分の作業場所。

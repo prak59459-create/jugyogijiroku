@@ -18,9 +18,17 @@ extension GGUFMetalSource {
         return parts.joined(separator: "\n")
     }
 
-    /// 1 トークンの計算で、threadgroup 1 つが受け持つ行
-    static let ternaryRows = 8
-    /// これより多くのトークンは、行列の掛け算でまとめて計算する（行列の計算は 1 回が 32 トークン分なので、少ない時は 1 トークンずつのほうが速い）
+    /// 1〜4 トークンの計算と、その threadgroup 1 つが受け持つ行
+    static func ternary(tokens: Int) -> Kernel {
+        switch tokens {
+        case ...1: .linearTernaryRows
+        case 2: .linearTernaryFew2
+        case 3: .linearTernaryFew3
+        default: .linearTernaryFew4
+        }
+    }
+    static func ternaryRows(tokens: Int) -> Int { tokens > 2 ? 4 : 8 }
+    /// これより多くのトークンは、行列の掛け算でまとめて計算する（行列の計算は 1 回が 32 トークン分なので、少ない時は 1〜4 トークンずつのほうが速い）
     static let ternaryFewTokens = 8
     /// 行列の掛け算で、threadgroup 1 つが受け持つ行・トークン
     static let ternaryMatrixRows = 32
@@ -28,7 +36,7 @@ extension GGUFMetalSource {
     /// 回転の計算の、threadgroup のスレッドの数
     static let rotationThreads = 256
 
-    /// 1 トークンの計算で、1 つの行の組の列を分けて受け持つ SIMD グループの数（行の多い行列は、分けなくても GPU が埋まる）
+    /// 1〜4 トークンの計算で、1 つの行の組の列を分けて受け持つ SIMD グループの数（行の多い行列は、分けなくても GPU が埋まる）
     static func ternarySimds(rows: Int) -> Int { rows < 10_240 ? 2 : 1 }
 
     /// size 個ずつの回転の計算（無ければ nil）
@@ -151,6 +159,113 @@ extension GGUFMetalSource {
             linear_store(output, bias, aux, a, first + lane, group.y, sum);
         }
     }
+
+    // 2〜4 トークンをまとめて（続きの予想を確かめる時）。計算は linear_ternary_rows と同じで、1 回読んだ重みを、どのトークンにも使う。
+    // threadgroup 1 つで ROWS 行 × TOKENS トークン（group.y 番目の組）
+    template <ushort TOKENS, ushort ROWS>
+    kernel void linear_ternary_few(device const uchar *weights [[buffer(0)]],
+                                   device const float *bias [[buffer(2)]],
+                                   device const float *input [[buffer(3)]],
+                                   device float *output [[buffer(4)]],
+                                   device const float *aux [[buffer(6)]],
+                                   constant Args &a [[buffer(7)]],
+                                   uint2 group [[threadgroup_position_in_grid]],
+                                   ushort tid [[thread_index_in_threadgroup]],
+                                   ushort lane [[thread_index_in_simdgroup]],
+                                   ushort simd [[simdgroup_index_in_threadgroup]],
+                                   ushort simds [[simdgroups_per_threadgroup]]) {
+        threadgroup ushort digits[256];
+        threadgroup float sums[2u * ROWS * TOKENS];
+        for (ushort i = tid; i < 256; i += 32 * simds) { digits[i] = ternary_digits[i]; }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+
+        const uint first = group.x * ROWS;
+        const uint start = group.y * TOKENS;
+        const uint blocks = a.columns >> 7u;
+        const uint rowBytes = blocks * TERNARY_BYTES;
+        const uint last = a.rows - 1u - first;
+        device const uchar *base = weights + a.weightSkip + ulong(first) * rowBytes;
+        const ushort slot = lane & 7;
+        const ushort part = 8 * (slot & 1);
+        const ushort tailShift = 2 * (slot >> 1);
+        const ushort tailMask = ushort(3u << tailShift);
+        const float tailScale = float(1u << (24u - tailShift));
+
+        // トークンが余った所は、最後のトークンを読んで、書かない
+        device const float *x[TOKENS];
+        UNROLL for (ushort t = 0; t < TOKENS; t++) { x[t] = input + a.inOffset + min(start + t, a.count - 1u) * a.inStride; }
+        float c[TOKENS][16];
+        float total[TOKENS];
+        float acc[TOKENS][ROWS];
+        UNROLL for (ushort t = 0; t < TOKENS; t++) {
+            UNROLL for (ushort r = 0; r < ROWS; r++) { acc[t][r] = 0.0f; }
+        }
+        for (uint b = (lane >> 3) + 4u * simd; b < blocks; b += 4u * simds) {
+            UNROLL for (ushort t = 0; t < TOKENS; t++) {
+                device const float *xb = x[t] + b * 128u;
+                float sum = 0.0f;
+                UNROLL for (ushort n = 0; n < 5; n++) {
+                    const float scale = float(1u << (24 - 2 * n));
+                    const float v0 = xb[n * 16 + 2 * slot];
+                    const float v1 = xb[n * 16 + 2 * slot + 1];
+                    const float v2 = xb[80 + n * 8 + slot];
+                    sum += (v0 + v1) + v2;
+                    c[t][2 * n] = v0 * scale;
+                    c[t][2 * n + 1] = v1 * scale;
+                    c[t][10 + n] = v2 * scale;
+                }
+                const float tail = xb[120 + slot];
+                total[t] = sum + tail;
+                c[t][15] = tail * tailScale;
+            }
+
+            const uint offset = b * TERNARY_BYTES;
+            UNROLL for (ushort r = 0; r < ROWS; r++) {
+                device const uchar *p = base + (min(uint(r), last) * rowBytes + offset);
+                const ushort pair = *((device const ushort *)(p + 2 * slot));
+                const ushort single = *((device const ushort *)(p + 16 + 2 * (slot >> 1)));
+                const uint tailBytes = *((device const uint *)(p + 24));
+                const uint w01 = uint(digits[pair & 0xFF]) | (uint(digits[pair >> 8]) << 16);
+                const ushort w2 = digits[(single >> part) & 0xFF];
+                const ushort w3 = digits[(tailBytes >> part) & 0xFF] & tailMask;
+                const float scale = float(as_type<half>(ushort(tailBytes >> 16)));
+                float sum[TOKENS];
+                UNROLL for (ushort t = 0; t < TOKENS; t++) { sum[t] = float(as_type<half>(w3)) * c[t][15] - total[t]; }
+                UNROLL for (ushort n = 0; n < 5; n++) {
+                    const half2 h01 = as_type<half2>(w01 & (0x00030003u << (2 * n)));
+                    const half h2 = as_type<half>(ushort(w2 & (3u << (2 * n))));
+                    UNROLL for (ushort t = 0; t < TOKENS; t++) {
+                        sum[t] = fma(float(h01.x), c[t][2 * n], sum[t]);
+                        sum[t] = fma(float(h01.y), c[t][2 * n + 1], sum[t]);
+                        sum[t] = fma(float(h2), c[t][10 + n], sum[t]);
+                    }
+                }
+                UNROLL for (ushort t = 0; t < TOKENS; t++) { acc[t][r] = fma(scale, sum[t], acc[t][r]); }
+            }
+        }
+
+        UNROLL for (ushort t = 0; t < TOKENS; t++) {
+            UNROLL for (ushort r = 0; r < ROWS; r++) {
+                const float sum = simd_sum(acc[t][r]);
+                if (lane == 0) { sums[(simd * TOKENS + t) * ROWS + r] = sum; }
+            }
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        if (simd == 0 && lane < ROWS * TOKENS) {
+            const uint row = first + lane % ROWS;
+            const uint token = start + lane / ROWS;
+            if (row < a.rows && token < a.count) {
+                float sum = 0.0f;
+                for (ushort i = 0; i < simds; i++) { sum += sums[i * ROWS * TOKENS + lane]; }
+                linear_store(output, bias, aux, a, row, token, sum);
+            }
+        }
+    }
+
+    typedef decltype(linear_ternary_few<2, 8>) linear_ternary_few_t;
+    template [[host_name("linear_ternary_few2")]] kernel linear_ternary_few_t linear_ternary_few<2, 8>;
+    template [[host_name("linear_ternary_few3")]] kernel linear_ternary_few_t linear_ternary_few<3, 4>;
+    template [[host_name("linear_ternary_few4")]] kernel linear_ternary_few_t linear_ternary_few<4, 4>;
 
     // 4 個・16 個のアダマール変換（÷ √ はしない）。i 番目と j 番目の間の符号は、i と j の両方で立っているビットの数が奇数なら負
     inline float4 hadamard4(float4 v) {

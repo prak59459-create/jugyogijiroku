@@ -1,8 +1,7 @@
 import Foundation
 
-/// 日本語の文字起こしモデル Haas（Third Intelligence）の GGUF。
-/// 重みはファイルをメモリに対応づけておき、計算する所だけを Float に戻して使う。
-final class HaasModel: @unchecked Sendable {
+/// 日本語の文字起こしモデル Haas（Third Intelligence）の GGUF
+final class HaasModel: HaasWeights, @unchecked Sendable {
     struct Config {
         // 音声からスペクトログラムへ
         var sampleRate: Int
@@ -38,6 +37,8 @@ final class HaasModel: @unchecked Sendable {
         var maximumRepeats: Int
         /// 書き方の種類。先頭は標準（話したとおり）。
         var modes: [String]
+        /// 決まった人の声だけを追う時に渡す、声紋の長さ。追えないモデルでは 0。
+        var voiceSize: Int
 
         /// 文字を出さずに進む時の番号
         var blank: Int { vocabulary }
@@ -51,81 +52,12 @@ final class HaasModel: @unchecked Sendable {
         }
     }
 
-    /// 計算する時に Float に戻す行列
-    struct Matrix {
-        var source: UnsafeRawPointer
-        var type: GGUFTensorType
-        var rows: Int
-        var columns: Int
-
-        var count: Int { rows * columns }
-
-        func unpack(rows range: Range<Int>, into out: UnsafeMutablePointer<Float>) {
-            let block = type.block
-            HaasModel.unpack(type, source + range.lowerBound * columns / block.elements * block.bytes, count: range.count * columns, into: out)
-        }
-    }
-
     let config: Config
-    let file: GGUFFile
-    private let mapped: MappedFile
 
     init(url: URL) throws {
-        file = try GGUFFile.open(url)
-        mapped = try MappedFile(url: url)
+        let file = try GGUFFile.open(url)
         config = try HaasModel.config(of: file)
-    }
-
-    // MARK: 重み
-
-    /// 小さな重み。ファイルの中の値をそのまま指す。
-    func vector(_ name: String, count: Int) throws -> UnsafePointer<Float> {
-        let (source, type) = try find(name, count: count)
-        guard type == .f32, Int(bitPattern: source) % MemoryLayout<Float>.alignment == 0 else { throw GGUFError.unsupportedTensorType(type.name) }
-        return source.assumingMemoryBound(to: Float.self)
-    }
-
-    func matrix(_ name: String, rows: Int, columns: Int) throws -> Matrix {
-        let (source, type) = try find(name, count: rows * columns)
-        guard [.f32, .f16, .q8_0].contains(type), columns % type.block.elements == 0 else { throw GGUFError.unsupportedTensorType(type.name) }
-        return Matrix(source: source, type: type, rows: rows, columns: columns)
-    }
-
-    /// 重みを Float に戻して書く
-    func read(_ name: String, count: Int, into out: UnsafeMutablePointer<Float>) throws {
-        try matrix(name, rows: 1, columns: count).unpack(rows: 0..<1, into: out)
-    }
-
-    /// Float に戻した重み
-    func values(_ name: String, count: Int) throws -> HaasBuffer {
-        let buffer = HaasBuffer(count)
-        try read(name, count: count, into: buffer.pointer)
-        return buffer
-    }
-
-    /// Float に戻して、行と列を入れ替えた重み（columns × rows）
-    func transposed(_ name: String, rows: Int, columns: Int) throws -> HaasBuffer {
-        let buffer = try values(name, count: rows * columns), turned = HaasBuffer(rows * columns)
-        withExtendedLifetime(buffer) {
-            HaasMath.transpose(buffer.pointer, rows: rows, columns: columns, into: turned.pointer)
-        }
-        return turned
-    }
-
-    private func find(_ name: String, count: Int) throws -> (UnsafeRawPointer, GGUFTensorType) {
-        guard let tensor = file.tensor(name) else { throw GGUFError.missingTensor(name) }
-        guard let type = tensor.type, let bytes = tensor.byteCount, tensor.elementCount == count else { throw GGUFError.invalid(name) }
-        let offset = file.fileOffset(of: tensor)
-        guard offset + bytes <= mapped.count else { throw GGUFError.truncated(needed: offset + bytes) }
-        return (mapped.pointer + offset, type)
-    }
-
-    private static func unpack(_ type: GGUFTensorType, _ source: UnsafeRawPointer, count: Int, into out: UnsafeMutablePointer<Float>) {
-        switch type {
-        case .q8_0: HaasMath.unpackQ8(source, count: count, into: out)
-        case .f16: HaasMath.unpackHalf(source, count: count, into: out)
-        default: memcpy(out, source, count * MemoryLayout<Float>.size)
-        }
+        try super.init(url: url, file: file)
     }
 
     // MARK: 設定
@@ -142,6 +74,8 @@ final class HaasModel: @unchecked Sendable {
         }
         let factor = try int("encoder.subsampling_factor"), keySize = try int("prednet.kda_head_dim")
         let valueRatio = try number("prednet.kda_expand_v")
+        // エンコーダーの入り口で、声紋から決めた値を掛けて足すものだけに対応している
+        let canFollow = file.string("haas.speaker.kind") == "film" && file.metadata["haas.speaker.layers"]?.intArray == [0]
         let config = Config(
             sampleRate: try int("sample_rate"), transformSize: try int("preprocessor.n_fft"), windowSize: try int("preprocessor.win_length"),
             hop: try int("preprocessor.hop_length"), bins: try int("preprocessor.n_mels"), preemphasis: Float(try number("preprocessor.preemph")),
@@ -154,7 +88,8 @@ final class HaasModel: @unchecked Sendable {
             memoryEpsilon: Float(try number("prednet.norm_eps")), keyEpsilon: Float(try number("prednet.qk_l2norm_eps")),
             jointWidth: try int("joint.joint_hidden"), vocabulary: try int("vocab_size"),
             durations: file.metadata["haas.decoding.durations"]?.intArray ?? [], maximumRepeats: try int("decoding.max_symbols"),
-            modes: [file.string("haas.modes.default") ?? ""] + (file.metadata["haas.modes.tags"]?.stringArray ?? []))
+            modes: [file.string("haas.modes.default") ?? ""] + (file.metadata["haas.modes.tags"]?.stringArray ?? []),
+            voiceSize: canFollow ? file.int("haas.speaker.embedding_dim") ?? 0 : 0)
         // 計算のしかたが違うものは、間違った文字を出す前に断る
         let expected: [String: String] = [
             "preprocessor.normalize": "per_feature", "preprocessor.log_zero_guard_type": "add", "encoder.subsampling": "dw_striding",

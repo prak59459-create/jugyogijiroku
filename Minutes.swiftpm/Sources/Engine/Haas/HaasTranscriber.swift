@@ -28,10 +28,16 @@ final class HaasTranscriber {
         var text = HaasText()
         /// 「えー」などを省かなかった方
         var full = HaasText()
+        /// 音声を区切った所（標本の数）。前の版のアプリで途中まで聞いていた時は nil。
+        var cuts: [Int]? = []
+        /// 1 人の声を追って聞き直し終えた所（標本の数）
+        var followed: Int?
     }
 
     /// 1 つの音声を聞き取ったもの
     private struct Heard {
+        /// 渡した音声の中の番号
+        var number: Int
         var text: HaasText
         var full: HaasText
     }
@@ -69,10 +75,7 @@ final class HaasTranscriber {
         _ options: Options = Options(), from progress: Progress = Progress(), read: () throws -> [Float]?,
         save: (Progress) throws -> Void = { _ in }, checkpoint: (Double, [Piece]) throws -> Void
     ) throws -> [Piece] {
-        let vocabulary = HaasVocabulary(options.words)
-        let tree = vocabulary.map { vocabulary in
-            HaasWordTree(vocabulary.spellings.flatMap(tokenizer.forms), strength: vocabulary.strength, vocabulary: config.vocabulary)
-        }
+        let (vocabulary, tree) = hints(options)
         var progress = progress, shown = 0
         var waiting = Clip(start: progress.next, samples: []), isEnd = false
         func show(_ time: Double) throws {
@@ -92,6 +95,7 @@ final class HaasTranscriber {
                 progress.text.join(part.text)
                 progress.full.join(part.full)
             }
+            progress.cuts?.append(contentsOf: clips.map(\.start))
             progress.next = waiting.start
             try save(progress)
             try show(end)
@@ -99,11 +103,98 @@ final class HaasTranscriber {
         return pieces(progress)
     }
 
-    private func pieces(_ progress: Progress) -> [Piece] {
+    func pieces(_ progress: Progress) -> [Piece] {
         Self.split(progress.text, full: progress.full, secondsPerFrame: config.secondsPerFrame)
     }
 
     private func seconds(_ samples: Int) -> Double { Double(samples) / Double(config.sampleRate) }
+
+    private func hints(_ options: Options) -> (HaasVocabulary?, HaasWordTree?) {
+        let vocabulary = HaasVocabulary(options.words)
+        let tree = vocabulary.map { vocabulary in
+            HaasWordTree(vocabulary.spellings.flatMap(tokenizer.forms), strength: vocabulary.strength, vocabulary: config.vocabulary)
+        }
+        return (vocabulary, tree)
+    }
+
+    // MARK: 1 人の声だけを追う
+
+    /// 渡せる声紋の長さ。1 人の声だけを追えないモデルでは 0。
+    var voiceSize: Int { config.voiceSize }
+    /// これより短い所（コマの数）は、聞き直さない
+    private static let shortest = 13
+    /// 自信がこれより高い所は、聞き直しても変わらない
+    private static let sure = -0.02
+
+    /// spans（録音の頭からの秒数）のうち、はっきり聞き取れた順に count 個。声紋を作るのに使う。
+    func clearest(_ spans: [Range<Double>], in progress: Progress, count: Int) -> [Range<Double>] {
+        let found = spans.map { span in (span: span, confidence: progress.text.confidence(progress.text.places(frames(span)))) }
+        return found.sorted { $0.confidence > $1.confidence }.prefix(count).map(\.span)
+    }
+
+    /// spans（録音の頭からの秒数。早い順）の所を、この声紋の人の声だけを追って聞き直す。まわりの話し声が混じりにくくなる。
+    /// 前よりも自信がない所は、前の文を残す。read には、録音の頭からの標本の範囲を渡す。
+    func follow(
+        _ print: [Float], in spans: [Range<Double>], _ options: Options = Options(), from progress: Progress, read: (Range<Int>) throws -> [Float],
+        save: (Progress) throws -> Void = { _ in }, checkpoint: (Double) throws -> Void
+    ) throws -> Progress {
+        // 自信をもって聞き取れた所と、何も聞こえなかった所は、聞き直さない
+        let size = config.samplesPerFrame, parts = stretches(of: spans, in: progress).filter { part in
+            let old = progress.text.places(part)
+            return !old.isEmpty && progress.text.confidence(old) < Self.sure
+        }
+        guard print.count == config.voiceSize, !parts.isEmpty else { return progress }
+        let all = Double(parts.count)
+        let (vocabulary, tree) = hints(options)
+        var progress = progress
+        for start in stride(from: 0, to: parts.count, by: options.group) {
+            let group = Array(parts[start..<min(start + options.group, parts.count)])
+            let clips = try group.map { Clip(start: $0.lowerBound * size, samples: try read($0.lowerBound * size..<$0.upperBound * size)) }
+            let before = Double(start) / all, share = Double(group.count) / all
+            for new in try hear(clips, vocabulary, tree, following: print, checkpoint: { try checkpoint(before + $0 * share) }) {
+                improve(&progress, group[new.number], new)
+            }
+            progress.followed = (group.last?.upperBound ?? 0) * size
+            try save(progress)
+            try checkpoint(before + share)
+        }
+        return progress
+    }
+
+    private func frames(_ span: Range<Double>) -> Range<Int> {
+        let start = Int((span.lowerBound / config.secondsPerFrame).rounded()), end = Int((span.upperBound / config.secondsPerFrame).rounded())
+        return start..<max(start, end)
+    }
+
+    /// 聞き直す所（コマの番号）。初めに聞いた時に区切った所で分ける。短すぎる所と、もう聞き直した所は除く。
+    private func stretches(of spans: [Range<Double>], in progress: Progress) -> [Range<Int>] {
+        guard let cuts = progress.cuts?.map({ $0 / config.samplesPerFrame }) else { return [] }
+        let done = (progress.followed ?? 0) / config.samplesPerFrame, last = progress.next / config.samplesPerFrame
+        var parts: [Range<Int>] = []
+        for span in spans {
+            let whole = frames(span).clamped(to: 0..<last)
+            let places = [whole.lowerBound] + cuts.filter { whole.lowerBound < $0 && $0 < whole.upperBound } + [whole.upperBound]
+            for (start, end) in zip(places, places.dropFirst()) where end - start >= Self.shortest && start >= done { parts.append(start..<end) }
+        }
+        return parts
+    }
+
+    /// 声を追って聞いた文のほうがよければ、前の文と替える
+    private func improve(_ progress: inout Progress, _ range: Range<Int>, _ new: Heard) {
+        let old = progress.text.places(range)
+        guard Self.isBetter(new.text, than: progress.text, old) else { return }
+        progress.text.replace(old, with: new.text)
+        progress.full.replace(progress.full.places(range), with: new.full)
+    }
+
+    /// 違う人の声紋で聞くと、自信が大きく下がったり、文が抜けたりするので、そういう時は使わない。
+    /// 値は、話し声を重ねた 160 の発言で確かめた。正しい声紋ならほとんどが使われ、違う人の声紋でも間違いは増えない。
+    static func isBetter(_ new: HaasText, than text: HaasText, _ old: Range<Int>) -> Bool {
+        guard !old.isEmpty, !new.scalars.isEmpty else { return false }
+        func count(_ scalars: ArraySlice<Unicode.Scalar>) -> Int { scalars.filter { !HaasText.marks.contains($0) && !$0.properties.isWhitespace }.count }
+        return Double(count(new.scalars[...])) >= 0.7 * Double(count(text.scalars[old]))
+            && new.confidence(new.scalars.indices) >= text.confidence(old) - 0.05
+    }
 
     // MARK: 区切る
 
@@ -124,7 +215,9 @@ final class HaasTranscriber {
         let strengths = waiting.samples.withUnsafeBufferPointer { samples in
             (0..<latest).map { MiniMath.sumOfSquares(samples.baseAddress! + $0 * step, count: step) }
         }
-        let place = Self.longestPause(strengths, from: earliest) * step
+        // コマの境目に合わせておくと、後で同じ所を聞き直して、文を入れ替えられる
+        let size = config.samplesPerFrame
+        let place = (Self.longestPause(strengths, from: earliest) * step + size / 2) / size * size
         let clip = Clip(start: waiting.start, samples: Array(waiting.samples[..<place]))
         waiting = Clip(start: waiting.start + place, samples: Array(waiting.samples[place...]))
         return clip
@@ -153,15 +246,17 @@ final class HaasTranscriber {
 
     // MARK: 聞く
 
-    /// 音声ごとの文字。時刻は、録音の頭からのコマ数に直して返す。
+    /// 音声ごとの文字。時刻は、録音の頭からのコマ数に直して返す。print を渡すと、その声紋の人の声だけを追う。
     private func hear(
-        _ clips: [Clip], _ vocabulary: HaasVocabulary?, _ tree: HaasWordTree?, checkpoint: (Double) throws -> Void
+        _ clips: [Clip], _ vocabulary: HaasVocabulary?, _ tree: HaasWordTree?, following print: [Float]? = nil, checkpoint: (Double) throws -> Void
     ) throws -> [Heard] {
         // 0 番の書き方は「えー」なども全部書く。省く書き方がないモデルでは、どちらも同じになる。
         let mode = config.modes.firstIndex(of: "intended") ?? 0
         let entered = HaasMath.map(clips.count) { index in spectrogram(clips[index].samples[...]).map { subsampling($0) } }
         let valid = clips.indices.filter { entered[$0] != nil }
-        let outputs = try encoder(valid.compactMap { entered[$0] }, checkpoint: { try checkpoint($0 * 0.95) })
+        let inputs = valid.compactMap { entered[$0] }
+        if let print { encoder.follow(print, in: inputs) }
+        let outputs = try encoder(inputs, checkpoint: { try checkpoint($0 * 0.95) })
         try checkpoint(0.95)
         // 用語は、声がある所だけで選びやすくする
         let peaks = HaasMath.map(vocabulary == nil ? 0 : clips.count) { loudness(clips[$0].samples) }
@@ -178,10 +273,11 @@ final class HaasTranscriber {
                 full = vocabulary.format(full)
             }
             full = text.restoring(full)
-            let start = clips[number].start / config.samplesPerFrame
-            text.frames = text.frames.map { $0 + start }
-            full.frames = full.frames.map { $0 + start }
-            return Heard(text: text, full: full)
+            // 終わりの文字の時刻が、次の音声の始まりと重ならないようにする
+            let clip = clips[number], start = clip.start / config.samplesPerFrame, last = (clip.start + clip.samples.count - 1) / config.samplesPerFrame
+            text.frames = text.frames.map { min($0 + start, last) }
+            full.frames = full.frames.map { min($0 + start, last) }
+            return Heard(number: number, text: text, full: full)
         }
     }
 
@@ -199,14 +295,12 @@ final class HaasTranscriber {
 
     // MARK: 文に分ける
 
-    private static let marks = Set("、。？！?!,.」』）)".unicodeScalars)
-
     /// これより自信がない文字を含む言葉に、印を付ける
     static let doubtful: Float = 0.5
 
     /// 文の終わり、長い間（ま）、長くなった時の読点で分ける。full は、「えー」などを省かなかった方。
     static func split(_ text: HaasText, full: HaasText? = nil, secondsPerFrame: Double) -> [Piece] {
-        let ends = Set("。？！?!".unicodeScalars)
+        let marks = HaasText.marks
         var pieces: [Piece] = [], part = HaasText()
         // full の、まだ使っていない所
         var place = 0
@@ -233,7 +327,7 @@ final class HaasTranscriber {
         }
         for ((scalar, frame), trust) in zip(zip(text.scalars, text.frames), text.trusts) {
             if marks.contains(scalar) {
-                if ends.contains(scalar) || (scalar == "、".scalar && part.scalars.count >= 80) { isOver = true }
+                if HaasText.ends.contains(scalar) || (scalar == "、".scalar && part.scalars.count >= 80) { isOver = true }
             } else {
                 if isOver || Double(frame - last) * secondsPerFrame >= 2 { finish() }
                 (last, isOver) = (frame, false)

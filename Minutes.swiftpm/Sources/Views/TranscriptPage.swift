@@ -10,6 +10,8 @@ struct TranscriptView: View {
     /// 授業と関係ない会話も見せる
     @State private var showsAsides = false
     @State private var editing: Utterance?
+    /// 話した人を直している発言
+    @State private var naming: UUID?
     /// 辞書に覚えた語と、覚える前の辞書。取り消せるように残す。
     @State private var learned: (words: [String], before: Glossary)?
     @ScaledMetric private var timeWidth: CGFloat = 64
@@ -24,13 +26,14 @@ struct TranscriptView: View {
         let found = marks(in: utterances)
         let topics = new.isEmpty ? transcript?.topics ?? [] : []
         let heads = headings(topics, in: utterances)
-        let students = Set(utterances.compactMap(\.voice).filter { $0 > 0 }).count
+        // 声で見分けた人。0 が先生。
+        let voices = Set(utterances.compactMap(\.voice)).sorted()
         // 板書の写真は、撮った時刻の所に出す
         let photos = AttachmentText.place(model.attachments.items[id] ?? [], after: utterances)
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    header(isLive: !new.isEmpty, asides: asides, topics: topics, reader: reader)
+                    header(isLive: !new.isEmpty, voices: voices, asides: asides, topics: topics, reader: reader)
                     ForEach(utterances) { utterance in
                         if let topic = heads[utterance.id] {
                             Text(topic.title).font(.title3.bold()).foregroundStyle(Paper.ink)
@@ -38,7 +41,7 @@ struct TranscriptView: View {
                                 .accessibilityAddTraits(.isHeader)
                                 .id(topic)
                         }
-                        row(utterance, marks: found[utterance.id] ?? [], students: students)
+                        row(utterance, marks: found[utterance.id] ?? [], voices: voices)
                         if let shown = photos[utterance.id] { PhotoStrip(id: id, items: shown) }
                     }
                 }
@@ -62,18 +65,20 @@ struct TranscriptView: View {
 
     // MARK: 上の行
 
-    @ViewBuilder private func header(isLive: Bool, asides: Int, topics: [Topic], reader: ScrollViewProxy) -> some View {
+    @ViewBuilder private func header(isLive: Bool, voices: [Int], asides: Int, topics: [Topic], reader: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if isLive {
                 Text("文字にした所から出しています。").foregroundStyle(.secondary)
             } else if transcript?.complete == false {
                 Text("録音中の途中結果です。").foregroundStyle(.secondary)
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { tools(asides: asides, topics: topics, reader: reader) }
-                VStack(alignment: .leading, spacing: 10) { tools(asides: asides, topics: topics, reader: reader) }
+            WrapLayout { tools(asides: asides, topics: topics, reader: reader) }
+                .font(.subheadline)
+            if !voices.isEmpty {
+                let students = voices.filter { $0 > 0 }.count
+                Text(students == 0 ? "声は、先生だけでした。" : "声で、先生と生徒\(students)人に分けました。違う時は、「先生」や「生徒」に触ると直せます。")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            .font(.subheadline)
         }
         .padding(.horizontal, 16).padding(.bottom, 8)
     }
@@ -100,6 +105,8 @@ struct TranscriptView: View {
                 }
             }
             Button("iPadOS の文字起こしと比べる", systemImage: "rectangle.split.2x1") { model.processor.request(.compare, for: id) }
+            Button("話している人を見分け直す", systemImage: "person.2.wave.2") { model.processor.request(.voices, for: id) }
+                .disabled(model.lessons.audioURL(id) == nil)
         }
         .buttonStyle(.bordered)
         .disabled(transcript?.complete != true || model.processor.activity?.lessonID == id)
@@ -107,13 +114,19 @@ struct TranscriptView: View {
 
     // MARK: 行
 
-    private func row(_ utterance: Utterance, marks: [Mark.Kind], students: Int) -> some View {
+    private func row(_ utterance: Utterance, marks: [Mark.Kind], voices: [Int]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Button(Clock.text(utterance.start)) { model.play(id, from: utterance.start) }.monospacedDigit().frame(width: timeWidth, alignment: .trailing)
                 .accessibilityLabel("\(Clock.text(utterance.start)) から再生")
-            Button(speaker(utterance, students: students)) { change(utterance) { $0.speaker = utterance.speaker.other; $0.voice = nil } }
-                .tint(utterance.speaker == .teacher ? Color.secondary : .green)
-                .accessibilityHint("話した人を切り替えます")
+            Button(name(of: utterance, voices: voices)) {
+                if voices.isEmpty { change(utterance) { $0.speaker = utterance.speaker.other } } else { naming = utterance.id }
+            }
+            .tint(utterance.speaker == .teacher ? Color.secondary : .green)
+            .accessibilityHint(voices.isEmpty ? "話した人を切り替えます" : "話した人を直します")
+            .confirmationDialog(
+                "\(Clock.text(utterance.start)) に話した人", isPresented: Binding(get: { naming == utterance.id }, set: { if !$0 { naming = nil } }),
+                titleVisibility: .visible
+            ) { choices(utterance, voices: voices) }
             VStack(alignment: .leading, spacing: 6) {
                 if !marks.isEmpty || utterance.original != nil {
                     HStack(spacing: 8) {
@@ -151,9 +164,34 @@ struct TranscriptView: View {
         }
     }
 
-    private func speaker(_ utterance: Utterance, students: Int) -> String {
-        guard utterance.speaker == .student, students > 1, let voice = utterance.voice, voice > 0 else { return utterance.speaker.label }
-        return "\(utterance.speaker.label)\(voice)"
+    private func name(of utterance: Utterance, voices: [Int]) -> String {
+        guard utterance.speaker == .student, let voice = utterance.voice else { return utterance.speaker.label }
+        return name(voice, voices)
+    }
+
+    /// 生徒が 1 人なら、番号は付けない
+    private func name(_ voice: Int, _ voices: [Int]) -> String {
+        voice == 0 ? Speaker.teacher.label : voices.filter { $0 > 0 }.count > 1 ? "生徒\(voice)" : Speaker.student.label
+    }
+
+    /// この発言だけを直すか、同じ声の発言をまとめて直す
+    @ViewBuilder private func choices(_ utterance: Utterance, voices: [Int]) -> some View {
+        let students = voices.filter { $0 > 0 }
+        if utterance.speaker == .teacher {
+            ForEach(students.prefix(6), id: \.self) { voice in
+                Button("この発言は、\(name(voice, voices))") { change(utterance) { $0.give(to: voice) } }
+            }
+            Button("この発言は、ほかの生徒") { change(utterance) { $0.give(to: nil) } }
+        } else {
+            Button("この発言は、先生") { change(utterance) { $0.give(to: 0) } }
+        }
+        if let voice = utterance.voice, voice > 0 {
+            Button("\(name(voice, voices))の発言は、全部先生") { changeVoice { $0.give(voice, to: 0) } voices: { $0.give(voice, to: 0) } }
+            Button("先生と\(name(voice, voices))が逆") { changeVoice { $0.swap(voice, 0) } voices: { $0.swap(voice, 0) } }
+            ForEach(students.filter { $0 != voice }.prefix(6), id: \.self) { other in
+                Button("\(name(voice, voices))は、\(name(other, voices))と同じ人") { changeVoice { $0.give(voice, to: other) } voices: { $0.give(voice, to: other) } }
+            }
+        }
     }
 
     /// 自信がない言葉に下線を引き、もう 1 つの聞き方と違う所に色を付ける
@@ -206,6 +244,21 @@ struct TranscriptView: View {
         edit(&changed.utterances[index])
         transcript = changed
         model.attempt { try model.lessons.save(changed, for: id) }
+    }
+
+    /// 同じ声の発言をまとめて直し、覚えた先生の声も直す
+    private func changeVoice(_ edit: (inout Transcript) -> Void, voices adjust: (inout LessonVoices) -> Void) {
+        guard var changed = transcript, let lesson = model.lessons.lessons[id] else { return }
+        var people = model.lessons.voices(id) ?? LessonVoices()
+        edit(&changed)
+        adjust(&people)
+        transcript = changed
+        let lines = changed, voices = people
+        model.attempt {
+            try model.lessons.save(lines, for: id)
+            try model.lessons.save(voices, for: id)
+            try model.teachers.change { $0.learn(lesson, lines, voices, timetable: model.settings.timetable) }
+        }
     }
 
     /// 直した文を保存し、正しい語を辞書に覚える

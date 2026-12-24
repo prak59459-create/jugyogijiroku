@@ -126,6 +126,26 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: saved.path))
         withExtendedLifetime(folder) {}
     }
+
+    /// 続きを予想してまとめて確かめても、1 つずつ書いた時と同じ文章になる
+    @Test func writesTheSameWithGuesses() async throws {
+        let folder = try TemporaryFolder(), file = folder.url.appending(path: "a.gguf"), place = folder.url.appending(path: "model")
+        let tiny = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../Fixtures/tiny-bonsai.gguf")
+        try FileManager.default.copyItem(at: tiny, to: file)
+        try LocalModel.bonsai.prepare(file, in: place) { _ in }
+        var texts: [String] = []
+        for guesses in [false, true] {
+            var options = LocalWriter.Options(for: .bonsai)
+            options.temperature = 0
+            options.answerTokens = 150
+            options.cutsLong = true
+            options.guesses = guesses
+            texts.append(try await LocalWriter.generate(
+                model: .bonsai, in: place, prompt: Prompt(system: "abc", user: "光"), options: options, control: GenerationControl()) { _ in })
+        }
+        #expect(!texts[0].isEmpty && texts[0] == texts[1])
+        withExtendedLifetime(folder) {}
+    }
 }
 
 /// モデルに読ませる短い授業
@@ -159,29 +179,60 @@ private struct LightLesson {
 }
 
 /// 9B のモデルで実際に議事録を作る。BONSAI_GGUF にモデルの場所がある時だけ行う。
-@Suite(.enabled(if: ProcessInfo.processInfo.environment["BONSAI_GGUF"] != nil))
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["BONSAI_GGUF"] != nil))
 struct BonsaiWriterTests {
-    @Test(.timeLimit(.minutes(20))) func writesMinutes() async throws {
-        let folder = try TemporaryFolder(), file = folder.url.appending(path: "a.gguf"), place = folder.url.appending(path: "model")
+    /// 準備は 1 回だけ行う
+    private static let folder = Result {
+        let folder = try TemporaryFolder(), file = folder.url.appending(path: "a.gguf")
         try FileManager.default.copyItem(at: URL(filePath: ProcessInfo.processInfo.environment["BONSAI_GGUF"] ?? ""), to: file)
         try LocalModel.bonsai.verify(file)
-        try LocalModel.bonsai.prepare(file, in: place) { _ in }
-        let light = LightLesson(), prompt = PromptBuilder.build(light.source, for: .bonsai)
+        try LocalModel.bonsai.prepare(file, in: folder.url.appending(path: "model")) { _ in }
+        return folder
+    }
+
+    private let model: URL
+    private let light = LightLesson()
+
+    init() throws { model = try BonsaiWriterTests.folder.get().url.appending(path: "model") }
+
+    /// 書いた文章と、書き始めるまでの秒数、書き始めてから 1 秒に書いた文字の数
+    private func write(_ options: LocalWriter.Options) async throws -> (text: String, wait: Double, speed: Double) {
         let start = Date(), written = Log<Date>()
-        let output = try await LocalWriter.generate(
-            model: .bonsai, in: place, prompt: prompt, options: .init(for: .bonsai), control: GenerationControl()
+        let text = try await LocalWriter.generate(
+            model: .bonsai, in: model, prompt: PromptBuilder.build(light.source, for: .bonsai), options: options, control: GenerationControl()
         ) { progress in
             if case .writing = progress { written.add(Date()) }
         }
-        print(output)
-        let waiting = Int((written.values.first ?? start).timeIntervalSince(start))
-        print("議事録: 書き始めるまで \(waiting)秒、書き終わるまで \(Int(Date().timeIntervalSince(start)))秒")
-        let result = try MinutesText.parse(output, headings: light.headings, subject: "理科"), body = light.body(of: result)
+        let first = written.values.first ?? start
+        return (text, first.timeIntervalSince(start), Double(text.count) / max(Date().timeIntervalSince(first), 0.001))
+    }
+
+    @Test(.timeLimit(.minutes(20))) func writesMinutes() async throws {
+        let output = try await write(.init(for: .bonsai))
+        print(output.text)
+        print("議事録: 書き始めるまで \(Int(output.wait))秒、1 秒に \((output.speed * 10).rounded() / 10) 文字")
+        let result = try MinutesText.parse(output.text, headings: light.headings, subject: "理科"), body = light.body(of: result)
         #expect(MinutesText.sections(of: body).map(\.heading) == light.headings)
         #expect(body.contains("反射の法則") && body.contains("乱反射") && result.title != "理科の授業")
         #expect(MinutesText.sections(of: body).first { $0.heading == SubjectTemplate.questions }?.lines.first?.hasPrefix("- Q:") == true)
         #expect(HomeworkExtractor.items(in: body).map(\.due) == [day("2027-04-19")])
-        withExtendedLifetime(folder) {}
+    }
+
+    /// 続きを予想しながら書いても、同じ文章になる。GPU では、まとめる数で計算の順番が変わるので、後の方は変わることがある。
+    @Test(.timeLimit(.minutes(20))) func writesFasterWithGuesses() async throws {
+        var results: [(text: String, wait: Double, speed: Double)] = []
+        for guesses in [false, true] {
+            var options = LocalWriter.Options(for: .bonsai)
+            options.temperature = 0
+            options.answerTokens = 300
+            options.cutsLong = true
+            options.guesses = guesses
+            results.append(try await write(options))
+        }
+        let same = results[0].text.commonPrefix(with: results[1].text).count
+        print("1 秒に書く文字: 予想なし \((results[0].speed * 10).rounded() / 10)、予想あり \((results[1].speed * 10).rounded() / 10)")
+        print("同じだった所: \(results[0].text.count) 文字のうち \(same) 文字")
+        #expect(same >= 80)
     }
 }
 
@@ -264,7 +315,9 @@ struct HaasFileTests {
         var options = HaasTranscriber.Options()
         options.words = Glossary(entries: [GlossaryEntry(word: "CEP", misheard: ["シーイーピー"])]).hints(for: "理科")
         let log = Log<Double>()
-        let pieces = try await LocalTranscriber.transcribe(audio, weights: weights, options: options, control: GenerationControl()) { ratio, _ in log.add(ratio) }
+        let pieces = try await LocalTranscriber.transcribe(audio, weights: weights, options: options, control: GenerationControl()) { ratio, _ in
+            log.add(ratio)
+        }.pieces
         print(audio.lastPathComponent, pieces)
         #expect(pieces.map { KanjiNumber.arabic(in: $0.text) } == [
             "マルテリーにとっては、4年間で5度目のCEPです。", "今シーズン最初の発病例が報告されたのは7月下旬でした。",
@@ -309,7 +362,7 @@ struct HaasFileTests {
         let ratios = Log<Double>()
         let pieces = try await LocalTranscriber.transcribe(audio, weights: weights, options: .init(), saved: saved, control: GenerationControl()) { ratio, _ in
             ratios.add(ratio)
-        }
+        }.pieces
         #expect(!heard.values.isEmpty && Array(pieces.prefix(heard.values.count)) == heard.values)
         #expect(ratios.values.first ?? 0 > 0.3 && pieces.count == 10)
         // 2 つの文と、その後の間を合わせた長さごとに、同じ文が来る

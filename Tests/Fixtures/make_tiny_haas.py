@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 F32, F16, Q8 = gguf.GGMLQuantizationType.F32, gguf.GGMLQuantizationType.F16, gguf.GGMLQuantizationType.Q8_0
 BINS, CHANNELS, DIM, HEADS, EXPANSION, KERNEL, LAYERS = 32, 8, 32, 4, 3, 5, 2
 PRED, PRED_LAYERS, PRED_HEADS, KEY, VALUE, TAPS = 24, 2, 3, 8, 4, 3
-JOINT = 20
+JOINT, SPEAKER = 20, 12
 WORDS = ["▁", "。", "、", "?", *"あいうえおかきくけこ語光abc", "▁あ", "あい", "いう", "ab", "▁ab", "abc", "かき", "かきく"]
 PIECES = ["<unk>", "<pad>"] + [f"<0x{b:02X}>" for b in range(256)] + WORDS
 TYPES = [2, 3] + [6] * 256 + [1] * len(WORDS)
@@ -90,6 +90,8 @@ def weights():
     bias[VOCAB] = 5.5
     out += [("joint.joint_net.2.weight", matrix(len(bias), JOINT, 7), F16), ("joint.joint_net.2.bias", bias, F32)]
     out.append(("mode_tags.prednet_term", vector((1, PRED), 0, 1.5), F32))
+    # 決まった人の声だけを追うための行列
+    out += [("speaker_modulation.proj.0.weight", matrix(2 * DIM, SPEAKER, 2), F16), ("speaker_modulation.proj.0.bias", vector(2 * DIM), F32)]
     return out
 
 
@@ -130,6 +132,9 @@ def write(path, tensors, plain):
     w.add_string("haas.joint.activation", "relu")
     w.add_key_value("haas.decoding.durations", DURATIONS, gguf.GGUFValueType.ARRAY, gguf.GGUFValueType.INT32)
     w.add_int32("haas.decoding.max_symbols", 4)
+    w.add_string("haas.speaker.kind", "film")
+    w.add_key_value("haas.speaker.layers", [0], gguf.GGUFValueType.ARRAY, gguf.GGUFValueType.INT32)
+    w.add_int32("haas.speaker.embedding_dim", SPEAKER)
     w.add_string("haas.modes.default", "verbatim")
     w.add_array("haas.modes.tags", ["intended"])
     w.add_tokenizer_model("llama")
@@ -181,6 +186,16 @@ def main():
                 for name in ["mel", "subsampled", "projected"]:
                     result[name] = base64.b64encode(dump[name].astype("<f4").tobytes()).decode()
                 print({name: (value.shape, float(np.abs(value).mean())) for name, value in dump.items()})
+        # 声紋（長さは 1）を渡した時
+        voice = np.random.default_rng(8).standard_normal(SPEAKER)
+        voice = (voice / np.linalg.norm(voice)).astype("<f4")
+        name, out = os.path.join(folder, "voice.f32"), os.path.join(folder, "voice")
+        voice.tofile(name)
+        os.mkdir(out)
+        subprocess.run([sys.argv[1], "-m", plain, "-f", clip, "--speaker", name, "--dump", out], check=True, capture_output=True)
+        dump = {name.split(".")[-2]: np.load(os.path.join(out, name)) for name in os.listdir(out)}
+        result["tokens"]["voice"] = dump["tokens"].tolist()
+        result["voice"], result["followed"] = (base64.b64encode(value.astype("<f4").tobytes()).decode() for value in (voice, dump["projected"]))
     with open(os.path.join(HERE, "tiny-haas.json"), "w") as f:
         json.dump(result, f)
     print(result["tokens"], [PIECES[t] for t in result["tokens"]["verbatim"]])

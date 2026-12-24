@@ -40,24 +40,15 @@ extension AppModel.Screen {
 private struct PageStrip: View {
     var selected: AppModel.Screen
     var choose: (AppModel.Screen) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // 文字を大きくしていて並びきらない時は、絵を省き、それでも入らなければ横に送れるようにする
-        ViewThatFits(in: .horizontal) {
-            row(showsSymbols: true)
-            row(showsSymbols: false)
-            ScrollView(.horizontal, showsIndicators: false) { row(showsSymbols: false) }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 4)
-    }
-
-    private func row(showsSymbols: Bool) -> some View {
-        HStack(spacing: 4) {
+        // 文字を大きくしている時は、絵を省いて、名前が入るようにする。それでも入らなければ、2 行になる。
+        WrapLayout(spacing: 4, isCentered: true) {
             ForEach(AppModel.Screen.allCases, id: \.self) { page in
                 Button { choose(page) } label: {
                     HStack(spacing: 6) {
-                        if showsSymbols { Image(systemName: page.symbol).accessibilityHidden(true) }
+                        if !typeSize.isAccessibilitySize { Image(systemName: page.symbol).accessibilityHidden(true) }
                         Text(page.title).lineLimit(1).fixedSize()
                     }
                     .font(.body.weight(page == selected ? .semibold : .regular))
@@ -75,7 +66,9 @@ private struct PageStrip: View {
             }
         }
         .padding(.horizontal, 4)
-        .background(Paper.card, in: .capsule)
+        .background(Paper.card, in: .rect(cornerRadius: 26))
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
     }
 }
 

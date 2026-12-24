@@ -35,8 +35,8 @@ enum TopicSplitter {
             }
             let mean = depths.reduce(0, +) / Double(depths.count)
             let spread = (depths.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(depths.count)).squareRoot()
-            // 深い所から、短くなりすぎない所だけを選ぶ
-            for index in depths.indices.sorted(by: { depths[$0] > depths[$1] }) where depths[index] > max(mean - spread / 2, 0.05) {
+            // 深い所から、短くなりすぎない所だけを選ぶ。同じ話の中でも言葉は少しずつ変わるので、ほかより目立って深い所に限る。
+            for index in depths.indices.sorted(by: { depths[$0] > depths[$1] }) where depths[index] > max(mean + spread / 2, 0.15) {
                 let time = blocks[index + 1].start
                 if starts.allSatisfy({ abs($0 - time) >= shortest }), last.end - time >= shortest / 2 { starts.append(time) }
             }

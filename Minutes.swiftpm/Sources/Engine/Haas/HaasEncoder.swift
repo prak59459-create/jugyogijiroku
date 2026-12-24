@@ -88,6 +88,8 @@ final class HaasEncoder: @unchecked Sendable {
     private let layers: [Layer]
     private let output: HaasBuffer
     private let outputBias: HaasBuffer
+    /// 声紋から、チャンネルごとに掛ける値と足す値を決める行列（2 × width 行）。決まった人の声だけを追う時に使う。
+    private let voice: (weight: HaasBuffer, bias: HaasBuffer)?
     /// 1 層分の重みを Float に戻す場所と、その中の行列の位置
     private let weights: HaasBuffer
     private let offsets: [Int]
@@ -122,6 +124,13 @@ final class HaasEncoder: @unchecked Sendable {
         }
         output = try model.values("joint.enc.weight", count: config.jointWidth * width)
         outputBias = try model.values("joint.enc.bias", count: config.jointWidth)
+        if config.voiceSize > 0 {
+            let name = "speaker_modulation.proj.0."
+            let weight = try model.values(name + "weight", count: 2 * width * config.voiceSize)
+            voice = (weight: weight, bias: try model.values(name + "bias", count: 2 * width))
+        } else {
+            voice = nil
+        }
         var offsets: [Int] = [], count = 0
         for matrix in layers.first?.matrices ?? [] {
             offsets.append(count)
@@ -159,6 +168,23 @@ final class HaasEncoder: @unchecked Sendable {
             MiniMath.addBias(outputBias.pointer, to: values.pointer, rows: input.frames, columns: config.jointWidth)
             return Output(values: values, frames: input.frames)
         }
+    }
+
+    /// この声紋（長さは 1）の人の声だけを聞き取るように、読む前の特徴（width × frames）を変える
+    func follow(_ print: [Float], in inputs: [(values: HaasBuffer, frames: Int)]) {
+        guard let voice, print.count == config.voiceSize else { return }
+        let width = config.width, change = HaasBuffer(2 * width)
+        print.withUnsafeBufferPointer { print in
+            HaasMath.multiply(voice.weight.pointer, print.baseAddress!, change.pointer, rows: 2 * width, inner: print.count, columns: 1)
+        }
+        MiniMath.add(voice.bias.pointer, into: change.pointer, count: 2 * width)
+        for input in inputs {
+            for channel in 0..<width {
+                let line = input.values.pointer + channel * input.frames
+                MiniVector.scaleShift(line, 1 + change.pointer[channel], change.pointer[width + channel], line, input.frames)
+            }
+        }
+        withExtendedLifetime(change) {}
     }
 
     // MARK: 層の準備

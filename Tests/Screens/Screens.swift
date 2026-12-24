@@ -5,7 +5,7 @@ final class Screens: ScreenTest {
     func testToday() {
         waitFor(app.staticTexts["数学"].firstMatch)
         waitFor(app.buttons["光の性質"])
-        waitFor(app.staticTexts["実験レポート"])
+        waitFor(homework("実験レポート"))
         waitFor(app.staticTexts["国語の録音が途中で止まりました"])
         photo("today")
         XCUIDevice.shared.orientation = .portrait
@@ -62,7 +62,7 @@ final class Screens: ScreenTest {
         scroll(to: app.staticTexts["凸レンズ。定規がいる。"])
         photo("minutes-thinking")
 
-        select(app.buttons["文字起こし"].firstMatch, toShow: app.staticTexts["いい質問ですね。一つ一つの光は反射の法則どおりに反射しています。"])
+        select(app.buttons["文字起こし"].firstMatch, toShow: app.buttons["いい質問ですね。一つ一つの光は反射の法則どおりに反射しています。"])
         photo("transcript")
 
         try search("743", photo: "search")
@@ -117,7 +117,7 @@ final class Screens: ScreenTest {
 
     func testHomework() throws {
         open("宿題")
-        waitFor(app.staticTexts["実験レポート"])
+        waitFor(homework("実験レポート"))
         photo("homework")
         app.buttons["まだ"].firstMatch.tap()
         waitFor(app.buttons["終わった"].firstMatch)
@@ -129,7 +129,7 @@ final class Screens: ScreenTest {
         try enter("waーku")
         choose("ワーク")
         app.buttons["保存"].tap()
-        waitFor(app.staticTexts["ワーク"])
+        waitFor(homework("ワーク"))
     }
 
     func testSettings() {

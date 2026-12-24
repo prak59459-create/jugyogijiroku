@@ -18,7 +18,10 @@ import Testing
 
     @Test func estimatesFromThePace() {
         let record = DeviceRecord()
-        #expect(record.left(for: run(), at: .hearing, ratio: 0.25, spent: 50) == 150)
+        #expect(record.left(for: run(engine: "iPadOS"), at: .hearing, ratio: 0.25, spent: 50) == 150)
+        // 文字起こしのモデルでは、後で同じくらいの時間をかけて、先生の声を聞き直す
+        #expect(record.left(for: run(), at: .hearing, ratio: 0.25, spent: 50) == 350)
+        #expect(record.left(for: run(stages: [.hearing: 200]), at: .telling, ratio: 0.5, spent: 10) == 210)
         // 始めたばかりの時と、まだ一度も書いたことがない時は分からない
         #expect(record.left(for: run(), at: .hearing, ratio: 0.01, spent: 2) == nil)
         #expect(record.left(for: run(.writing), at: .reading, ratio: 0.5, spent: 30) == nil)
@@ -38,6 +41,13 @@ import Testing
         self.record(run(.writing, engine: bonsai, length: 10_000, stages: [.loading: 5, .reading: 60, .writing: 300]), .done, in: &record)
         #expect(record.left(for: run(.writing, engine: bonsai, length: 10_000), at: .reading, ratio: 0.5, spent: 30) == 330)
         #expect(record.left(for: run(.writing, engine: bonsai, length: 10_000), at: .writing, ratio: 0.75, spent: 300) == 100)
+
+        // 話している人を見分ける時間も足す
+        self.record(run(stages: [.loading: 10, .hearing: 300, .telling: 40]), .done, in: &record)
+        #expect(record.left(for: run(length: 1500), at: .hearing, ratio: 0.5, spent: 60) == 80)
+        #expect(record.left(for: run(length: 1500), at: .telling, ratio: 0.5, spent: 10) == 10)
+        self.record(run(stages: [.loading: 10, .hearing: 300, .telling: 40, .following: 200]), .done, in: &record)
+        #expect(record.left(for: run(length: 1500), at: .telling, ratio: 0.5, spent: 10) == 110)
     }
 
     @Test(arguments: [(20, "あと1分くらい"), (61, "あと約2分"), (3540, "あと約59分"), (3700, "あと約1時間2分")])

@@ -383,11 +383,11 @@ struct GGUFModelConfig: Codable, Equatable, Sendable {
     /// 注意を使う層の、いちばん大きいヘッドの数
     var maxAttentionHeads: Int { layers.filter { !$0.isRecurrent }.map(\.headCount).max() ?? headCount }
 
-    /// 位置によらない状態（DeltaNet の状態と畳み込みの直前の入力）のバイト数。スナップショットを 1 つ持つので 2 倍
+    /// 位置によらない状態（DeltaNet の状態と畳み込みの直前の入力）のバイト数。GPU では、読む・書く・残しておく分の 3 つを持つ
     var recurrentStateBytes: Int {
         guard let deltaNet else { return 0 }
         let perLayer = deltaNet.stateFloats + (deltaNet.convolutionLength - 1) * deltaNet.channels
-        return 2 * layers.filter(\.deltaNet).count * perLayer * MemoryLayout<Float>.size
+        return 3 * layers.filter(\.deltaNet).count * perLayer * MemoryLayout<Float>.size
     }
 
     /// 巻き戻せない状態を持つ（巻き戻すときは、覚えておいた状態から読み直す）

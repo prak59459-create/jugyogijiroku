@@ -43,6 +43,49 @@ struct HaasText: Equatable, Sendable {
         return result
     }
 
+    /// 句読点や閉じるかっこなど、前の文字に付くもの
+    static let marks = Set("、。？！?!,.」』）)".unicodeScalars)
+    /// 文の終わりに付くもの
+    static let ends = Set("。？！?!".unicodeScalars)
+
+    /// range のコマに聞こえた文字の場所。句読点は、次の声が始まってから書かれることがあるので、前の文字と一緒にする。
+    func places(_ range: Range<Int>) -> Range<Int> {
+        func place(_ frame: Int) -> Int {
+            // 時刻の順に並んでいるので、半分ずつに絞って探す
+            var low = 0, high = frames.count
+            while low < high {
+                let middle = (low + high) / 2
+                if frames[middle] < frame { low = middle + 1 } else { high = middle }
+            }
+            while low < scalars.count, HaasText.marks.contains(scalars[low]) { low += 1 }
+            return low
+        }
+        let start = place(range.lowerBound)
+        return start..<max(start, place(range.upperBound))
+    }
+
+    /// どのくらい自信があるか。文字ごとの自信の、対数の平均（0 がいちばん高い）。
+    func confidence(_ range: Range<Int>) -> Double {
+        guard !range.isEmpty else { return -.infinity }
+        var sum = 0.0
+        for trust in trusts[range] { sum += log(max(Double(trust), 0.005)) }
+        return sum / Double(range.count)
+    }
+
+    /// range の文字を new に替える
+    mutating func replace(_ range: Range<Int>, with new: HaasText) {
+        var range = range, new = new
+        // 英語の単語の間の空白は残す
+        if let first = scalars[range].first, first.properties.isWhitespace { range = range.lowerBound + 1..<range.upperBound }
+        // 文の終わりの印がなくなると、次の人の文とつながってしまう
+        if let end = scalars[range].last, HaasText.ends.contains(end), let last = new.scalars.last, !HaasText.marks.contains(last) {
+            new.append(end, at: new.frames[new.frames.count - 1], trust: trusts[range.upperBound - 1])
+        }
+        scalars.replaceSubrange(range, with: new.scalars)
+        frames.replaceSubrange(range, with: new.frames)
+        trusts.replaceSubrange(range, with: new.trusts)
+    }
+
     /// 区切って聞き取った続きをつなぐ。英語の途中で区切れた時は、単語がくっつかないように空白を入れる。
     mutating func join(_ next: HaasText) {
         if let last = scalars.last, let first = next.scalars.first, let frame = next.frames.first, last.isASCII, first.isASCII,
@@ -55,23 +98,25 @@ struct HaasText: Equatable, Sendable {
 
 /// 途中まで聞き取った文字を、ファイルに書いておく時の形
 extension HaasText: Codable {
-    private enum CodingKeys: String, CodingKey { case text, frames, trusts }
+    /// certainties は、0 から 1000 の自信。前の版では、trusts に 0 から 100 で書いていた。
+    private enum CodingKeys: String, CodingKey { case text, frames, trusts, certainties }
 
     init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         let scalars = Array(try fields.decode(String.self, forKey: .text).unicodeScalars)
-        let frames = try fields.decode([Int].self, forKey: .frames), percents = try fields.decode([Int].self, forKey: .trusts)
-        guard frames.count == scalars.count, percents.count == scalars.count else {
+        let frames = try fields.decode([Int].self, forKey: .frames), new = try fields.decodeIfPresent([Int].self, forKey: .certainties)
+        let values = try new ?? fields.decode([Int].self, forKey: .trusts), scale: Float = new == nil ? 100 : 1000
+        guard frames.count == scalars.count, values.count == scalars.count else {
             throw DecodingError.dataCorruptedError(forKey: .frames, in: fields, debugDescription: "count")
         }
-        self.init(scalars: scalars, frames: frames, trusts: percents.map { Float($0) / 100 })
+        self.init(scalars: scalars, frames: frames, trusts: values.map { Float($0) / scale })
     }
 
     func encode(to encoder: Encoder) throws {
         var fields = encoder.container(keyedBy: CodingKeys.self)
         try fields.encode(string, forKey: .text)
         try fields.encode(frames, forKey: .frames)
-        try fields.encode(trusts.map { Int($0 * 100) }, forKey: .trusts)
+        try fields.encode(trusts.map { Int(($0 * 1000).rounded()) }, forKey: .certainties)
     }
 }
 

@@ -35,6 +35,7 @@ struct SettingsView: View {
                     NavigationLink(value: SettingsPage.writing) {
                         LabeledContent("議事録の書き方", value: model.settings.minutesLength.label)
                     }
+                    NavigationLink("先生の声と言葉", value: SettingsPage.teachers)
                     NavigationLink(value: SettingsPage.models) {
                         LabeledContent("端末内の AI のモデル", value: installed)
                     }
@@ -113,6 +114,7 @@ struct SettingsView: View {
                 case .storage: StoragePage()
                 case .history: SnapshotPage()
                 case .device: DevicePage()
+                case .teachers: TeachersPage()
                 }
             }
         }

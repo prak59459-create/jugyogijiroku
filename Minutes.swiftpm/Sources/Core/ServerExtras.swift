@@ -64,11 +64,12 @@ struct InboxItem: Decodable, Sendable {
 
 /// 届け物を、カード、時間割、辞書に入れる
 enum InboxApplier {
-    private static let weekdays = ["日", "月", "火", "水", "木", "金", "土"]
+    /// 時間割にある、月曜から土曜
+    private static let weekdays = ["月", "火", "水", "木", "金", "土"]
 
     /// 「月」を、Day.weekday の数（日曜が 1）にする
     static func weekday(_ text: String) -> Int? {
-        weekdays.firstIndex(of: text.trimmingCharacters(in: .whitespaces)).map { $0 + 1 }
+        weekdays.firstIndex(of: text.trimmingCharacters(in: .whitespaces)).map { $0 + 2 }
     }
 
     static func cards(_ payload: InboxItem.Cards, minutes: Minutes?) -> [Card] {

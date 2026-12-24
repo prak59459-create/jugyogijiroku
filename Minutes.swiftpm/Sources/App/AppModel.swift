@@ -18,6 +18,8 @@ final class AppModel {
     let extras: ExtrasStore
     /// 板書やプリントの写真、PDF、手書き
     let attachments: AttachmentStore
+    /// 先生ごとに覚えた声と言葉
+    let teachers: TeacherStore
     let meaning = MeaningIndex()
     let recorder: Recorder
     /// 議事録を書くモデル。どちらを使うかは設定で選ぶ。
@@ -101,6 +103,7 @@ final class AppModel {
         study = StudyStore(data: data)
         extras = ExtrasStore(data: data)
         attachments = AttachmentStore(data: data)
+        teachers = TeacherStore(data: data)
         bonsai = try ModelStore(.bonsai, data: data)
         lfm3 = try ModelStore(.lfm3, data: data)
         transcriber = try ModelStore(.transcriber, data: data)
@@ -327,7 +330,7 @@ final class AppModel {
         options.transcribes = settings.liveTranscription
         options.rests = settings.restsWhenQuiet
         if let period = lesson.period, let end = settings.timetable.end(of: period, on: lesson.date), end > Date() { options.classEnd = end }
-        options.words = glossary.words(for: subject)
+        options.words = glossary.hints(for: subject, learned: teachers.book.words(for: lesson, in: settings.timetable)).map(\.written)
         options.correct = { glossary.correct($0, subject: subject) }
         return options
     }
@@ -662,6 +665,7 @@ final class AppModel {
             if library.minutes[id] != nil { try library.delete(.minutes, id: id) }
             if lessons.lessons[id] != nil { try lessons.delete(id) }
             attachments.removeAll(id)
+            try teachers.change { $0.forget(lesson: id) }
         }
     }
 

@@ -22,7 +22,7 @@ private func largestDifference(_ a: [Float], _ b: [Float]) -> Float {
 
 #if canImport(Metal)
 /// 3 つの値だけの重みは、Apple シリコンの GPU だけで計算する
-private let hasAppleGPU = MTLCreateSystemDefaultDevice()?.supportsFamily(.apple7) == true
+let hasAppleGPU = MTLCreateSystemDefaultDevice()?.supportsFamily(.apple7) == true
 #endif
 
 /// Ternary Bonsai 2 の形をした小さなモデル（3 つの値だけの重みを回転したまま置いたもの）の計算が、llama.cpp と同じになるか確かめる。
@@ -109,10 +109,10 @@ private let hasAppleGPU = MTLCreateSystemDefaultDevice()?.supportsFamily(.apple7
         let file = TemporaryFile()
         try shape.write(to: file.url)
         let store = try GGUFWeightStore(url: file.url)
-        let gpu = try GGUFMetalModel(store: store, maxContext: 256), cpu = try GGUFModel(store: store, maxContext: 256)
+        let gpu = try GGUFMetalModel(store: store, maxContext: 512), cpu = try GGUFModel(store: store, maxContext: 512)
         print("行列の計算:", gpu.usesMatrixKernels, gpu.matrixNote)
         let clock = ContinuousClock()
-        for count in [40, 1, 9, 5, 1] {
+        for count in [40, 1, 9, 5, 1, 2, 3, 4, 7] {
             let tokens = (0..<count).map { ($0 * 7 + cpu.length) % shape.vocabulary }
             var actual: [Float] = [], expected: [Float] = []
             let times = (try clock.measure { actual = try gpu.evaluate(tokens) }, try clock.measure { expected = try cpu.evaluate(tokens) })
@@ -120,6 +120,16 @@ private let hasAppleGPU = MTLCreateSystemDefaultDevice()?.supportsFamily(.apple7
             print("\(count) 個: GPU \(times.0)・CPU \(times.1)・ずれ \(difference)")
             #expect(difference < 0.01, "位置 \(cpu.length): ずれ \(difference)")
         }
+        // 続きを予想して一緒に確かめる時に、1 つ増やすとどれだけ延びるか
+        let speeds = try (1...9).map { count -> String in
+            var best = Double.infinity
+            for _ in 0..<5 {
+                _ = try gpu.evaluate(Array(repeating: 1, count: count))
+                best = min(best, gpu.lastGPUSeconds)
+            }
+            return "\(count) 個 \((best * 100_000).rounded() / 100)"
+        }
+        print("\(shape.name) の 2 層の時間（ミリ秒）:", speeds.joined(separator: "、"))
     }
     #endif
 

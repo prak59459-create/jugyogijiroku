@@ -32,6 +32,9 @@ struct TinyHaasTests {
         var subsampled: Data
         /// エンコーダーの結果（コマ × 幅）
         var projected: Data
+        /// 声紋と、それを渡した時のエンコーダーの結果
+        var voice: Data
+        var followed: Data
         var tokens: [String: [Int]]
     }
 
@@ -42,6 +45,8 @@ struct TinyHaasTests {
     private let mel: [Float]
     private let subsampled: [Float]
     private let projected: [Float]
+    private let voice: [Float]
+    private let followed: [Float]
     private let tokens: [String: [Int]]
 
     init() throws {
@@ -55,6 +60,8 @@ struct TinyHaasTests {
         let scale = Float(model.config.width).squareRoot()
         subsampled = floats(reference.subsampled).map { $0 * scale }
         projected = floats(reference.projected)
+        voice = floats(reference.voice)
+        followed = floats(reference.followed)
         tokens = reference.tokens
     }
 
@@ -72,7 +79,7 @@ struct TinyHaasTests {
 
     @Test func readsSettings() {
         #expect(config.modes == ["verbatim", "intended"] && config.durations == [0, 1, 2, 3, 4] && config.valueSize == 4)
-        #expect(config.samplesPerFrame == 1280 && config.secondsPerFrame == 0.08)
+        #expect(config.samplesPerFrame == 1280 && config.secondsPerFrame == 0.08 && config.voiceSize == 12)
     }
 
     @Test func spectrogramMatches() throws {
@@ -108,6 +115,16 @@ struct TinyHaasTests {
             #expect(isClose(result.values, values, 0.0005), "\(range)")
         }
         #expect(isClose(together[1].values, projected, 0.0005))
+    }
+
+    /// 声紋を渡して、1 人の声だけを追う
+    @Test func followsVoice() throws {
+        let encoder = try HaasEncoder(model: model), inputs = [entered(0..<34), entered(0..<20)]
+        encoder.follow(voice, in: inputs)
+        let outputs = try encoder(inputs, checkpoint: { _ in })
+        #expect(isClose(outputs[0].values, followed, 0.0005) && !isClose(outputs[0].values, projected, 0.0005))
+        #expect(try HaasDecoder(model: model).decode(outputs[0], mode: 0).map(\.token) == tokens["voice"])
+        #expect(tokens["voice"] != tokens["verbatim"])
     }
 
     @Test func decoderMatches() throws {
@@ -176,6 +193,55 @@ struct TinyHaasTests {
         }
     }
 
+    /// 決めた所だけを聞き直し、途中で止まっても、続きから同じ結果になる
+    @Test func listensAgain() throws {
+        let transcriber = try HaasTranscriber(url: url)
+        let long = (0..<30).flatMap { index in samples.map { $0 * (index % 4 == 3 ? 0.001 : 1) } }
+        var rest: [Float]? = long, heard = HaasTranscriber.Progress()
+        _ = try transcriber.transcribe(read: {
+            defer { rest = nil }
+            return rest
+        }, save: { heard = $0 }, checkpoint: { _, _ in })
+        let cuts = try #require(heard.cuts)
+        #expect(cuts.first == 0 && cuts.count > 2 && cuts.allSatisfy { $0 % 1280 == 0 } && cuts == cuts.sorted())
+
+        func follow(_ spans: [Range<Double>], from start: HaasTranscriber.Progress, _ save: (HaasTranscriber.Progress) -> Void = { _ in })
+            throws -> (progress: HaasTranscriber.Progress, read: [Range<Int>]) {
+            var read: [Range<Int>] = []
+            let progress = try transcriber.follow(voice, in: spans, .init(group: 1), from: start) { range in
+                read.append(range)
+                return Array(long[range.clamped(to: 0..<long.count)])
+            } save: {
+                save($0)
+            } checkpoint: { ratio in
+                #expect((0...1.0001).contains(ratio))
+            }
+            return (progress, read)
+        }
+        // 短い所は聞き直さない
+        let nothing = try follow([1..<1.5], from: heard)
+        #expect(nothing.progress == heard && nothing.read.isEmpty)
+        // 区切った所をまたぐ時は、分けて聞く
+        let edge = Double(cuts[1]) / 16000, spans = [2..<6, edge - 3..<edge + 4]
+        var saved: [HaasTranscriber.Progress] = []
+        let whole = try follow(spans, from: heard) { saved.append($0) }
+        #expect(whole.read.count == 3 && whole.read.contains { $0.upperBound == cuts[1] } && whole.read.contains { $0.lowerBound == cuts[1] })
+        #expect(saved.count == 3 && saved.last == whole.progress)
+        // ほかの所の文は変わらない
+        let last = Int((edge + 4) / 0.08) + 1
+        func tail(_ text: HaasText) -> HaasText { HaasText(scalars: [], frames: text.frames.filter { $0 > last }) }
+        #expect(tail(whole.progress.text) == tail(heard.text) && whole.progress.text.frames == whole.progress.text.frames.sorted())
+        for progress in saved {
+            let copy = try JSONDecoder().decode(HaasTranscriber.Progress.self, from: JSONEncoder().encode(progress))
+            let continued = try follow(spans, from: copy)
+            #expect(continued.progress.text.scalars == whole.progress.text.scalars && continued.progress.full.scalars == whole.progress.full.scalars)
+        }
+        // 前の版のアプリで途中まで聞いた分は、区切った所が分からないので聞き直さない
+        var old = heard
+        old.cuts = nil
+        #expect(try follow(spans, from: old).read.isEmpty)
+    }
+
     @Test func stopsHalfway() throws {
         let transcriber = try HaasTranscriber(url: url)
         var parts: [[Float]] = [samples]
@@ -233,6 +299,47 @@ struct HaasSplitTests {
         let pieces = HaasTranscriber.split(short, full: all, secondsPerFrame: 0.08)
         #expect(pieces.map(\.text) == ["光は直進します。", "鏡です。"] && pieces.map(\.full) == ["えー光は直進します。", "あの鏡です。えーと"])
         #expect(HaasTranscriber.split(short, full: short, secondsPerFrame: 0.08).allSatisfy { $0.full == nil })
+    }
+
+    /// 聞き直した所の文だけを入れ替える
+    @Test func replacesPart() throws {
+        var heard = text("光は直進します。We use light。鏡です。")
+        let start = try #require(heard.string.unicodeScalars.firstIndex(of: "W")).utf16Offset(in: heard.string)
+        #expect(start == 8 && heard.places(8..<20) == 8..<21)
+        // 文の終わりの印は残す
+        heard.replace(heard.places(8..<20), with: text("レンズです", start: 9))
+        #expect(heard.string == "光は直進します。レンズです。鏡です。" && heard.frames == heard.frames.sorted())
+        // 句読点は、次の声が始まってから書かれることがある
+        var late = text("はい。では", step: 1)
+        late.frames = [0, 1, 6, 6, 7]
+        #expect(late.places(0..<6) == 0..<3 && late.places(6..<9) == 3..<5 && late.places(9..<20) == 5..<5)
+        // 英語の単語の間の空白は残す
+        var english = text("We use light")
+        english.replace(english.places(2..<6), with: text("see", start: 3))
+        #expect(english.string == "We see light")
+
+        heard = text("光です")
+        heard.trusts = [1, 0.5, 0.25]
+        #expect(abs(heard.confidence(0..<3) - log(0.125) / 3) < 0.0001 && heard.confidence(1..<1) == -.infinity)
+        let copy = try JSONDecoder().decode(HaasText.self, from: JSONEncoder().encode(heard))
+        #expect(copy == heard)
+        // 前の版で書いたもの
+        let old = try JSONDecoder().decode(HaasText.self, from: Data(#"{"text":"光","frames":[3],"trusts":[50]}"#.utf8))
+        #expect(old == HaasText(scalars: ["光".scalar], frames: [3], trusts: [0.5]))
+    }
+
+    /// 聞き直した文が、前より自信がないか、短くなった時は使わない
+    @Test func choosesBetterText() {
+        var old = text("光は直進します。")
+        old.trusts = Array(repeating: 0.9, count: 8)
+        func isBetter(_ string: String, _ trust: Float) -> Bool {
+            var new = text(string)
+            new.trusts = Array(repeating: trust, count: new.scalars.count)
+            return HaasTranscriber.isBetter(new, than: old, 0..<8)
+        }
+        #expect(isBetter("光は直進する", 0.95) && isBetter("光は直進する", 0.87))
+        #expect(!isBetter("光は直進する", 0.8) && !isBetter("光は。。。。", 1) && !isBetter("", 1))
+        #expect(!HaasTranscriber.isBetter(text("光"), than: old, 3..<3))
     }
 
     /// 自信がない文字を含む言葉を、言葉ごと選ぶ

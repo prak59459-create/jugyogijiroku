@@ -40,6 +40,8 @@ enum LocalWriter {
         var answerTokens = 4000
         /// 長さの上限まで書いた時に、失敗にせず、そこまでを返す
         var cutsLong = false
+        /// 続きを予想して、まとめて確かめる。書く文章は変わらず、速さだけが変わる。
+        var guesses = true
         /// 途中まで書いた答えを見て、もう十分なら true を返す
         var isFinished: @Sendable (String) -> Bool = { _ in false }
 
@@ -109,7 +111,8 @@ enum LocalWriter {
             if let saved { try? JSONFile.write(written, to: saved) }
         }
         let reader = try TokenReader(
-            weights: model.weights(in: folder), limit: question.count + options.thinkingTokens + options.answerTokens + 64, control: control)
+            weights: model.weights(in: folder), limit: question.count + options.thinkingTokens + options.answerTokens + 64,
+            guesses: options.guesses, control: control)
         let tokens = question + written.tokens
         var logits = try reader.read(tokens) { progress(.reading(Double($0) / Double(tokens.count))) }
 
@@ -214,20 +217,30 @@ enum LocalWriter {
 }
 
 /// 単語を順に読ませ、次の単語の点数を返す。GPU が失敗したらやり直し、続けて失敗する時は CPU に切り替える。
+/// 1 つずつ読む時は、続きの単語を予想して一緒に計算しておき、当たっていたら、次の計算を省く。
 private final class TokenReader {
     private static let retries = 3
+    /// 予想と一緒に、1 度に計算する単語の数の上限。これより多いと、GPU の計算のしかたが変わって遅くなる。
+    private static let together = 8
 
     private let weights: URL
     private let limit: Int
+    private let isGuessing: Bool
     private let control: GenerationControl
     private var model: any GGUFEvaluator
     private var usesGPU: Bool
     /// これまでに読ませた単語すべて。CPU に切り替える時は最初から読み直す。
     private var tokens: [Int] = []
+    private var guesser = GGUFGuesser()
+    private var cost = GGUFPassCost()
+    /// 一緒に計算しておいた、続きの予想と、そのうち当たった数
+    private var guesses: [Int] = []
+    private var hits = 0
 
-    init(weights: URL, limit: Int, control: GenerationControl) throws {
+    init(weights: URL, limit: Int, guesses: Bool, control: GenerationControl) throws {
         self.weights = weights
         self.limit = limit
+        isGuessing = guesses
         self.control = control
         (model, usesGPU) = try TokenReader.load(weights, limit: limit, control: control)
     }
@@ -255,6 +268,12 @@ private final class TokenReader {
     /// progress には、これまでに読んだ単語の数を渡す
     func read(_ new: [Int], progress: @escaping (Int) -> Void = { _ in }) throws -> [Float] {
         tokens += new
+        for token in new { guesser.append(token) }
+        if hits < guesses.count, new == [guesses[hits]], let model = model as? any GGUFSpeculativeEvaluator {
+            hits += 1
+            return model.verifiedLogits(hits)
+        }
+        settle()
         var failures = 0
         while true {
             try check()
@@ -264,6 +283,7 @@ private final class TokenReader {
             do {
                 return try autoreleasepool {
                     let start = model.length
+                    if failures == 0, start == tokens.count - 1 { return try readNext() }
                     return try model.evaluate(Array(tokens[start...]), batch: batch) { done in
                         progress(start + done)
                         try self.check()
@@ -283,6 +303,39 @@ private final class TokenReader {
                 throw LocalWriter.Failure.compute(error.localizedDescription)
             }
         }
+    }
+
+    /// 最後の 1 つを、続きの予想と一緒に計算する
+    private func readNext() throws -> [Float] {
+        let last = Array(tokens.suffix(1))
+        guard let model = model as? any GGUFSpeculativeEvaluator else { return try model.evaluate(last) }
+        // 前の予想が途中で外れていたら、当たった所までを、もう 1 度一緒に読む
+        let needed = model.replayCount + 1
+        var next: [Int] = []
+        if isGuessing, let extra = cost.extra {
+            let room = min(TokenReader.together, model.batchCapacity) - needed
+            next = guesser.guess(limit: min(room, limit - tokens.count), cost: extra)
+        }
+        let started = ProcessInfo.processInfo.systemUptime
+        let logits: [Float]
+        if next.isEmpty {
+            logits = try model.evaluate(last)
+        } else {
+            try model.verify(last + next)
+            guesses = next
+            logits = model.verifiedLogits(0)
+        }
+        cost.add(tokens: needed + next.count, seconds: ProcessInfo.processInfo.systemUptime - started)
+        return logits
+    }
+
+    /// 予想のうち、当たった所までを読んだことにする
+    private func settle() {
+        guard !guesses.isEmpty else { return }
+        (model as? any GGUFSpeculativeEvaluator)?.accept(hits)
+        guesser.learn(hits: hits)
+        guesses = []
+        hits = 0
     }
 
     private func check() throws {
