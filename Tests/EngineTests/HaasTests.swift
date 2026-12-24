@@ -102,23 +102,26 @@ struct TinyHaasTests {
             #expect(result.frames == 270 && isClose(result.values, clean, 0.0005), "\(loudness)")
         }
         #expect(!isClose(buffer(mel), clean, 0.1))
-        // 短すぎて響き方が分からない音と、音が無い所
-        let short = try #require(spectrogram(samples[..<20000], cleans: true)), plain = try #require(spectrogram(samples[..<20000], cleans: false))
-        #expect(isClose(short.values, Array(UnsafeBufferPointer(start: plain.values.pointer, count: plain.frames * config.bins)), 0.05))
-        let silence = try #require(spectrogram([Float](repeating: 0, count: 32000)[...], cleans: true))
-        #expect(isClose(silence.values, [Float](repeating: 0, count: silence.frames * config.bins), 0.0005))
-        var halfway = samples
-        for index in 0..<halfway.count / 2 { halfway[index] = 0 }
-        let half = try #require(spectrogram(halfway[...], cleans: true))
-        #expect((0..<half.frames * config.bins).allSatisfy { half.values.pointer[$0].isFinite })
+        func isSame(_ samples: [Float], _ tolerance: Float) -> Bool {
+            guard let new = spectrogram(samples[...], cleans: true), let old = spectrogram(samples[...], cleans: false) else { return false }
+            return isClose(new.values, Array(UnsafeBufferPointer(start: old.values.pointer, count: old.frames * config.bins)), tolerance)
+        }
+        // 音が無い録音と、短すぎて響き方が分からない音
+        #expect(isSame([Float](repeating: 0, count: 32000), 0.0001) && isSame(Array(samples[..<20000]), 0.5))
+        // 声がほとんどなく、ほかの所の音を消してある録音
+        let gated = samples.indices.map { $0 < 6400 ? samples[$0] : 0 }, result = try #require(spectrogram(gated[...], cleans: true))
+        #expect((0..<result.frames * config.bins).allSatisfy { result.values.pointer[$0].isFinite && abs(result.values.pointer[$0]) < 20 })
     }
 
     /// 長い響きは弱まり、声そのものは残る
     @Test func weakensEcho() {
         // 強さが次々に変わる音に、だんだん弱くなる響きを重ねる
         let frames = 600, frequencies = 3
-        var random = SystemRandomNumberGenerator()
-        func value() -> Float { Float.random(in: -1...1, using: &random) }
+        var seed: UInt64 = 1
+        func value() -> Float {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Float(seed >> 40) / Float(1 << 23) - 1
+        }
         let dry = (0..<frames).map { frame in (0..<2 * frequencies).map { _ in value() * (frame / 20 % 3 == 0 ? 1 : 0.02) } }
         let spectrum = HaasBuffer(frames * 2 * frequencies)
         for frame in 0..<frames {

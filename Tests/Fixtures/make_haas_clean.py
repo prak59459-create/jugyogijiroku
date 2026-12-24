@@ -49,8 +49,9 @@ def main():
         reference = json.load(f)
     samples = np.frombuffer(base64.b64decode(reference["audio"]), "<i2") / 32768
     energies = bank @ np.abs(weaken(spectrum(samples, window))) ** 2
-    loudness = np.sort(energies.sum(0))[(energies.shape[1] - 1) * 4 // 5]
-    mel = np.log(energies + SOFTEST * loudness + 1e-30)
+    loudness = np.sort(energies.sum(0))
+    loudness = max(loudness[(len(loudness) - 1) * 4 // 5], loudness[-1] / 40)
+    mel = np.log(energies + SOFTEST * loudness)
     mel = (mel - mel.mean(1, keepdims=True)) / (mel.std(1, ddof=1, keepdims=True) + 1e-5)
     reference["clean"] = base64.b64encode(mel.T.astype("<f4").tobytes()).decode()
     with open(path, "w") as f:

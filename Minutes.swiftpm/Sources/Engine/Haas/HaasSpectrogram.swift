@@ -65,7 +65,8 @@ final class HaasSpectrogram: @unchecked Sendable {
         HaasMath.square(spectrum.pointer, spectrum.pointer, frames * 2 * frequencies)
         HaasMath.multiply(spectrum.pointer, filters.pointer, result.pointer, rows: frames, inner: 2 * frequencies, columns: bins)
         // いつも同じ数を足すと、小さく録れた声の弱い音が隠れてしまうので、録音の音量に合わせる
-        let added = cleans ? loudness(result, frames) * HaasSpectrogram.softest + 1e-30 : config.logGuard
+        let strength: Float = cleans ? loudness(result, frames) : 0
+        let added = strength > 0 ? strength * HaasSpectrogram.softest : config.logGuard
         MiniVector.shift(result.pointer, added, result.pointer, frames * bins)
         HaasMath.logarithm(result.pointer, frames * bins)
 
@@ -83,11 +84,12 @@ final class HaasSpectrogram: @unchecked Sendable {
     }
 
     /// 声の強さ。コマごとの強さの、上から 1/5 の所。
+    /// 声がない所の音を消してある録音では、そこが 0 になるので、いちばん強い所の 1/40（ふつうの声では、これより小さくならない）までにする。
     private func loudness(_ energies: HaasBuffer, _ frames: Int) -> Float {
         let ones = HaasBuffer(config.bins), sums = HaasBuffer(frames)
         HaasMath.fill(ones.pointer, 1, stride: 1, config.bins)
         HaasMath.multiply(energies.pointer, ones.pointer, sums.pointer, rows: frames, inner: config.bins, columns: 1)
         HaasMath.sort(sums.pointer, frames)
-        return sums.pointer[(frames - 1) * 4 / 5]
+        return max(sums.pointer[(frames - 1) * 4 / 5], sums.pointer[frames - 1] / 40)
     }
 }
