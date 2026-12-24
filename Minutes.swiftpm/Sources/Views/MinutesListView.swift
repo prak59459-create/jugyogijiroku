@@ -30,7 +30,7 @@ struct MinutesListView: View {
             .overlay {
                 if let hits, hits.isEmpty {
                     ContentUnavailableView.search(text: query)
-                } else if model.entries.isEmpty {
+                } else if model.library.minutes.isEmpty, model.entries.isEmpty {
                     ContentUnavailableView("議事録はまだありません", systemImage: "book", description: Text("「今日」から授業を録音してください。"))
                 }
             }
@@ -245,9 +245,9 @@ private struct EntryRow: View {
             if isShut {
                 Label("開くまで、中身は出しません", systemImage: "lock.fill").font(.subheadline).foregroundStyle(.secondary)
             } else if let hit {
-                Text((hit.time.map { "\(Clock.text($0)) " } ?? "") + hit.snippet).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                Text((hit.time.map { "\(Clock.text($0)) " } ?? "") + hit.snippet).font(.subheadline).foregroundStyle(.secondary).lineCap(2)
             } else if let status = model.status(of: entry.id) {
-                Text(status).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                Text(status).font(.subheadline).foregroundStyle(.secondary).lineCap(2)
             }
         }
         .padding(.vertical, 4)

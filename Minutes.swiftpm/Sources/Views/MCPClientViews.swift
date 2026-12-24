@@ -94,7 +94,7 @@ private struct ExternalServerPage: View {
                 ForEach(tools) { tool in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(tool.name).font(.body.monospaced())
-                        if !tool.note.isEmpty { Text(tool.note).font(.footnote).foregroundStyle(.secondary).lineLimit(3) }
+                        if !tool.note.isEmpty { Text(tool.note).font(.footnote).foregroundStyle(.secondary).lineCap(3) }
                     }
                 }
             }

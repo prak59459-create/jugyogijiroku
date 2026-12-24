@@ -342,11 +342,10 @@ private struct LineView: View {
     var body: some View {
         let note = NoteLine(line)
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            VStack(alignment: .trailing, spacing: 2) {
+            // 時刻が続く時は、押し間違えないように離す
+            VStack(alignment: .trailing, spacing: 12) {
                 ForEach(Array(note.times.prefix(3).enumerated()), id: \.offset) { _, time in
-                    Button(Clock.text(time)) { model.play(context.id, from: time) }
-                        .font(.footnote.monospacedDigit())
-                        .accessibilityLabel("\(Clock.text(time)) から再生")
+                    TimeButton(time: time) { model.play(context.id, from: time) }.font(.footnote)
                 }
             }
             .frame(width: margin - 8, alignment: .trailing)
@@ -549,7 +548,7 @@ private struct MemoEditor: View {
             let timed = text.split(separator: "\n").map { NoteLine(String($0)) }.filter { !$0.times.isEmpty }
             ForEach(Array(timed.enumerated()), id: \.offset) { _, note in
                 Button { model.play(minutes.id, from: note.times[0]) } label: {
-                    Label("\(Clock.text(note.times[0]))　\(note.text)", systemImage: "play.circle").lineLimit(1)
+                    Label("\(Clock.text(note.times[0]))　\(note.text)", systemImage: "play.circle").lineCap(1).padding(.vertical, 6).contentShape(.rect)
                 }
                 .font(.subheadline)
                 .disabled(model.lessons.audioURL(minutes.id) == nil)

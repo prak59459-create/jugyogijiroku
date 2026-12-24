@@ -11,8 +11,7 @@ struct EmphasisList: View {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(items, id: \.self) { item in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Button(Clock.text(item.time)) { model.play(id, from: item.time) }.monospacedDigit()
-                            .accessibilityLabel("\(Clock.text(item.time)) から再生")
+                        TimeButton(time: item.time) { model.play(id, from: item.time) }
                         Text(item.kind == .exam ? "テスト" : "大事").font(.caption.bold()).foregroundStyle(.white)
                             .padding(.horizontal, 8).padding(.vertical, 2)
                             .background(item.kind == .exam ? Mark.Kind.exam.color : Mark.Kind.important.color, in: .capsule)

@@ -5,6 +5,7 @@ import UIKit
 /// 時間割。A 週と B 週、先生と教室、短縮授業などの特別な日、休み、写真からの登録。
 struct TimetableEditor: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isWeekB = false
     /// 科目を選んでいるコマ
     @State private var choosing: String?
@@ -127,12 +128,13 @@ struct TimetableEditor: View {
         return Button { choosing = cell.id } label: {
             VStack(spacing: 2) {
                 HStack(spacing: 4) {
-                    if let icon = subject.isEmpty ? nil : SubjectLabel.icon(of: subject, in: model.settings.templates) {
+                    // 文字を大きくしている時は、科目の名前が入りきるように、絵を出さない
+                    if let icon = subject.isEmpty || typeSize.isAccessibilitySize ? nil : SubjectLabel.icon(of: subject, in: model.settings.templates) {
                         Image(systemName: icon).imageScale(.small).foregroundStyle(color)
                     }
-                    Text(subject.isEmpty ? "–" : subject).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(subject.isEmpty ? "–" : subject).lineCap(1).minimumScaleFactor(0.6).multilineTextAlignment(.center)
                 }
-                if let room = detail?.room, !room.isEmpty { Text(room).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+                if let room = detail?.room, !room.isEmpty { Text(room).font(.caption2).foregroundStyle(.secondary).lineCap(1) }
             }
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(subject.isEmpty ? Paper.rule.opacity(0.3) : color.opacity(0.2), in: .rect(cornerRadius: 8))

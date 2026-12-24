@@ -138,6 +138,32 @@ struct SubjectLabel: View {
     }
 }
 
+/// 録音の時刻。触ると、そこから再生する。小さい字でも押しやすいように、押せる所を上下に広げる。見た目の高さは変えない。
+struct TimeButton: View {
+    var time: Double
+    var play: () -> Void
+
+    var body: some View {
+        Button(action: play) {
+            Text(Clock.text(time)).monospacedDigit().padding(.vertical, 7).frame(minWidth: 44, alignment: .trailing).contentShape(.rect)
+        }
+        .padding(.vertical, -7)
+        .accessibilityLabel("\(Clock.text(time)) から再生")
+    }
+}
+
+private struct LineCap: ViewModifier {
+    var count: Int
+    @Environment(\.dynamicTypeSize) private var size
+
+    func body(content: Content) -> some View { content.lineLimit(size.isAccessibilitySize ? nil : count) }
+}
+
+extension View {
+    /// 行の数を抑える。文字を大きくしている時は、文が途中で切れないように、抑えない。
+    func lineCap(_ count: Int) -> some View { modifier(LineCap(count: count)) }
+}
+
 /// 知らせと、それに対する操作
 struct Notice<Actions: View>: View {
     var icon: String

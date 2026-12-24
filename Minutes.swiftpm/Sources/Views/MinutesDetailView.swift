@@ -275,7 +275,7 @@ struct PlayerBar: View {
             Button {
                 if isLoaded, player.isPlaying { player.pause() } else { model.play(id) }
             } label: {
-                Image(systemName: isLoaded && player.isPlaying ? "pause.fill" : "play.fill").font(.title2).frame(width: 36, height: 36)
+                Image(systemName: isLoaded && player.isPlaying ? "pause.fill" : "play.fill").font(.title2).padding(8).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
             }
             .accessibilityLabel(isLoaded && player.isPlaying ? "止める" : "再生")
             Text(Clock.text(isLoaded ? player.time : 0)).monospacedDigit()
@@ -285,7 +285,7 @@ struct PlayerBar: View {
                 .accessibilityLabel("再生位置")
             Text(Clock.text(duration)).monospacedDigit()
             Toggle(isOn: Binding(get: { player.isClear }, set: { player.isClear = $0 })) {
-                Label("声を聞きやすくする", systemImage: "person.wave.2").labelStyle(.iconOnly).frame(width: 36, height: 36)
+                Label("声を聞きやすくする", systemImage: "person.wave.2").labelStyle(.iconOnly).frame(minWidth: 36, minHeight: 36)
             }
             .toggleStyle(.button)
             .accessibilityHint("雑音を弱め、小さい声を大きくします")
@@ -296,7 +296,7 @@ struct PlayerBar: View {
             }
         }
         .disabled(model.recorder.isActive || model.editor.working[id] != nil)
-        .padding(.horizontal, 20).padding(.vertical, 8)
+        .padding(.horizontal, 20).padding(.vertical, 4)
         .background(.bar)
     }
 }

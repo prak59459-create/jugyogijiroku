@@ -193,7 +193,7 @@ struct BoardCameraButton: View {
     var body: some View {
         if CameraPicker.isAvailable, let id = model.recorder.lesson?.id {
             Button { takesPhoto = true } label: {
-                Label("板書を撮る", systemImage: "camera").lineLimit(1).frame(maxWidth: .infinity, minHeight: 32)
+                Label("板書を撮る", systemImage: "camera").lineCap(1).frame(maxWidth: .infinity, minHeight: 32)
             }
             .buttonStyle(.bordered)
             .sheet(isPresented: $takesPhoto) {

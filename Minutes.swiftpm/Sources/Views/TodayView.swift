@@ -166,7 +166,9 @@ private struct EntryLink: View {
             let icon = model.isShut(entry.id) ? "lock.fill" : entry.title.isEmpty ? "waveform" : "doc.text"
             Label(entry.title.isEmpty ? model.status(of: entry.id) ?? "録音" : entry.title, systemImage: icon)
                 .multilineTextAlignment(.leading)
+                .padding(.vertical, 6).contentShape(.rect)
         }
+        .padding(.vertical, -6)
         .font(.subheadline)
     }
 }

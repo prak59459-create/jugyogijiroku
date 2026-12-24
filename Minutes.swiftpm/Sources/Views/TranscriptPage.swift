@@ -118,12 +118,14 @@ struct TranscriptView: View {
 
     private func row(_ utterance: Utterance, marks: [Mark.Kind], voices: [Int]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Button(Clock.text(utterance.start)) { model.play(id, from: utterance.start) }.monospacedDigit().frame(width: timeWidth, alignment: .trailing)
-                .accessibilityLabel("\(Clock.text(utterance.start)) から再生")
-            Button(name(of: utterance, voices: voices)) {
+            // 1 行の発言でも押しやすいように、押せる所を上下に広げる。見た目の高さは変えない。
+            TimeButton(time: utterance.start) { model.play(id, from: utterance.start) }.frame(width: timeWidth, alignment: .trailing)
+            Button {
                 if voices.isEmpty { change(utterance) { $0.speaker = utterance.speaker.other } } else { naming = utterance.id }
+            } label: {
+                Text(name(of: utterance, voices: voices)).padding(.vertical, 7).frame(minWidth: nameWidth, alignment: .leading).contentShape(.rect)
             }
-            .frame(minWidth: nameWidth, alignment: .leading)
+            .padding(.vertical, -7)
             .tint(utterance.speaker == .teacher ? Color.secondary : .green)
             .accessibilityHint(voices.isEmpty ? "話した人を切り替えます" : "話した人を直します")
             .confirmationDialog(
@@ -139,8 +141,10 @@ struct TranscriptView: View {
                 }
                 Button { editing = utterance } label: {
                     Text(styled(utterance)).foregroundStyle(utterance.aside == true ? Color.secondary : Paper.ink).multilineTextAlignment(.leading)
+                        .padding(.vertical, 7).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .padding(.vertical, -7)
                 .accessibilityHint("直します")
                 if let other = utterance.other {
                     Text("もう 1 つの聞き方: \(other)").font(.subheadline).foregroundStyle(.orange)

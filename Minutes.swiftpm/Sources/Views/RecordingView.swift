@@ -203,7 +203,7 @@ private struct MicrophoneMenu: View {
                 }
             }
         } label: {
-            Label(current?.name ?? "マイク", systemImage: current?.icon ?? "mic").lineLimit(1).frame(maxWidth: .infinity, minHeight: 32)
+            Label(current?.name ?? "マイク", systemImage: current?.icon ?? "mic").lineCap(1).frame(maxWidth: .infinity, minHeight: 32)
         }
         .buttonStyle(.bordered)
         .accessibilityLabel("マイク: \(current?.name ?? "なし")")
