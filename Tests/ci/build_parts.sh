@@ -23,6 +23,7 @@ module="$work/module.swift"
 app=(-module-name AppModule "$module" "${all[@]}")
 
 measure "準備（1 回目は捨てる）" -typecheck "${app[@]}"
+python3 ../Tests/ci/build_time.py "${common[@]}" "${app[@]}"
 measure "全部、1 つにまとめて" -wmo -Onone -g -c "${app[@]}"
 measure "全部、1 つにまとめて、-gnone" -wmo -Onone -gnone -c "${app[@]}"
 measure "型を調べるまで" -wmo -typecheck "${app[@]}"
