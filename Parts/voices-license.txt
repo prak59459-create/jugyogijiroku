@@ -4,7 +4,7 @@ https://modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced
 Copyright 3D-Speaker (https://github.com/alibaba-damo-academy/3D-Speaker)
 
 話している人を見分けるモデル（voices.gguf）は、Alibaba の 3D-Speaker の CAM++ の重みを、GGUF の形に変え、
-一部を 8 ビットの整数にし、教室の声の平均を足したものです。モデルを動かす部分（Sources/Engine/Voice の VoicePrinter）は、
+一部を 8 ビットの整数にし、教室の声の平均を足したものです。モデルを動かす部分（Minutes.swiftpm/Engine/Voice の VoicePrinter）は、
 同じ計算を Swift で書いたものです。元のモデルの利用条件は次のとおりです。
 
                                  Apache License

@@ -6,7 +6,7 @@ Copyright (c) 2024 ID R&D, Inc.（計算の一部）
 先生の声だけを追って聞き直すための声紋のモデル（focus.gguf）は、文字起こしのモデル Haas-ja-v1.5
 （https://huggingface.co/third-intelligence/Haas-ja-v1.5、Third Intelligence、Apache License 2.0。全文は haas-license.txt）
 に入っている ReDimNet2-B6 の重みを、GGUF の形に変え、一部を 8 ビットの整数にしたものです。
-モデルを動かす部分（Sources/Engine/Voice の FocusPrinter）は、同じ計算を Swift で書いたものです。
+モデルを動かす部分（Minutes.swiftpm/Engine/Voice の FocusPrinter）は、同じ計算を Swift で書いたものです。
 ReDimNet2 の利用条件は次のとおりです。
 
 MIT License

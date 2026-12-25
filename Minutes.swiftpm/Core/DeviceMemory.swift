@@ -1,6 +1,6 @@
 import Foundation
-#if os(iOS)
 import MinutesEngine
+#if os(iOS)
 import os
 #endif
 

@@ -1,7 +1,7 @@
 Haas-ASR (https://github.com/third-intelligence/Haas-ASR)
 Copyright Third Intelligence
 
-文字起こしの用語と番号を扱う部分（Sources/Engine/Haas の HaasText、HaasWordTree、HaasVocabulary）は、
+文字起こしの用語と番号を扱う部分（Minutes.swiftpm/Engine/Haas の HaasText、HaasWordTree、HaasVocabulary）は、
 Haas-ASR のプログラムを Swift で短く書き直したものです。元のプログラムの利用条件は次のとおりです。
 
                                  Apache License
