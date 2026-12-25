@@ -394,7 +394,6 @@ private struct SheetShareButton<Sheet: View>: View {
 
     private func make() {
         let page = CGRect(x: 0, y: 0, width: 595, height: 842)
-        // 科目の色を使うので、アプリのデータも渡す
         let data = NSMutableData()
         Look.shared.printed { print(into: data, page) }
         model.attempt {
@@ -406,6 +405,7 @@ private struct SheetShareButton<Sheet: View>: View {
     }
 
     private func print(into data: NSMutableData, _ page: CGRect) {
+        // 科目の色を使うので、アプリのデータも渡す
         let content = sheet().frame(width: 760, alignment: .topLeading).environment(model).environment(\.colorScheme, .light)
             .foregroundStyle(Paper.ink, Paper.faint).background(Color.white)
         ImageRenderer(content: content).render { size, draw in
