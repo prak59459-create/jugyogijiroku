@@ -46,6 +46,21 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: python3 Tests/ci/parts.py check
+      # Intel の Mac でも、部分ごとのメモリの多さを比べられる
+      - if: ${{ !cancelled() }}
+        run: |
+          cat > /tmp/peak.py <<'END'
+          import re, subprocess, sys, tempfile, time
+          sys.path.insert(0, "Tests/ci")
+          import parts
+          modules = tempfile.mkdtemp()
+          for part in parts.parts():
+              started, out = time.time(), tempfile.mkdtemp()
+              run = subprocess.run(["/usr/bin/time", "-l", "swiftc", "-c", "-wmo", "-g", "-enable-testing", *parts.flags(part, modules), *parts.emit(part, modules), *part.files], cwd=out, capture_output=True, text=True, errors="replace")
+              found = {name: int(size) / 2 ** 20 for size, name in re.findall(r"(\d+)  (maximum resident set size|peak memory footprint)", run.stderr)}
+              print(part.name, len(part.files), "files", round(time.time() - started), "s", {name: round(size) for name, size in found.items()}, "exit", run.returncode, flush=True)
+          END
+          python3 /tmp/peak.py
   # 画面の試験は長いので、次の push が来ても最後まで続ける
   app:
     runs-on: macos-26-intel
