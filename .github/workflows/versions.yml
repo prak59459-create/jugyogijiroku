@@ -1,4 +1,4 @@
-name: 古いコンパイラ
+name: 部分ごとの重さ
 
 on:
   pull_request:
@@ -7,15 +7,15 @@ permissions:
   contents: read
 
 jobs:
-  versions:
-    name: ${{ matrix.xcode }} ${{ matrix.kind }}
+  groups:
+    name: ${{ matrix.part }}
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        xcode: ["26.3", "26.2", "26.4", "26.1", "26.0"]
-        kind: ["", "preview"]
+        part: ["none Views", "App Core", "Engine/GGUF Engine/Haas|Engine/Math|Engine/Tokenizer|Engine/Generation|Engine/Voice", "Recording|Keyboard|Typing|Transcription|Audio|Summarization all"]
     steps:
       - uses: actions/checkout@v5
-      - run: Tests/ci/build_versions.sh ${{ matrix.xcode }} ${{ matrix.kind }}
+      - run: Tests/ci/build_groups.sh $PARTS
+        env: { PARTS: "${{ matrix.part }}" }
