@@ -42,13 +42,13 @@ public struct CloudFailure: Guided, Equatable {
 /// 少しずつ届く返事をつないだもの
 public protocol CloudReply {
     /// 考えたこと
-    public var thinking: String { get }
+    var thinking: String { get }
     /// 書いた文章
-    public var answer: String { get }
+    var answer: String { get }
     /// 最後まで届いた
-    public var isFinished: Bool { get }
+    var isFinished: Bool { get }
     /// 届いた 1 件を読む
-    public mutating func add(_ event: Data) throws
+    mutating func add(_ event: Data) throws
 }
 
 extension CloudReply {

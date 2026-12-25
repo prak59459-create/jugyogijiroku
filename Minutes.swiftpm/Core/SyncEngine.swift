@@ -57,12 +57,12 @@ public struct SaveResult: Decodable, Equatable, Sendable {
 }
 
 public protocol SyncAPI: Sendable {
-    public func changes(since cursor: Int) async throws -> ChangePage
-    public func save<T: Encodable & Sendable>(_ kind: RecordKind, id: String, baseVersion: Int, data: T) async throws -> SaveResult
+    func changes(since cursor: Int) async throws -> ChangePage
+    func save<T: Encodable & Sendable>(_ kind: RecordKind, id: String, baseVersion: Int, data: T) async throws -> SaveResult
     /// サーバー側で変更されていて消せなかった時は false
-    public func delete(_ kind: RecordKind, id: String, baseVersion: Int) async throws -> Bool
+    func delete(_ kind: RecordKind, id: String, baseVersion: Int) async throws -> Bool
     /// AI の削除依頼への返事。依頼がなくなっていた時や、その後に変更された時は false。
-    public func decideDelete(_ kind: RecordKind, id: String, approve: Bool, baseVersion: Int) async throws -> Bool
+    func decideDelete(_ kind: RecordKind, id: String, approve: Bool, baseVersion: Int) async throws -> Bool
 }
 
 /// 端末の議事録とサーバーを揃える。先に送り、そのあと受け取る。

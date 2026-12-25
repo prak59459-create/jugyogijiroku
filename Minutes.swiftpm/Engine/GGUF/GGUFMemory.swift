@@ -28,6 +28,8 @@ public struct GGUFMemoryOptions: Codable, Equatable, Sendable {
     /// 使う分だけ置くとき（普通のモデル）、RAM に残す層の数（先頭から。-1 なら空いているメモリから決める）
     var keptLayers: Int = -1
 
+    public init() {}
+
     static let defaultsKey = "gguf.memoryOptions"
 
     /// 保存してある設定（無ければ既定）

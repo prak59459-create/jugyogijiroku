@@ -53,7 +53,8 @@ private final class FakeGitHub: URLProtocol, @unchecked Sendable {
         let project = folder.url.appending(path: "Minutes.swiftpm")
         let files = [
             "Package.swift": settings(name: name, team: "MYTEAM", version: "1.0"), "Sources/Same.swift": "let same = 1\n",
-            "Sources/Core/Changed.swift": "let old = 1\n", "Sources/Core/Stale.swift": "let stale = 1\n", "Sources/Resources/メモ.txt": "自分のメモ",
+            "Core/Deep/Changed.swift": "let old = 1\n", "Core/Deep/Stale.swift": "let stale = 1\n", "Sources/Stale.swift": "let stale = 1\n",
+            "Sources/メモ.txt": "自分のメモ",
         ]
         for (path, text) in files {
             let place = project.appending(path: path)
@@ -70,7 +71,7 @@ private final class FakeGitHub: URLProtocol, @unchecked Sendable {
     private var newFiles: [String: String] {
         [
             "Package.swift": settings(team: "", version: "1.1"), "Sources/Same.swift": "let same = 1\n",
-            "Sources/Core/Changed.swift": "let new = 2\n", "Sources/Views/Added.swift": "let added = 3\n",
+            "Core/Deep/Changed.swift": "let new = 2\n", "Notebook/Added.swift": "let added = 3\n",
         ]
     }
 
@@ -87,11 +88,12 @@ private final class FakeGitHub: URLProtocol, @unchecked Sendable {
         try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: project.appending(path: "Sources/Same.swift").path)
         let session = try FakeGitHub.session(newFiles), shares = Log<Double>()
         let count = try await AppUpdate.install(in: project, session: session) { shares.add($0) }
-        #expect(count == 4 && shares.values.last == 1)
+        #expect(count == 5 && shares.values.last == 1)
         #expect(text("Package.swift", in: project) == settings(team: "MYTEAM", version: "1.1"))
-        #expect(text("Sources/Core/Changed.swift", in: project) == "let new = 2\n")
-        #expect(text("Sources/Views/Added.swift", in: project) == "let added = 3\n")
-        #expect(text("Sources/Core/Stale.swift", in: project) == nil && text("Sources/Resources/メモ.txt", in: project) == "自分のメモ")
+        #expect(text("Core/Deep/Changed.swift", in: project) == "let new = 2\n")
+        #expect(text("Notebook/Added.swift", in: project) == "let added = 3\n")
+        #expect(text("Core/Deep/Stale.swift", in: project) == nil && text("Sources/Stale.swift", in: project) == nil)
+        #expect(text("Sources/メモ.txt", in: project) == "自分のメモ")
         let date = try FileManager.default.attributesOfItem(atPath: project.appending(path: "Sources/Same.swift").path)[.modificationDate] as? Date
         #expect(date == old && !FakeGitHub.requests.values.contains { $0.hasSuffix("Same.swift") })
 
@@ -104,16 +106,16 @@ private final class FakeGitHub: URLProtocol, @unchecked Sendable {
     /// 受け取ったものがおかしい時や、ほかのアプリを選んだ時は、何も変えない
     @Test func changesNothingWhenSomethingIsWrong() async throws {
         let folder = try TemporaryFolder(), project = try oldVersion(in: folder)
-        let broken = try FakeGitHub.session(newFiles, broken: "Sources/Views/Added.swift")
+        let broken = try FakeGitHub.session(newFiles, broken: "Notebook/Added.swift")
         await #expect(throws: AppUpdate.Failure.broken) { _ = try await AppUpdate.install(in: project, session: broken) }
         let cut = try FakeGitHub.session(newFiles, truncated: true)
         await #expect(throws: AppUpdate.Failure.broken) { _ = try await AppUpdate.install(in: project, session: cut) }
-        #expect(text("Sources/Core/Changed.swift", in: project) == "let old = 1\n" && text("Sources/Core/Stale.swift", in: project) != nil)
+        #expect(text("Core/Deep/Changed.swift", in: project) == "let old = 1\n" && text("Core/Deep/Stale.swift", in: project) != nil)
 
         let other = try TemporaryFolder(), otherProject = try oldVersion(in: other, name: "LocalLLM")
         let session = try FakeGitHub.session(newFiles)
         await #expect(throws: AppUpdate.Failure.notMinutes) { _ = try await AppUpdate.install(in: otherProject, session: session) }
-        #expect(text("Sources/Core/Changed.swift", in: otherProject) == "let old = 1\n")
+        #expect(text("Core/Deep/Changed.swift", in: otherProject) == "let old = 1\n")
         withExtendedLifetime((folder, other)) {}
     }
 }

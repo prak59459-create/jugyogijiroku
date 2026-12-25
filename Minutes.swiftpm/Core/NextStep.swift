@@ -34,9 +34,9 @@ public enum NextStep: String, Codable, CaseIterable, Sendable {
 
 /// 次に何をすればいいかが分かっている失敗
 public protocol Guided: LocalizedError {
-    public var step: NextStep? { get }
+    var step: NextStep? { get }
     /// メモリが足りなかった。軽いやり方に変えれば、進むかもしれない。
-    public var isMemory: Bool { get }
+    var isMemory: Bool { get }
 }
 
 extension Guided {

@@ -123,12 +123,14 @@ public enum AppUpdate {
         }
         // GitHub からなくなった Swift のファイルを残すと、同じものが 2 つあることになり、動かなくなる
         let known: Set<String> = Set(files.map(\.path))
-        let sources = manager.enumerator(atPath: project.appending(path: "Sources").path)?.compactMap { $0 as? String } ?? []
-        for name in sources where name.hasSuffix(".swift") && !known.contains("Sources/\(name)") {
-            let place: URL = project.appending(path: "Sources/\(name)")
-            // 「ファイル」の「最近削除した項目」に入れる。入れられない場所では、そのまま消す。
-            if (try? manager.trashItem(at: place, resultingItemURL: nil)) == nil { try manager.removeItem(at: place) }
-            count += 1
+        for folder in Set(known.filter { $0.contains("/") }.map { String($0.prefix { $0 != "/" }) }) {
+            let names: [String] = manager.enumerator(atPath: project.appending(path: folder).path)?.compactMap { $0 as? String } ?? []
+            for name in names where name.hasSuffix(".swift") && !known.contains("\(folder)/\(name)") {
+                let place: URL = project.appending(path: "\(folder)/\(name)")
+                // 「ファイル」の「最近削除した項目」に入れる。入れられない場所では、そのまま消す。
+                if (try? manager.trashItem(at: place, resultingItemURL: nil)) == nil { try manager.removeItem(at: place) }
+                count += 1
+            }
         }
         return count
     }

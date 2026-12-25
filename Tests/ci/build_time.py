@@ -3,21 +3,31 @@
 
 iPad の Swift Playground でのビルドが、また遅くならないようにするためのもの。遅い式は、型を書くか、小さい関数に分ける。
 
-usage: LIMIT=500 build_time.py SWIFTC_ARGS... SOURCES...
+usage: LIMIT=500 build_time.py
 """
 import collections
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
+import parts
+
 FLAGS = ["-Xfrontend", "-debug-time-function-bodies", "-Xfrontend", "-warn-long-expression-type-checking=15"]
-started = time.time()
-run = subprocess.run(["swiftc", "-typecheck", *FLAGS, *sys.argv[1:]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-print(f"型を調べる時間 {time.time() - started:.1f} 秒")
+modules = tempfile.mkdtemp()
+lines = []
+for part in parts.parts():
+    started = time.time()
+    run = subprocess.run(["swiftc", "-wmo", *FLAGS, *parts.flags(part, modules), *parts.emit(part, modules), *part.files],
+                         cwd=modules, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    print(f"{part.name} の型を調べる時間 {time.time() - started:.1f} 秒", flush=True)
+    if run.returncode:
+        sys.exit(run.stdout[-6000:])
+    lines += run.stdout.splitlines()
 functions, expressions, strange = {}, {}, []
-for line in run.stdout.splitlines():
+for line in lines:
     if found := re.match(r"\s*([\d.]+)ms\s+(.+?\.swift):(\d+):(\d+)\s*(.*)", line):
         spent, path, row, column, name = found.groups()
         kind = functions
@@ -27,10 +37,8 @@ for line in run.stdout.splitlines():
     else:
         strange.append(line)
         continue
-    place = path.split("/Sources/")[-1], int(row), int(column)
+    place = os.path.relpath(path, parts.ROOT), int(row), int(column)
     kind[place] = max(kind.get(place, (0, "")), (float(spent), name))
-if run.returncode:
-    sys.exit("\n".join(strange[-30:]))
 
 
 def show(title, rows, count):

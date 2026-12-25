@@ -389,22 +389,22 @@ extension GGUFGlobalWeights {
 /// 使い方: draft（MTP の先読み）か GGUFGuesser で予想 → verify → verifiedLogits（受け入れを決める）→ accept
 public protocol GGUFSpeculativeEvaluator: GGUFEvaluator {
     /// 1 回にまとめて計算できるトークンの数
-    public var batchCapacity: Int { get }
+    var batchCapacity: Int { get }
     /// accept で巻き戻したあと、次の計算で一緒に読み直すトークンの数
-    public var replayCount: Int { get }
+    var replayCount: Int { get }
     /// 先読み用のモデルがつながっているか
     var canDraft: Bool { get }
     /// 最後に計算した位置（受け入れたあとは、最後に受け入れた位置）の、出力層の前の隠れ状態
     var lastHidden: [Float] { get }
     /// token（位置 length の、まだ読んでいないトークン）と、その前の位置の隠れ状態 hidden から、count 個を貪欲に予想する
-    public func draft(after token: Int, hidden: [Float], count: Int) throws -> [Int]
+    func draft(after token: Int, hidden: [Float], count: Int) throws -> [Int]
     /// tokens（まだ読んでいないトークンと予想）をまとめて読む。どの位置の logits も、次の計算まで verifiedLogits で取り出せる。
     /// 読み直すトークンと合わせて、batchCapacity 個まで
-    public func verify(_ tokens: [Int]) throws
+    func verify(_ tokens: [Int]) throws
     /// verify した i 番目の位置の、次のトークンの logits
-    public func verifiedLogits(_ index: Int) -> [Float]
+    func verifiedLogits(_ index: Int) -> [Float]
     /// verify した tokens のうち、先頭の count + 1 個だけを残す（count = 受け入れた予想の数）
-    public func accept(_ count: Int)
+    func accept(_ count: Int)
 }
 
 /// GGUF のモデルを計算するもの（CPU 用の GGUFModel と、GPU 用の GGUFMetalModel）。
@@ -413,16 +413,16 @@ public protocol GGUFEvaluator: AnyObject {
     /// 扱える最大のトークン数
     var maxContext: Int { get }
     /// KV キャッシュに入っているトークン数
-    public var length: Int { get }
+    var length: Int { get }
     /// どこで計算しているか（画面に出す）
     var computeDescription: String { get }
-    public func truncate(to newLength: Int)
-    public func releaseCache()
+    func truncate(to newLength: Int)
+    func releaseCache()
     /// tokens を今の系列の後ろに足して計算し、最後のトークンの次の logits を返す
     @discardableResult
-    public func evaluate(_ tokens: [Int], batch: Int, progress: ((Int) throws -> Void)?) throws -> [Float]
+    func evaluate(_ tokens: [Int], batch: Int, progress: ((Int) throws -> Void)?) throws -> [Float]
     /// tokens トークンまで読む・書くぶんの KV キャッシュなどを、先にまとめて用意する（途中で大きくしないように）
-    public func reserve(_ tokens: Int) throws
+    func reserve(_ tokens: Int) throws
     /// KV キャッシュを用意してあるトークン数（これを超えると、計算の途中で大きくする）
     var reservedTokens: Int { get }
 }
