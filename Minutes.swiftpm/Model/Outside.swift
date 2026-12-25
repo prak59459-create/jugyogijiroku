@@ -68,7 +68,7 @@ public struct CalendarEditor: UIViewControllerRepresentable {
 
         public init(onFinish: @escaping () -> Void) { self.onFinish = onFinish }
 
-        func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) { onFinish() }
+        public func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) { onFinish() }
     }
 }
 
@@ -120,11 +120,11 @@ public struct CameraPicker: UIViewControllerRepresentable {
 
         public init(onPick: @escaping (UIImage?) -> Void) { self.onPick = onPick }
 
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        public func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
             onPick(info[.originalImage] as? UIImage)
         }
 
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { onPick(nil) }
+        public func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { onPick(nil) }
     }
 }
 

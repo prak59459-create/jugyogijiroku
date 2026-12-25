@@ -157,7 +157,7 @@ public final class LessonStore {
     public func exists(_ file: URL?) -> Bool { file.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
 
     /// 最後までできたか、最初からやり直す時に消す
-    func discard(_ file: URL?) {
+    public func discard(_ file: URL?) {
         if let file, exists(file) { try? FileManager.default.removeItem(at: file) }
     }
 

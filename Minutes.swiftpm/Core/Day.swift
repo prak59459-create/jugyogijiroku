@@ -2,7 +2,7 @@ import Foundation
 import MinutesEngine
 
 /// 暦の日付。端末の暦の設定（和暦など）に左右されないよう、西暦で扱う。
-public struct Day: Hashable, Comparable, Codable, CustomStringConvertible {
+public struct Day: Hashable, Comparable, Codable, CustomStringConvertible, Sendable {
     public let year: Int
     public let month: Int
     public let day: Int

@@ -43,7 +43,7 @@ public final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
         reading = nil
     }
 
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+    public nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor in self.reading = nil }
     }
 }

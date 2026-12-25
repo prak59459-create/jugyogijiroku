@@ -1,7 +1,7 @@
 import Foundation
 
-public struct Timetable: Codable, Equatable {
-    public struct Period: Codable, Equatable, Identifiable {
+public struct Timetable: Codable, Equatable, Sendable {
+    public struct Period: Codable, Equatable, Identifiable, Sendable {
         public var number: Int
         /// 0時からの分
         public var start: Int

@@ -41,7 +41,7 @@ public struct ImportedRecording: Identifiable, Sendable {
         try await read(DispatchQueue.global(qos: .userInitiated).run { try copy(file) })
     }
 
-    static func copy(_ file: URL) throws -> Copy {
+    public static func copy(_ file: URL) throws -> Copy {
         let folder = URL.temporaryDirectory.appending(path: "import-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
@@ -78,7 +78,7 @@ public struct ImportedRecording: Identifiable, Sendable {
     }
 
     /// 一時的に置いた音声を消す
-    func discard() {
+    public func discard() {
         try? FileManager.default.removeItem(at: audio.deletingLastPathComponent())
     }
 

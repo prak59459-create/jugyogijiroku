@@ -90,7 +90,8 @@ for part in all_parts:
                                 d = DECL.match(line)
                                 if not d or not re.match(rf'\s+`?{re.escape(m.group(1))}`?\b', d.group(5)) or not d.group(1): continue
                                 owner_line = next((l for l in reversed(text[:orow - 1]) if (o := DECL.match(l) or re.match(r'^(\s*)(?:public )?extension', l)) and len(o.group(1)) < len(d.group(1))), '')
-                                if 'public' not in owner_line and 'extension' not in owner_line: continue
+                                o = DECL.match(owner_line)
+                                if 'extension' not in owner_line and not (o and o.group(4) in ('struct', 'class', 'enum', 'actor') and 'public' in owner_line): continue
                                 if (opath, orow) in rows: fixed = True; continue
                                 if publish(opath, orow, message[:80]) is True: fixed = True
                                 rows.add((opath, orow))

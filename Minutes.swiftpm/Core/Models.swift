@@ -1,7 +1,7 @@
 import Foundation
 
 /// 議事録1件。id 以外はサーバーの Minutes と同じ形。
-public struct Minutes: Identifiable, Hashable, Codable {
+public struct Minutes: Identifiable, Hashable, Codable, Sendable {
     public var id = UUID().uuidString.lowercased()
     public var date: Day
     public var period: Int?
@@ -35,7 +35,7 @@ public struct Minutes: Identifiable, Hashable, Codable {
 }
 
 /// 宿題1件。id 以外はサーバーの Homework と同じ形。
-public struct Homework: Identifiable, Hashable, Codable {
+public struct Homework: Identifiable, Hashable, Codable, Sendable {
     public var id = UUID().uuidString.lowercased()
     public var minutesId: String?
     public var subject: String
