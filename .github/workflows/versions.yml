@@ -1,4 +1,4 @@
-name: 部分ごとの重さ
+name: 全体の重さ
 
 on:
   pull_request:
@@ -7,15 +7,15 @@ permissions:
   contents: read
 
 jobs:
-  groups:
+  whole:
     name: ${{ matrix.part }}
     runs-on: macos-26-intel
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: ["none Views", "App Core", "Engine/GGUF Engine/Haas|Engine/Math|Engine/Tokenizer|Engine/Generation|Engine/Voice", "Recording|Keyboard|Typing|Transcription|Audio|Summarization all"]
+        part: [llm, now, 24b669e]
     steps:
       - uses: actions/checkout@v5
-      - run: Tests/ci/build_groups.sh $PARTS
-        env: { PARTS: "${{ matrix.part }}" }
+        with: { fetch-depth: 0 }
+      - run: Tests/ci/build_whole.sh ${{ matrix.part }}
