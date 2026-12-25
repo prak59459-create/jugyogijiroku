@@ -29,7 +29,7 @@ class Part:
 
 
 def parts():
-    """Package.swift に書いた順。使われる部分が先に来る。"""
+    """使われる部分が先に来る順"""
     with open(os.path.join(ROOT, "Package.swift"), encoding="utf-8") as file:
         text = file.read()
     found = []
@@ -38,7 +38,11 @@ def parts():
         found.append(Part(
             re.search(r'name: "(\w+)"', block).group(1), re.findall(r'"(\w+)"', needs.group(1)) if needs else [],
             os.path.join(ROOT, re.search(r'path: "([^"]+)"', block).group(1))))
-    return found
+    ordered = []
+    while len(ordered) < len(found):
+        done = {part.name for part in ordered}
+        ordered.append(next(part for part in found if part.name not in done and done.issuperset(part.needs)))
+    return ordered
 
 
 def flags(part, modules, sdk="iphoneos", target="arm64-apple-ios26.0"):

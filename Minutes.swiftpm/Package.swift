@@ -41,6 +41,15 @@ let package = Package(
     // Swift Playground は、部分ごとにまとめて組み立てる。使えるメモリは 1 GB までで、アプリが 1 つのままだと足りず「Build failed」になるので、分けてある。
     // MemberImportVisibility は、各ファイルが import した部品だけを探すので、ビルドが速くなる。
     targets: [
+        // そのほかの画面と、アプリの始まり
+        .executableTarget(
+            name: "AppModule",
+            dependencies: ["MinutesEngine", "MinutesCore", "MinutesModel", "MinutesNotebook"],
+            path: "Sources",
+            swiftSettings: [
+                .enableUpcomingFeature("MemberImportVisibility")
+            ]
+        ),
         // 端末内の AI のモデルを動かす
         .target(
             name: "MinutesEngine",
@@ -80,15 +89,6 @@ let package = Package(
             name: "MinutesNotebook",
             dependencies: ["MinutesEngine", "MinutesCore", "MinutesModel"],
             path: "Notebook",
-            swiftSettings: [
-                .enableUpcomingFeature("MemberImportVisibility")
-            ]
-        ),
-        // そのほかの画面と、アプリの始まり
-        .executableTarget(
-            name: "AppModule",
-            dependencies: ["MinutesEngine", "MinutesCore", "MinutesModel", "MinutesNotebook"],
-            path: "Sources",
             swiftSettings: [
                 .enableUpcomingFeature("MemberImportVisibility")
             ]

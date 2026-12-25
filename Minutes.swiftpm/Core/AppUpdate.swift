@@ -122,7 +122,7 @@ public enum AppUpdate {
         }
         // GitHub からなくなった Swift のファイルを残すと、同じものが 2 つあることになり、動かなくなる
         let known: Set<String> = Set(files.map(\.path))
-        for folder in Set(known.filter { $0.contains("/") }.map { String($0.prefix { $0 != "/" }) }) {
+        for folder in Set(known.filter { $0.contains("/") }.map { String($0.prefix { $0 != Character("/") }) }) {
             let names: [String] = manager.enumerator(atPath: project.appending(path: folder).path)?.compactMap { $0 as? String } ?? []
             for name in names where name.hasSuffix(".swift") && !known.contains("\(folder)/\(name)") {
                 let place: URL = project.appending(path: "\(folder)/\(name)")

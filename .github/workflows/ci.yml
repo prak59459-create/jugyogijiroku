@@ -93,8 +93,12 @@ jobs:
       - name: アプリの部分が、iPad でコンパイルできる大きさか確かめる
         run: LIMIT=700 python3 Tests/ci/parts.py memory
       - run: swift build --build-tests
-      - name: 試験
-        run: Tests/ci/watch.sh 900 swift test --skip-build
+      # 計算の試験は、長い間 CPU を使い切る。ほかの試験と一緒に動かすと、待たされた方が時間切れになるので、分けて行う。
+      - name: 計算の試験
+        run: Tests/ci/watch.sh 900 swift test --skip-build --filter EngineTests
+      - name: 計算以外の試験
+        if: ${{ !cancelled() }}
+        run: Tests/ci/watch.sh 900 swift test --skip-build --skip EngineTests
       # メモリを多く使うので、1 つずつ行う
       - name: 9B のモデルで議事録を作る
         if: ${{ !cancelled() }}
@@ -144,7 +148,10 @@ jobs:
           for i in $(seq 90); do curl -s -o /dev/null "$MINUTES_SERVER" && break; sleep 1; done
           curl -s -o /dev/null "$MINUTES_SERVER" || { cat "$RUNNER_TEMP/wrangler.log"; exit 1; }
           cd ..
-          swift test --skip-build
+          swift test --skip-build --skip EngineTests
+      - name: 端末内の AI の計算
+        if: ${{ !cancelled() }}
+        run: swift test --skip-build --filter EngineTests
       - name: プレビューで壊れる書き方がないか確かめる
         if: ${{ !cancelled() }}
         run: python3 Tests/ci/parts.py previews
