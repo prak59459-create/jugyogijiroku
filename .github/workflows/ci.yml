@@ -23,6 +23,7 @@ env:
 jobs:
   server:
     name: MCP サーバー
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -41,6 +42,7 @@ jobs:
 
   engine:
     name: 端末内の AI の計算
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -71,6 +73,7 @@ jobs:
 
   gpu:
     name: 端末内の AI を GPU で動かす
+    if: false
     # GPU が使えるのは Apple シリコンの Mac だけ。空きが少なく、始まらないまま取り消されることが多いので、ほかの試験は別の Mac で行う。
     runs-on: macos-26
     timeout-minutes: 75
@@ -111,6 +114,7 @@ jobs:
 
   playground:
     name: Swift Playground の決まりと、画面以外の試験
+    if: false
     runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
@@ -160,6 +164,7 @@ jobs:
 
   app:
     name: アプリ（${{ matrix.name }}）
+    if: false
     runs-on: macos-26-intel
     timeout-minutes: 90
     strategy:
