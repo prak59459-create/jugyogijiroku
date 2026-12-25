@@ -77,6 +77,16 @@ final class ArtStage {
 
     var inputs: Set<String> { Set(bindings.keys) }
 
+    /// 画面の細かさに合わせて、線をくっきり描く
+    func sharpen(_ scale: CGFloat) {
+        func walk(_ layer: CALayer) {
+            layer.contentsScale = scale
+            layer.mask.map(walk)
+            layer.sublayers?.forEach(walk)
+        }
+        walk(root)
+    }
+
     // MARK: 組み立てる
 
     private func build(_ node: Art.Node) -> CALayer {

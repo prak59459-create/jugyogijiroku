@@ -1,1 +1,1 @@
-board:opening:0.3,0.8,1.6,9 board:logo:9:2 board:digit.5:0.1,9:3 board:icon.flask:9:4 board:eraser:9:3
+board:cat:3:2 board:sun:3:2 board:plane:1,6:2 board:riceball:0.4:2

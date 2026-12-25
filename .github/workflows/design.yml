@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: swift build --build-tests 2>&1 | tail -40
       - run: |
-          export ART_OUT="$PWD/art" ART_SHOTS="$(cat design/shots.txt)"
+          export ART_OUT="$PWD/art" ART_SHOTS="$(cat design/shots.txt)" ART_PAGES="$(cat design/pages.txt)"
           swift test --filter LookTests 2>&1 | tail -60
       - uses: actions/upload-artifact@v5
         if: always()

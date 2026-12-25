@@ -1,0 +1,99 @@
+<!doctype html><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:17px/1.35 "IPAPGothic",sans-serif;height:100vh;overflow:hidden;position:relative}
+.chalk{font-family:chalk;-webkit-mask-image:url(../tiles/chalk.png),linear-gradient(#0008,#0008);-webkit-mask-size:128px,auto;-webkit-mask-composite:source-over;line-height:1.2}
+.hand{font-family:chalk;line-height:1.25}.faint{color:var(--faint)}
+.abs{position:absolute}.row{display:flex;align-items:center}
+</style><body><script type="module">
+import { setup, el, lessons, homework, tabs, mark, q } from './mock.js';
+import { chalk } from '../board.js'; import { roughBox, roughLoop, roughLine } from '../rough.js';
+const { d, art, palette } = await setup('board', ['chalk', 'chalk-light', 'smear'], { chalk: 'YuseiMagic-400.ttf' });
+const W = innerWidth, H = innerHeight, page = q.get('page') ?? 'today', wide = W > H;
+const box = (w, h, seed, c = 'faint', lw = 2.2) => el('div', `position:absolute;left:-8px;top:-8px;pointer-events:none`, art({ size: [w + 16, h + 16], nodes: [{ x: 8, y: 8, c: chalk([w, h], roughBox(w, h, seed).map((p) => [p, { w: lw, c }]), { k: 0.5, body: 1 }) }] }, w + 16));
+const loop = (w, h, seed, c = 'yellow', lw = 3) => art({ size: [w + 20, h + 20], nodes: [{ x: 10, y: 10, c: chalk([w, h], [[roughLoop(w, h, seed), { w: lw, c, at: 0.1, du: 0.45 }]], { k: 0.5 }) }] }, w + 20, null, { style: { position: 'absolute', left: '-10px', top: '-10px' } });
+const icon = (n, s) => art('icon.' + n, s);
+// 背景: 拭いた跡と、上下の影
+document.body.append(el('div', `position:absolute;inset:0;background:url(../tiles/smear.png);background-size:${W * 0.62}px;opacity:.9;filter:invert(1)`), el('div', 'position:absolute;inset:0;background:radial-gradient(ellipse at 50% 42%,transparent 55%,#0003 100%)'));
+document.body.append(el('div', 'position:absolute;left:20px;right:20px;top:6px;display:flex;justify-content:space-between;font-size:13px;opacity:.85', '10:52', '100%'));
+const strip = el('div', 'position:absolute;top:26px;left:0;right:0;display:flex;justify-content:center;gap:10px');
+tabs.forEach(([k, name], i) => { const on = k === (page === 'today' ? 'today' : page); const b = el('div', `position:relative;height:48px;padding:0 18px;display:flex;align-items:center;gap:7px;color:var(--${on ? 'yellow' : 'ink'})`, icon(k, 30), el('span', 'font-size:19px', name)); b.lastChild.className = 'hand'; strip.append(b); if (on) requestAnimationFrame(() => b.prepend(loop(b.offsetWidth, 46, 5))); });
+const trayH = 40;
+function tray() {
+  const t = el('div', `position:absolute;left:0;right:0;bottom:0;height:${trayH}px;background:linear-gradient(var(--woodLight),var(--wood) 30%,var(--woodDark));box-shadow:0 -6px 14px #0005, inset 0 2px 0 #fff4`);
+  t.append(el('div', 'position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 60px,#0001 60px 61px),url(../tiles/smear.png);background-size:auto,500px 60px;opacity:.6'));
+  const e = art('eraser', 118); Object.assign(e.style, { position: 'absolute', right: '70px', bottom: '14px' }); const c = art('chalks', 210); Object.assign(c.style, { position: 'absolute', left: '64px', bottom: '8px' }); t.append(e, c);
+  t.append(el('div', 'position:absolute;left:0;right:0;bottom:0;height:12px;background:linear-gradient(var(--wood),var(--woodDark));box-shadow:0 -1px 0 #fff3'));
+  document.body.append(t);
+}
+function today() {
+  const dateW = 92, L = 32, top = 92, bodyH = H - top - trayH - 26, rightW = wide ? 330 : 0, tableW = W - L - 28 - dateW - (wide ? rightW + 28 : 0);
+  // 右端の日付
+  const date = el('div', `position:absolute;right:22px;top:${top}px;width:${dateW}px;height:${bodyH}px;border-left:0;writing-mode:vertical-rl;padding:12px 10px`, el('div', 'font-size:33px;letter-spacing:.06em', '十二月二十五日'), el('div', 'font-size:22px;margin-top:0;color:var(--faint)', '金曜日　のこり　三時間'));
+  date.firstChild.className = date.lastChild.className = 'chalk'; document.body.append(date);
+  document.body.append(el('div', `position:absolute;right:${dateW + 28}px;top:${top}px`, art({ size: [6, bodyH], nodes: chalk([6, bodyH], [[`M3 0Q2 ${bodyH / 2} 3.500 ${bodyH}`, { w: 2.4, c: 'faint' }]]) }, 6)));
+  const head = el('div', `position:absolute;left:${L}px;top:${top - 4}px;font-size:32px`, '今日の授業'); head.className = 'chalk'; document.body.append(head);
+  document.body.append(el('div', `position:absolute;left:${L - 4}px;top:${top + 36}px`, art({ size: [190, 12], nodes: chalk([190, 12], [['M3 6Q60 2 120 5T186 6', { w: 3, c: 'yellow' }]]) }, 190)));
+  const list = el('div', `position:absolute;left:${L}px;top:${top + 58}px;width:${tableW}px`); document.body.append(list);
+  const rowH = Math.min(96, (bodyH - 70) / 6), n = lessons.length, now = lessons.findIndex((l) => l.now);
+  // 表の線。今の授業の上下は、黄色の丸と重なるので引かない。
+  const rules = []; for (let i = 0; i <= n; i++) if (i !== now && i !== now + 1) rules.push([roughLine(0, i * rowH, tableW, i * rowH, 300 + i), { w: i === 0 || i === n ? 3 : 2, c: i === 0 || i === n ? 'white' : 'faint' }]);
+  for (const [y0, y1] of [[0, now * rowH - 4], [(now + 1) * rowH + 4, n * rowH]]) rules.push([roughLine(58, y0, 58, y1, 40 + y0), { w: 2, c: 'faint' }]);
+  list.append(art({ size: [tableW + 12, n * rowH + 12], nodes: [{ x: 6, y: 6, c: chalk([tableW, n * rowH], rules, { k: 0.5, body: 1 }) }] }, tableW + 12, null, { style: { position: 'absolute', left: '-6px', top: '-6px' } }));
+  lessons.forEach((l, i) => {
+    const r = el('div', `position:relative;height:${rowH}px;padding:0 14px;display:flex;align-items:center;gap:16px`);
+    if (l.now) { const o = el('div', 'position:absolute;left:-8px;right:-8px;top:3px;bottom:3px', loop(tableW + 16, rowH - 6, 77, 'yellow', 3.6)); r.append(o); }
+    const num = el('div', 'width:30px;margin-right:14px;display:flex;justify-content:center', art('digit.' + l.n, 25)); r.append(num, icon(l.icon, 46));
+    const name = el('div', 'font-size:28px', l.subject); name.className = 'chalk';
+    const mid = el('div', 'flex:1;min-width:0', name, l.now ? el('div', 'display:flex;align-items:center;gap:10px;font-size:14px;color:var(--ink);margin-top:3px', '10:45', art({ size: [150, 12], nodes: [...chalk([150, 12], [[roughLine(2, 6, 148, 6, 8), { w: 2, c: 'faint' }], [roughLine(2, 6, 24, 6, 9), { w: 5, c: 'yellow' }]], { k: 0.6, body: 1 })] }, 150), '11:35　あと43分') : el('div', 'font-size:14px;color:var(--faint);margin-top:2px', `${l.time}　${l.place}`)); r.append(mid);
+    if (l.done) { const t = el('div', 'font-size:17px;color:var(--pen);max-width:38%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', l.done); t.className = 'hand'; r.append(t, art('stampDone', 60)); }
+    else if (l.now) { const b = el('div', 'height:52px;padding:0 24px;border-radius:12px;background:var(--red);color:var(--deep);display:flex;align-items:center;gap:8px;font-size:21px;position:relative;margin-right:6px', '録音する'); b.className = 'hand'; b.style.webkitMaskImage = 'url(../tiles/chalk.png),linear-gradient(#000c,#000c)'; b.style.webkitMaskSize = '128px,auto'; r.append(b); }
+    else { const b = el('div', 'position:relative;height:40px;width:92px;display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--ink);margin-right:6px', loop(92, 38, 9 + i, 'faint', 2), '録音'); b.className = 'hand'; r.append(b); }
+    list.append(r);
+  });
+  if (wide) {
+    const x = L + tableW + 28; const h = el('div', `position:absolute;left:${x}px;top:${top - 4}px;font-size:26px`, '宿題'); h.className = 'chalk'; document.body.append(h);
+    const hw = el('div', `position:absolute;left:${x}px;top:${top + 44}px;width:${rightW}px`);
+    homework.forEach((k, i) => { const r = el('div', 'display:flex;gap:12px;margin-bottom:14px;align-items:flex-start', el('div', 'position:relative;width:26px;height:26px;margin-top:2px;flex:none', box(24, 24, 50 + i, 'ink', 2)), el('div', '', el('div', 'font-size:18px', k.text), el('div', `font-size:14px;color:var(--${k.near ? 'red' : 'faint'})`, `${k.subject}　${k.due}`))); r.lastChild.firstChild.className = 'hand'; hw.append(r); });
+    document.body.append(hw);
+    const paper = (y, title, text, color, rot) => { const p = el('div', `position:absolute;left:${x}px;top:${y}px;width:${rightW - 6}px;background:#FBF8EC;color:#2A2D31;padding:26px 18px 16px;transform:rotate(${rot}deg);box-shadow:0 6px 12px #0005,0 1px 2px #0004;border-radius:2px`, el('div', 'font-weight:bold;font-size:17px', title), el('div', 'font-size:14px;color:#5b5f66;margin-top:4px', text), el('div', 'margin-top:12px;display:inline-block;background:#25493D;color:#fff;border-radius:18px;padding:8px 18px;font-size:15px', '作る')); p.append(el('div', `position:absolute;left:50%;top:-9px;width:26px;height:26px;margin-left:-13px;border-radius:50%;background:radial-gradient(circle at 36% 30%,#fff9,transparent 34%),${color};box-shadow:0 3px 5px #0007, inset 0 -3px 5px #0004`)); document.body.append(p); };
+    paper(top + 250, '今週のまとめを作れます', '今週の議事録を、科目ごとに短くまとめます。', '#E5574F', -0.7);
+  }
+  if (wide) { const c = art('cat', 150); Object.assign(c.style, { position: 'absolute', right: '150px', bottom: trayH - 16 + 'px' }); document.body.append(c); }
+  tray();
+}
+function rec() {
+  strip.remove();
+  const L = 34, R = 34, top = 34, bottom = trayH + 24, leftW = wide ? Math.round((W - L - R - 40) * 0.56) : W - L - R;
+  const say = (t, css, c = 'chalk') => Object.assign(el('div', css, t), { className: c });
+  document.body.append(el('div', `position:absolute;left:${L}px;top:${top}px;display:flex;align-items:center;gap:14px`, icon('function', 52), say('数学', 'font-size:38px'), say('3時間目', 'font-size:19px;color:var(--faint);margin-top:10px', 'hand')));
+  document.body.append(el('div', `position:absolute;right:${R + 58}px;top:${top + 14}px;color:var(--faint);font-size:16px`, '11:36 に自動で終わります'));
+  const down = el('div', `position:absolute;right:${R}px;top:${top + 4}px;width:42px;height:42px`, loop(42, 42, 4, 'faint', 2), art({ size: [42, 42], nodes: chalk([42, 42], [['M12 17Q17 22 21 27Q26 22 31 16.5', { w: 3.6 }]], { k: 0.8 }) }, 42)); document.body.append(down);
+  // 時計と「録音中」
+  const clockY = top + 72, k = wide ? 82 : 96;
+  const clock = el('div', `position:absolute;left:${L}px;top:${clockY}px;width:${leftW}px;display:flex;justify-content:center;align-items:flex-end;gap:4px`); for (const c of '23:47') { const e = art('digit.' + (c === ':' ? 'colon' : c), k); if (c === ':') e.style.margin = '0 -16px'; clock.append(e); } document.body.append(clock);
+  document.body.append(el('div', `position:absolute;left:${L + 4}px;top:${clockY + 10}px;display:flex;align-items:center;gap:8px;color:var(--red)`, art('recDot', 44), say('録音中', 'font-size:23px')));
+  // 声の波。右端で、チョークが書いている。
+  const waveY = clockY + k * 1.74 + 14, wave = art('wave', leftW); document.body.append(el('div', `position:absolute;left:${L}px;top:${waveY}px`, wave));
+  const textY = waveY + leftW * 0.21 + 16, textH = (wide ? H - bottom : H * 0.53) - textY;
+  const text = el('div', `position:absolute;left:${L}px;top:${textY}px;width:${leftW}px;height:${textH}px;overflow:hidden;padding:14px 20px`); document.body.append(text, el('div', `position:absolute;left:${L}px;top:${textY}px`, box(leftW, textH, 12, 'faint', 2)));
+  [['23:12', '先生', 'じゃあ、二次関数のグラフのかき方に入ります。'], ['23:20', '先生', 'まず頂点を求めます。ここ、テストに出すので線を引いておいてください。'], ['23:38', '生徒', '先生、a がマイナスの時はどうなりますか。']].forEach(([t, w, x]) => text.append(el('div', 'display:flex;gap:14px;margin-bottom:12px;font-size:17px;line-height:1.5', el('div', `color:var(--${w === '先生' ? 'faint' : 'green'});white-space:nowrap;font-size:15px;padding-top:2px`, `${t} ${w}`), el('div', '', x))));
+  text.append(el('div', 'color:var(--faint);font-size:17px;padding-left:92px', 'いい質問ですね。a がマイナスだと…'));
+  // 印の 4 つ
+  const gx = wide ? L + leftW + 40 : L, gy = wide ? top + 76 : H * 0.53 + 26, gw = W - gx - R, foot = 142, gh = (H - gy - bottom - foot - 18) / 2;
+  mark.forEach(([key, name, n], i) => {
+    const w = (gw - 18) / 2, c = ['yellow', 'red', 'blue', 'purple'][i], on = i === 0;
+    const b = el('div', `position:absolute;left:${gx + (i % 2) * (w + 18)}px;top:${gy + (i >> 1) * (gh + 18)}px;width:${w}px;height:${gh}px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--${c})`);
+    const hatch = []; for (let x = -gh; x < w; x += 15) hatch.push([`M${Math.max(x, 0) + 5} ${Math.min(gh, gh + x) - 6}L${Math.min(x + gh, w) - 5} ${Math.max(0, gh - (w - x)) + 6}`, { w: 7, c }]);
+    b.append(el('div', 'position:absolute;left:0;top:0;opacity:.13', art({ size: [w, gh], nodes: chalk([w, gh], hatch, { k: 0.5 }) }, w)), box(w, gh, 90 + i, c, 3.4), art('mark.' + key, 70), say(name, 'font-size:28px;margin-top:2px'), n ? art('tally.' + n, 32) : el('div', 'height:33px'));
+    document.body.append(b);
+  });
+  const fy = H - bottom - foot;
+  const seg = el('div', `position:absolute;left:${gx}px;top:${fy}px;width:${gw * 0.48}px;height:46px;display:flex`, box(gw * 0.48, 46, 3, 'faint', 2)); ['先生', '生徒'].forEach((t, i) => seg.append(el('div', `flex:1;display:flex;align-items:center;justify-content:center;position:relative;color:var(--${i ? 'faint' : 'yellow'})`, i ? null : loop(gw * 0.24 - 22, 34, 6, 'yellow', 2.4), say(t, 'font-size:19px', 'hand')))); seg.children[1].querySelector('canvas').style.left = '1px'; seg.children[1].querySelector('canvas').style.top = '-4px'; document.body.append(seg);
+  const mic = el('div', `position:absolute;left:${gx + gw * 0.48 + 16}px;top:${fy}px;width:${gw * 0.52 - 16}px;height:46px;display:flex;align-items:center;justify-content:center;gap:8px`, box(gw * 0.52 - 16, 46, 7, 'faint', 2), art('icon.mic.fill', 28), say('iPad のマイク', 'font-size:18px', 'hand')); document.body.append(mic);
+  const by = fy + 66, bw = (gw - 16) / 2;
+  document.body.append(el('div', `position:absolute;left:${gx}px;top:${by}px;width:${bw}px;height:62px;display:flex;align-items:center;justify-content:center;gap:8px`, box(bw, 62, 21, 'white', 3), art('icon.pause.fill', 30), say('一時停止', 'font-size:23px')));
+  const stop = el('div', `position:absolute;left:${gx + bw + 16}px;top:${by}px;width:${bw}px;height:62px;border-radius:8px;background:var(--red);color:var(--deep);display:flex;align-items:center;justify-content:center;gap:10px`, el('div', 'width:20px;height:20px;border-radius:3px;background:var(--deep)'), say('終える', 'font-size:23px', 'hand')); stop.style.webkitMaskImage = 'url(../tiles/chalk.png),linear-gradient(#000d,#000d)'; stop.style.webkitMaskSize = '128px,auto'; document.body.append(stop);
+  tray();
+}
+if (page === 'today') document.body.append(strip), today(); else rec();
+setTimeout(() => { window.ready = true; }, 400);
+</script>

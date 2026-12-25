@@ -4,12 +4,12 @@ export const colors = {
   day: {
     page: '#25493D', card: '#2C5447', rule: '#4C7566', margin: '#D98A84', ink: '#F6F4E9', faint: '#BDD0C5', pen: '#A9DBF7', supplement: '#3B5B45',
     accent: '#FFE27A', onAccent: '#1C3A30', record: '#FF9287', white: '#F6F4E9', yellow: '#FFE27A', red: '#FF9287', pink: '#FFB4C8', blue: '#9FD7F6', green: '#BCE6A4', orange: '#FFC690', purple: '#D6C2FA',
-    deep: '#1C3A30', dust: '#DCE6DE', wood: '#9A6A3E', woodLight: '#C08E5A', woodDark: '#5F3D21', felt: '#3A3F63', feltDark: '#262A47', strap: '#D8B26A',
+    deep: '#1C3A30', onRecord: '#1C3A30', paperAccent: '#1F5C46', dust: '#DCE6DE', wood: '#9A6A3E', woodLight: '#C08E5A', woodDark: '#5F3D21', felt: '#3A3F63', feltDark: '#262A47', strap: '#D8B26A',
   },
   night: {
     page: '#1D2224', card: '#282F31', rule: '#454F52', margin: '#B8716D', ink: '#EFEDE2', faint: '#AAB4B5', pen: '#9CCBE8', supplement: '#36372B',
     accent: '#F6D66C', onAccent: '#1D2224', record: '#FF8A80', white: '#EFEDE2', yellow: '#F6D66C', red: '#FF8A80', pink: '#F5A6BC', blue: '#92C7E6', green: '#ACD596', orange: '#F0B67F', purple: '#C6B2EC',
-    deep: '#14181A', dust: '#C9CFCF', wood: '#6E4B2C', woodLight: '#8E683F', woodDark: '#3E2814', felt: '#353A5C', feltDark: '#20233C', strap: '#B9985A',
+    deep: '#14181A', onRecord: '#14181A', paperAccent: '#2B4F5E', dust: '#C9CFCF', wood: '#6E4B2C', woodLight: '#8E683F', woodDark: '#3E2814', felt: '#353A5C', feltDark: '#20233C', strap: '#B9985A',
   },
 };
 const ALL = (w, h) => `M-40-40H${w + 40}V${h + 40}H-40Z`;
@@ -166,8 +166,8 @@ export const icons = {
   sparkles: [['M20 9Q22 21 34 24Q22 27.5 20 40Q18 27.5 6 24Q18 21 20 9', 'yellow', 3], ['M37 5Q37.8 10.5 43 11.500Q37.8 13 37 18Q36.2 13 31 11.500Q36.2 10.5 37 5', 'white', 2.4], ['M37.5 32Q38 35.5 41.5 36.500Q38 37.5 37.5 41Q37 37.5 33.5 36.500Q37 35.5 37.5 32', 'white', 2.2]],
   tray: ['M24 5Q24.3 16 24 27M15.5 19.500Q20 24 24 28Q28.5 24 32.5 19.5', ['M5.5 27.500Q5.5 35 6.5 41.500Q24 43 41.5 41.500Q42.5 35 42.5 27.5', 'white', 3.3]],
   clock: ['M24.5 5.500C12 5.5 5 14 5.5 24.500C6 36 14.5 43 25 42.500C36.5 42 43 33.5 42.5 23.500C42 13 34.5 5.5 24 5.7', ['M24 13Q24.2 19 24 24.500Q28.5 28 33 30.5', 'yellow', 3.2]],
-  calendar: ['M6 11Q24 9.5 42 11Q43 26 42 41Q24 42.5 6 41.500Q5 26 6 11', ['M6 19.500Q24 18.5 42 19.5', 'white', 2.6], ['M15 5.500V14M33 5.500V14', 'white', 3], ['M14 30.500Q18 33 20.5 36.500Q25.5 28.5 33.5 24.5', 'red', 3.3]],
-  warning: [['M24 6Q34 23 43.5 40.500Q24 42 4.5 40.500Q14 23 24 6', 'orange', 3.3], ['M24 17.500Q24.3 24 24 29.5', 'white', 3.6], ['M24 35.300Q24.6 35 24.4 35.8', 'white', 4]],
+  'calendar.check': ['M6 11Q24 9.5 42 11Q43 26 42 41Q24 42.5 6 41.500Q5 26 6 11', ['M6 19.500Q24 18.5 42 19.5', 'white', 2.6], ['M15 5.500V14M33 5.500V14', 'white', 3], ['M14 30.500Q18 33 20.5 36.500Q25.5 28.5 33.5 24.5', 'red', 3.3]],
+  'exclamationmark.triangle': [['M24 6Q34 23 43.5 40.500Q24 42 4.5 40.500Q14 23 24 6', 'orange', 3.3], ['M24 17.500Q24.3 24 24 29.5', 'white', 3.6], ['M24 35.300Q24.6 35 24.4 35.8', 'white', 4]],
 };
 for (const [k, v] of Object.entries(icons)) scenes['icon.' + k] = icon(v);
 
@@ -189,3 +189,54 @@ for (const [k, list] of Object.entries(digits)) {
   let t = 0; const strokes = list.map((d, i) => { const du = list.length > 1 ? 0.16 : 0.26, at = t; t += du + 0.02; return [d, { w: k === 'colon' ? 8 : 7.6, at, du, e: 'io' }]; });
   scenes['digit.' + k] = { size: [60, 104], still: 1, nodes: chalk([60, 104], strokes, { k: 0.5 }) };
 }
+
+// ---- 場面 ----
+// 終わった授業に付ける、小さい花丸。赤い線で一気に。
+scenes.stampDone = { size: [100, 100], still: 2, nodes: chalk([100, 100], [[move(hanamaru.spiral, 0.235, 2.5, 3), { w: 4.6, c: 'red', at: 0, du: 0.3, e: [0.4, 0.05, 0.6, 0.9] }], [move('M168 150' + hanamaru.petals, 0.235, 2.5, 3), { w: 4.6, c: 'red', at: 0.3, du: 0.45, e: [0.35, 0.2, 0.35, 1] }]], { k: 0.8, body: 1 }) };
+// 録音中: 声の波を書いていくチョーク。波は、アプリの側で本当の声の大きさから作る（ここでは見本）。
+export function voice(W, H, seed = 5) {
+  let s = seed; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; const step = 9, mid = H / 2; let d = `M8 ${mid}`, x = 8, up = 1, env = 0.4;
+  while (x < W - 34) { if (r() < 0.12) env = 0.15 + r() * 0.85; const h = (H * 0.44) * env * (0.55 + r() * 0.45); d += `Q${(x + step / 2).toFixed(1)} ${(mid - up * h).toFixed(1)} ${(x + step).toFixed(1)} ${mid}`; x += step; up = -up; }
+  return { d, end: x };
+}
+export const chalkTip = [{ d: 'M0 48L9 31L17 39L4 48Q1 49 0 48Z', f: 'white' }, { d: 'M9 31L36 4Q40 1 44 4.5Q47 8 44 12L17 39Z', f: 'white' }, { d: 'M12 31L38 5.5', st: '#FFFFFF', w: 2.4 }, { d: 'M16 36.5L43 10', st: 'deep', w: 3, o: 0.18 }, { d: 'M3.5 43Q6 45 7 47', st: 'deep', w: 1, o: 0.22 }];
+scenes.chalkTip = { size: [48, 49], still: 0, nodes: chalkTip };
+scenes.wave = (() => { const W = 600, H = 126, { d, end } = voice(W, H, 11); return { size: [W, H], still: 9, nodes: [...chalk([W, H], [[d, { w: 3.8, c: 'white' }]], { k: 0.5 }), { x: end - 2, y: H / 2 - 48, c: chalkTip, a: { y: { d: 0.5, v: [H / 2 - 53, H / 2 - 41, H / 2 - 50, H / 2 - 43, H / 2 - 53], e: 'sine', n: 0 } } }] }; })();
+// 録音の点。赤いチョークで塗りつぶした丸が、息をするように濃くなる。
+scenes.recDot = { size: [60, 60], still: 0, nodes: [{ px: 30, py: 30, c: chalk([60, 60], [['M30 15C21 15 15 22 15 30C15 39 22 45 30 45C39 45 45 39 45 30C45 21 38 15 29 15.500M20 24H40M18 30H42M20 36H40', { w: 6, c: 'red' }]], { k: 0.6 }), a: { o: { d: 2, v: [1, 0.35, 1], e: 'sine', n: 0 } } }, { px: 30, py: 30, c: chalk([60, 60], [['M30 8C17 8 8 18 8 30C8 43 18 52 30 52C43 52 52 42 52 30C52 17 42 8 28 8.5', { w: 2.6, c: 'red' }]], { k: 0.6 }), a: { s: { d: 2, v: [0.72, 1.08], e: 'out', n: 0 }, o: { d: 2, t: [0, 0.35, 1], v: [0, 0.9, 0], n: 0 } } }] };
+// 印の絵。録音中の大きなボタンでは、その印の色で描く。
+for (const [k, c] of [['important', 'yellow'], ['exam', 'red'], ['homework', 'blue'], ['unclear', 'purple']]) scenes['mark.' + k] = icon((k === 'homework' ? icons.homeworkMark : icons[k]).map((x) => (typeof x === 'string' ? [x, c] : [x[0], c, x[2]])), 0.6);
+
+// ---- らくがき。時間帯や、何もない画面に出す。 ----
+/// 3 枚の少しずつ違う線を、ゆっくり入れ替えて見せる（手描きの線がふるえる動き）。
+const boil = (make, period = 0.9) => [0, 1, 2].map((i) => ({ c: make(i), o: i ? 0 : 1, a: { o: { b: 0, d: period, t: [0, i / 3, (i + 1) / 3, 1], v: i === 0 ? [1, 1, 0, 0] : [0, 1, i === 2 ? 1 : 0, i === 2 ? 1 : 0], e: 'hold', n: 0 } } }));
+/// 線を少しずらす。seed が違えば、違う形になる。
+const wob = (d, seed, amount = 1) => { let s = seed * 9301 + 49297; const r = () => { s = (s * 233 + 71) % 9973; return (s / 9973 - 0.5) * 2 * amount; }; return d.replace(/([A-Za-z])|(-?\d*\.?\d+)/g, (m, c) => c ?? +(+m + r()).toFixed(1) + ' ').replace(/ ([A-Z])/g, '$1').trim(); };
+const S = (d, c = 'white', w = 4.6, o = {}) => [d, { w, c, ...o }];
+const doodle = (size, list, o = {}) => ({ size, still: 0, nodes: [...boil((i) => chalk(size, list.map(([d, p]) => [i ? wob(d, i * 7 + d.length, 0.8) : d, p]), { k: 0.6, dust: 1.35 })), ...(o.move ?? [])] });
+// ねこ。しっぽだけ、別に動かす。
+const catFace = [S('M63 52Q60 36 61 22Q72 27 82 37Q95 32 109 37Q119 27 130 22Q131 36 128 52'), S('M63 51Q54 72 65 88Q78 103 96 103Q113 103 126 88Q137 72 128 51'), S('M91 80Q95 79 99 80Q97 84 95 85Q92 84 91 80', 'pink', 3.4), S('M95 86Q92 93 85 90', 'white', 3.2), S('M95 86Q98 93 105 90', 'white', 3.2), S('M57 72Q48 70 39 67', 'white', 2.8), S('M58 81Q49 82 40 83', 'white', 2.8), S('M134 72Q143 70 152 67', 'white', 2.8), S('M133 81Q142 82 151 83', 'white', 2.8), S('M88 38Q87 43 88 47', 'yellow', 3.4), S('M96 36Q95 43 96 50', 'yellow', 3.4), S('M104 38Q105 43 104 47', 'yellow', 3.4)];
+const catBody = [S('M73 101Q57 128 57 168Q57 186 74 186Q96 188 118 186Q135 186 134 168Q133 128 119 101'), S('M88 186Q85 165 87 146', 'white', 3.6), S('M105 186Q108 165 105 146', 'white', 3.6)];
+const tail = (d) => ({ px: 133, py: 178, c: chalk([200, 200], [S(d)], { k: 0.6, dust: 1.35 }), a: { r: { d: 3.4, t: [0, 0.18, 0.34, 0.52, 0.7, 1], v: [0, 16, -4, 12, 0, 0], e: 'sine', n: 0 } } });
+const eyes = (open, shut, at = 3.1) => [{ c: chalk([200, 200], open, { k: 0.6 }), a: { o: { d: at + 0.9, t: [0, at / (at + 0.9), (at + 0.14) / (at + 0.9), 1], v: [1, 0, 1, 1], e: 'hold', n: 0 } } }, { c: chalk([200, 200], shut, { k: 0.6 }), o: 0, a: { o: { d: at + 0.9, t: [0, at / (at + 0.9), (at + 0.14) / (at + 0.9), 1], v: [0, 1, 0, 0], e: 'hold', n: 0 } } }];
+scenes.cat = doodle([200, 200], [...catFace, ...catBody], { move: [tail('M133 178Q160 184 170 164Q176 146 166 132Q160 124 153 131'), ...eyes([S('M79 65Q80 68 79 71', 'white', 6), S('M112 65Q113 68 112 71', 'white', 6)], [S('M74 69Q79 73 84 69', 'white', 3.4), S('M107 69Q112 73 117 69', 'white', 3.4)])] });
+// ねむっているねこ。授業のない日。
+const zed = (x, y, k, b) => ({ x, y, s: k, px: 0, py: 0, c: chalk([200, 160], [S('M0 0Q9 0 18 0Q9 10 0 20Q9 20 19 20', 'blue', 4.4)], { k: 0.6 }), o: 0, a: { o: { b, d: 3.6, t: [0, 0.12, 0.6, 0.8, 1], v: [0, 1, 1, 0, 0], n: 0 }, y: { b, d: 3.6, v: [y + 8, y - 6], e: 'out', n: 0 } } });
+scenes.catSleep = doodle([240, 160], [S('M62 78Q88 58 124 58Q178 58 202 92Q216 116 204 136Q196 146 176 146Q110 150 52 146'), S('M34 92Q30 76 33 64Q44 68 51 77Q62 73 73 77Q82 68 92 64Q94 78 90 92'), S('M34 90Q24 108 36 124Q48 136 64 136Q80 136 91 124Q101 108 90 90'), S('M42 106Q48 111 54 106', 'white', 3.4), S('M70 106Q76 111 82 106', 'white', 3.4), S('M59 115Q62 114 65 115Q64 118 62 119Q60 118 59 115', 'pink', 3.2), S('M62 120Q59 125 54 123', 'white', 3), S('M62 120Q65 125 70 123', 'white', 3), S('M56 78Q56 83 57 87', 'yellow', 3.2), S('M63 76Q63 83 63 89', 'yellow', 3.2), S('M70 78Q70 83 69 87', 'yellow', 3.2), S('M204 134Q214 148 196 150Q160 152 128 150Q116 149 120 141', 'white', 4.6), S('M150 60Q148 68 150 76', 'yellow', 3.4), S('M166 64Q163 72 164 80', 'yellow', 3.4), S('M181 72Q177 79 177 86', 'yellow', 3.4)], { move: [zed(104, 44, 0.75, 0), zed(126, 30, 1, 0.7), zed(152, 12, 1.25, 1.4)] });
+// 朝の太陽。光の線が、ゆっくり回る。
+scenes.sun = doodle([200, 200], [S('M101 62C78 61 61 78 62 100C63 124 80 139 101 138C125 137 139 120 138 99C137 77 121 62 99 62', 'orange', 5), S('M88 94Q89 97 88 101', 'white', 5.4), S('M112 94Q113 97 112 101', 'white', 5.4), S('M86 113Q100 126 114 113', 'white', 3.8), S('M75 108Q79 107 82 109', 'pink', 4), S('M118 109Q122 107 126 108', 'pink', 4)], { move: [{ px: 100, py: 100, c: chalk([200, 200], [0, 45, 90, 135, 180, 225, 270, 315].map((a, i) => { const f = (r, t) => `${(100 + r * Math.cos((t * Math.PI) / 180)).toFixed(1)} ${(100 + r * Math.sin((t * Math.PI) / 180)).toFixed(1)}`; return S(`M${f(52, a)}Q${f(62, a + 3)} ${f(i % 2 ? 74 : 82, a - 1)}`, 'yellow', 5); }), { k: 0.6 }), a: { r: { d: 26, v: [0, 360], n: 0 } } }] });
+// 昼のおにぎり。両手を上げてはねる。
+const riceMove = { d: 1.5, t: [0, 0.25, 0.5, 0.75, 1], v: [0, -9, 0, 0, 0], e: ['out', 'in', 'lin', 'lin'], n: 0 };
+scenes.riceball = { size: [200, 200], still: 0, nodes: [{ c: chalk([200, 200], [S('M58 178Q100 184 142 178', 'faint', 3.4)], { k: 0.6 }) }, { c: [...boil((i) => chalk([200, 200], [S('M101 37C117 37 127 48 135 63Q148 86 160 111C172 138 161 160 134 161Q100 164 66 161C39 160 28 138 40 111Q53 86 65 63C73 48 84 37 99 37'), S('M78 160Q77 140 78 122Q100 119 122 122Q123 140 122 160', 'green', 4.2), S('M88 124V159M100 122V160M112 124V159', 'green', 5), S('M84 88Q85 91 84 95', 'white', 5.6), S('M116 88Q117 91 116 95', 'white', 5.6), S('M92 101Q100 112 108 101', 'white', 3.6), S('M70 101Q74 100 77 102', 'pink', 4.4), S('M123 102Q126 100 130 101', 'pink', 4.4), S('M41 110Q27 100 20 82', 'white', 4.2), S('M160 110Q174 100 181 82', 'white', 4.2)].map(([d, p]) => [i ? wob(d, i * 7 + d.length, 0.8) : d, p]), { k: 0.6, dust: 1.35 }))], a: { y: riceMove } }] };
+// 放課後の紙ひこうき。点線の跡を残して飛ぶ。
+const flight = 'M14 150C50 158 84 150 100 126C114 104 94 86 82 100C70 116 96 140 130 126C156 116 176 96 196 72';
+scenes.plane = { size: [240, 180], still: 5, nodes: [
+  { c: chalk([240, 180], [[flight, { w: 3.6, c: 'faint' }]], { k: 0.6 }), mask: { d: flight, st: 'white', w: 9, dash: [9, 11], cap: 'b', a: { d1: { b: 0.1, d: 1.5, v: [0, 1], e: 'io' } } } },
+  { x: 0, y: 0, c: [...boil((i) => chalk([240, 180], [S('M232 30Q190 42 148 60Q164 70 178 76Q188 88 196 104Q216 66 232 30'), S('M232 30Q204 54 178 76'), S('M178 76Q176 90 179 104Q186 96 190 90', 'white', 3.8)].map(([d, p]) => [i ? wob(d, i * 7 + d.length, 0.7) : d, p]), { k: 0.6, dust: 1.35 }))], px: 190, py: 70, a: { o: { b: 1.2, d: 0.4, v: [0, 1] }, y: { b: 0, d: 3, v: [0, -6, 0], e: 'sine', n: 0 }, r: { b: 0, d: 3, v: [0, -2.5, 0], e: 'sine', n: 0 } } },
+] };
+// 「自習」。何もない時間の、大きな字。
+export const jishu = [['M52 5Q46 14 40 22', 'M24 24Q25 60 24 94', 'M25 25Q50 22 77 22Q78 58 76 92', 'M26 45Q50 43 75 43', 'M26 66Q50 64 75 64', 'M25 88Q50 87 75 87'], ['M9 12Q27 10 45 9Q45 28 42 43Q40 50 33 45', 'M16 21Q22 24 26 30', 'M11 41Q23 36 36 27', 'M54 11Q72 9 91 8Q91 29 88 43Q86 50 78 45', 'M61 20Q67 23 71 29', 'M56 40Q68 35 82 26', 'M53 49Q49 55 44 60', 'M25 62Q26 80 26 97', 'M26 63Q50 60 77 60Q78 78 76 96', 'M28 78Q50 76 75 76', 'M27 93Q50 92 75 92']];
+scenes.jishu = { size: [360, 190], still: 5, nodes: chalk([360, 190], jishu.flatMap((list, i) => list.map((d, j) => [move(d, 1.5, 18 + i * 172, 18 + i * 4), { w: 10.5, c: 'white', at: +(0.1 + i * 0.75 + j * 0.085).toFixed(2), du: 0.16, e: 'out' }]))) };
+// 正の字。印を付けた数。
+export const tally = ['M7 9Q24 7 42 7', 'M24 8Q25 26 24 42', 'M25 24Q32 23 39 23', 'M12 21Q12 32 12 42', 'M4 43Q24 41 45 42'];
+for (let n = 1; n <= 5; n++) scenes['tally.' + n] = { size: [48, 50], still: 1, nodes: chalk([48, 50], tally.slice(0, n).map((d, i) => [d, { w: 5, c: 'white', ...(i === n - 1 ? { at: 0.02, du: 0.16, e: 'out' } : {}) }]), { k: 0.7 }) };

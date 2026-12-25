@@ -1,0 +1,213 @@
+import SwiftUI
+
+/// 今日の授業 1 つ
+public struct LessonItem: Identifiable {
+    /// 録音や議事録
+    public struct Record: Identifiable {
+        public var id: String
+        public var title: String
+        public var icon: String
+
+        public init(id: String, title: String, icon: String) {
+            self.id = id
+            self.title = title
+            self.icon = icon
+        }
+    }
+
+    public var id: String
+    /// 何時間目か
+    public var number: Int?
+    public var subject: String
+    public var icon: String?
+    public var color: Color
+    public var time: String
+    public var place: String
+    /// 授業中なら、どこまで進んだか（0 から 1）と、残りの分
+    public var progress: Double?
+    public var left: Int?
+    public var isOver: Bool
+    /// 議事録ができている
+    public var hasMinutes: Bool
+    /// 時間割にあり、ここから録音できる
+    public var isPlanned: Bool
+    public var records: [Record]
+
+    public init(
+        id: String, number: Int?, subject: String, icon: String?, color: Color, time: String, place: String,
+        progress: Double? = nil, left: Int? = nil, isOver: Bool = false, hasMinutes: Bool = false, isPlanned: Bool = true, records: [Record] = []
+    ) {
+        self.id = id
+        self.number = number
+        self.subject = subject
+        self.icon = icon
+        self.color = color
+        self.time = time
+        self.place = place
+        self.progress = progress
+        self.left = left
+        self.isOver = isOver
+        self.hasMinutes = hasMinutes
+        self.isPlanned = isPlanned
+        self.records = records
+    }
+
+    public var isNow: Bool { progress != nil }
+}
+
+/// 今日の日付と、授業の進み具合
+public struct TodayDay {
+    public var month: Int
+    public var day: Int
+    /// 「金」など
+    public var weekday: String
+    /// 「12月25日（金）」
+    public var label: String
+    /// まだ終わっていない授業の数
+    public var left: Int
+    /// 今の時刻（0 時からの分）
+    public var minutes: Int
+
+    public init(month: Int, day: Int, weekday: String, label: String, left: Int, minutes: Int) {
+        self.month = month
+        self.day = day
+        self.weekday = weekday
+        self.label = label
+        self.left = left
+        self.minutes = minutes
+    }
+}
+
+/// 漢字の数字（99 まで）
+func kanji(_ number: Int) -> String {
+    let ones = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"]
+    guard (1...99).contains(number) else { return number == 0 ? "〇" : String(number) }
+    let tens = number / 10, rest = ones[number % 10]
+    return tens == 0 ? rest : (tens == 1 ? "" : ones[tens]) + "十" + rest
+}
+
+/// 「今日」の画面の並べ方。中身は、アプリの側で作って渡す。
+public struct TodayFrame<Notices: View, Lessons: View, Tools: View, Homework: View>: View {
+    var day: TodayDay
+    var size: CGSize
+    var notices: Notices
+    var lessons: Lessons
+    var tools: Tools
+    var homework: Homework
+
+    public init(
+        day: TodayDay, size: CGSize, @ViewBuilder notices: () -> Notices, @ViewBuilder lessons: () -> Lessons,
+        @ViewBuilder tools: () -> Tools, @ViewBuilder homework: () -> Homework
+    ) {
+        self.day = day
+        self.size = size
+        self.notices = notices()
+        self.lessons = lessons()
+        self.tools = tools()
+        self.homework = homework()
+    }
+
+    var isWide: Bool { size.width > 900 }
+
+    public var body: some View {
+        switch Look.shared.design {
+        case .board: BoardToday(frame: self)
+        default: plain
+        }
+    }
+
+    private var plain: some View {
+        let layout = isWide ? AnyLayout(HStackLayout(alignment: .top, spacing: 24)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 24))
+        return LookScroll {
+            VStack(alignment: .leading, spacing: 20) {
+                LookTitle(day.label, .page)
+                layout {
+                    VStack(spacing: 16) {
+                        notices
+                        VStack(spacing: 0) {
+                            lessons
+                            tools
+                        }
+                        .lookCard()
+                    }
+                    homework
+                }
+            }
+            .padding(24)
+        }
+    }
+}
+
+/// 今日の授業の一覧
+public struct LessonTable: View {
+    var items: [LessonItem]
+    /// 録音中は、新しく始められない
+    var canRecord: Bool
+    var record: (LessonItem) -> Void
+    var open: (String) -> Void
+
+    public init(items: [LessonItem], canRecord: Bool, record: @escaping (LessonItem) -> Void, open: @escaping (String) -> Void) {
+        self.items = items
+        self.canRecord = canRecord
+        self.record = record
+        self.open = open
+    }
+
+    public var body: some View {
+        switch Look.shared.design {
+        case .board: BoardLessons(table: self)
+        default:
+            VStack(spacing: 0) {
+                ForEach(items) { item in
+                    PlainLesson(item: item, table: self)
+                    Divider()
+                }
+            }
+        }
+    }
+
+    /// 録音のボタン。どのデザインでも、同じ名前で読み上げる。
+    @ViewBuilder func recordButton(_ item: LessonItem) -> some View {
+        if item.isPlanned {
+            let button = Button { record(item) } label: { LookLabel("録音", icon: "mic.fill") }
+            if item.isNow {
+                button.buttonStyle(.lookMain(Paper.record)).controlSize(.large).disabled(!canRecord)
+            } else {
+                button.buttonStyle(.look).disabled(!canRecord)
+            }
+        }
+    }
+
+    func recordLinks(_ item: LessonItem, font: Font, alignment: HorizontalAlignment = .leading) -> some View {
+        VStack(alignment: alignment, spacing: 2) {
+            ForEach(item.records) { entry in
+                Button { open(entry.id) } label: {
+                    LookLabel(entry.title, icon: entry.icon).font(font).multilineTextAlignment(.leading)
+                        .padding(.vertical, 6).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Paper.pen)
+                .padding(.vertical, -4)
+            }
+        }
+    }
+}
+
+private struct PlainLesson: View {
+    var item: LessonItem
+    var table: LessonTable
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Text(item.number.map { String($0) } ?? "–").font(.title2.bold()).frame(width: 44)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(item.subject).font(.title3.bold())
+                Text(item.time + "　" + item.place).font(.subheadline).foregroundStyle(Paper.faint)
+                table.recordLinks(item, font: .subheadline)
+            }
+            Spacer()
+            table.recordButton(item)
+        }
+        .padding(16)
+    }
+}

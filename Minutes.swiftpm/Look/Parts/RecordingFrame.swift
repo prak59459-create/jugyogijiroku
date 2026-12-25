@@ -1,0 +1,101 @@
+import SwiftUI
+
+/// 録音の画面の並べ方。中身は、アプリの側で作って渡す。
+public struct RecordingFrame<Header: View, Clock: View, Note: View, Live: View, Marks: View, Tools: View, Stops: View>: View {
+    var size: CGSize
+    /// 授業のどこまで来たか（0 から 1）。時間割にない時は nil。
+    var progress: Double?
+    var header: Header
+    var clock: Clock
+    var note: Note
+    var live: Live
+    var marks: Marks
+    var tools: Tools
+    var stops: Stops
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    public init(
+        size: CGSize, progress: Double?, @ViewBuilder header: () -> Header, @ViewBuilder clock: () -> Clock, @ViewBuilder note: () -> Note,
+        @ViewBuilder live: () -> Live, @ViewBuilder marks: () -> Marks, @ViewBuilder tools: () -> Tools, @ViewBuilder stops: () -> Stops
+    ) {
+        self.size = size
+        self.progress = progress
+        self.header = header()
+        self.clock = clock()
+        self.note = note()
+        self.live = live()
+        self.marks = marks()
+        self.tools = tools()
+        self.stops = stops()
+    }
+
+    var isWide: Bool { size.width > size.height }
+
+    public var body: some View {
+        if typeSize.isAccessibilitySize {
+            // とても大きい文字では 1 画面に入らないので、操作を先に出し、残りは送って見る
+            LookScroll {
+                VStack(spacing: 20) {
+                    header
+                    clock
+                    stops
+                    marks.frame(height: 640)
+                    note
+                    tools
+                    live.frame(height: 480)
+                }
+                .padding(24)
+            }
+        } else {
+            switch Look.shared.design {
+            case .board: VStack(spacing: 0) {
+                arranged.padding(.horizontal, 32).padding(.top, 14).padding(.bottom, 22)
+                BoardTray(left: 1 - (progress ?? 0) * 0.9)
+            }
+            default: arranged.padding(24)
+            }
+        }
+    }
+
+    private var arranged: some View {
+        VStack(spacing: 16) {
+            header
+            if isWide {
+                HStack(spacing: 34) {
+                    VStack(spacing: 14) {
+                        clock
+                        note
+                        live
+                    }
+                    controls.frame(width: max(400, size.width * 0.42))
+                }
+            } else {
+                clock
+                note
+                live
+                controls.frame(height: size.height * 0.45)
+            }
+        }
+    }
+
+    private var controls: some View {
+        VStack(spacing: 18) {
+            marks
+            HStack(spacing: 16) { tools }
+            stops
+        }
+    }
+}
+
+/// 送って見る所。試し見の画像を作る時は、送らずに上だけを見せる。
+struct LookScroll<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        if Look.shared.isPicture {
+            content.frame(maxHeight: .infinity, alignment: .top).clipped()
+        } else {
+            ScrollView { content }
+        }
+    }
+}

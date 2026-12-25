@@ -1,0 +1,91 @@
+import SwiftUI
+
+/// 録音している時間。1 文字ずつ、デザインの数字で描く。
+public struct LookClock: View {
+    var text: String
+    var isRunning: Bool
+
+    public init(text: String, isRunning: Bool) {
+        self.text = text
+        self.isRunning = isRunning
+    }
+
+    public var body: some View {
+        Group {
+            switch Look.shared.design {
+            case .board: BoardClock(text: text)
+            default: Text(text).font(.system(size: 64, weight: .medium, design: .rounded)).monospacedDigit()
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+    }
+}
+
+/// 声の大きさ
+public struct LookWave: View {
+    var level: Double
+    var isRunning: Bool
+
+    public init(level: Double, isRunning: Bool) {
+        self.level = level
+        self.isRunning = isRunning
+    }
+
+    public var body: some View {
+        switch Look.shared.design {
+        case .board: BoardWave(level: level, isRunning: isRunning)
+        default:
+            Capsule().fill(Paper.rule).frame(width: 280, height: 8)
+                .overlay(alignment: .leading) { Capsule().fill(isRunning ? Paper.record : Paper.faint).frame(width: 280 * level) }
+        }
+    }
+}
+
+/// 録音中かどうか
+public struct LookLamp: View {
+    var text: String
+    var isRunning: Bool
+
+    public init(text: String, isRunning: Bool) {
+        self.text = text
+        self.isRunning = isRunning
+    }
+
+    public var body: some View {
+        switch Look.shared.design {
+        case .board: BoardLamp(text: text, isRunning: isRunning)
+        default: Text(text).foregroundStyle(isRunning ? Paper.record : Paper.faint)
+        }
+    }
+}
+
+/// 録音中に押す、大きな印のボタン。name は Mark.Kind の名前。
+public struct MarkTile: View {
+    var name: String
+    var label: String
+    var count: Int
+    var isPressed: Bool
+
+    public init(name: String, label: String, count: Int, isPressed: Bool) {
+        self.name = name
+        self.label = label
+        self.count = count
+        self.isPressed = isPressed
+    }
+
+    public var body: some View {
+        switch Look.shared.design {
+        case .board: BoardMark(name: name, label: label, count: count, isPressed: isPressed)
+        default:
+            VStack(spacing: 8) {
+                Text(label).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.5)
+                Text("\(count)").font(.title3).monospacedDigit()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .foregroundStyle(Paper.onAccent)
+            .background(Paper.accent, in: .rect(cornerRadius: 20))
+            .opacity(isPressed ? 0.6 : 1)
+        }
+    }
+}
