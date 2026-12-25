@@ -113,7 +113,7 @@ public struct BackupFolder: Sendable {
         /// 返事がなかったので、もう待たない
         fileprivate(set) var gaveUp = false
 
-        init(patience: Double = 20) { self.patience = patience }
+        public init(patience: Double = 20) { self.patience = patience }
     }
 
     public static let name = "授業議事録"

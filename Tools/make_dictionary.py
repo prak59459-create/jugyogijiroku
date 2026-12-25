@@ -6,7 +6,7 @@
 同じ読みの中で先に出したい語は、隣の school_words.txt に書く。
 
 読みは木（根から 1 文字ずつたどる）、その先に単語の並び、最後に品詞どうしのつながりやすさの表を置く。
-読む側は Minutes.swiftpm/Sources/Typing/KanaDictionary.swift。整数はすべてリトルエンディアン。
+読む側は Minutes.swiftpm/Typing/KanaDictionary.swift。整数はすべてリトルエンディアン。
 """
 
 import struct

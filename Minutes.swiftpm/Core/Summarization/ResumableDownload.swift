@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// 大きなファイルのダウンロード。途中までの分をファイルに残し、次は続きから取る。
 public final class ResumableDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
@@ -94,7 +93,7 @@ public final class ResumableDownload: NSObject, URLSessionDataDelegate, @uncheck
 
     // MARK: 通信の結果
 
-    func urlSession(
+    public func urlSession(
         _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
@@ -125,7 +124,7 @@ public final class ResumableDownload: NSObject, URLSessionDataDelegate, @uncheck
         }
     }
 
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    public func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard let handle, failure == nil else { return }
         do {
             try handle.write(contentsOf: data)
@@ -141,7 +140,7 @@ public final class ResumableDownload: NSObject, URLSessionDataDelegate, @uncheck
     }
 
     /// 配信元へ移される時も、続きの位置を伝える
-    func urlSession(
+    public func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
     ) {
@@ -150,7 +149,7 @@ public final class ResumableDownload: NSObject, URLSessionDataDelegate, @uncheck
         completionHandler(request)
     }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+    public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         try? handle?.close()
         handle = nil
         if let failure {

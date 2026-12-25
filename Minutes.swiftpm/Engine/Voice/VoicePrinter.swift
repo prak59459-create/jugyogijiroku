@@ -155,7 +155,7 @@ public final class VoicePrinter: @unchecked Sendable {
     // MARK: 声紋を作る
 
     /// 16kHz、モノラルの声から作る、長さが 1 の 192 個の数。短すぎる時は nil。
-    func callAsFunction(_ samples: ArraySlice<Float>) -> [Float]? {
+    public func callAsFunction(_ samples: ArraySlice<Float>) -> [Float]? {
         let rate = Double(VoicePrinter.sampleRate)
         guard Double(samples.count) >= VoicePrinter.shortest * rate else { return nil }
         let heard = samples.prefix(Int(VoicePrinter.longest * rate))

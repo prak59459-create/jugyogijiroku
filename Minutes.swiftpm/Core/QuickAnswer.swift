@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// 「先週の理科の宿題なに」のような問いに、手元の記録から答える。AI は使わない。
 public enum QuickAnswer {

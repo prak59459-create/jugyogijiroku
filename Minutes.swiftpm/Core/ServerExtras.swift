@@ -51,7 +51,7 @@ public struct InboxItem: Decodable, Sendable {
         case id, kind, data
     }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         id = try fields.decode(String.self, forKey: .id)
         switch try fields.decode(String.self, forKey: .kind) {

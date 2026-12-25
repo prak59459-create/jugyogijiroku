@@ -32,7 +32,8 @@ let package = Package(
             ],
             capabilities: [
                 .microphone(purposeString: "授業を録音するために使います。"),
-                .speechRecognition(purposeString: "授業の録音を文字にするために使います。")
+                .speechRecognition(purposeString: "授業の録音を文字にするために使います。"),
+                .camera(purposeString: "時間割や黒板の写真を撮るために使います。")
             ],
             appCategory: .productivity
         )

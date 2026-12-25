@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// 議事録1件。id 以外はサーバーの Minutes と同じ形。
 public struct Minutes: Identifiable, Hashable, Codable {

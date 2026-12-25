@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// 日本の祝日。法律の決まりから計算する（2000 年から 2099 年まで）。
 enum Holidays {

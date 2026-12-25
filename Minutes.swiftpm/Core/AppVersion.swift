@@ -4,7 +4,7 @@ import MinutesEngine
 /// アプリの版。GitHub の version.json と比べて、新しい版が出たことを知らせる。
 public struct AppVersion: Codable, Equatable, Sendable {
     /// 出すたびに 1 つ増やす。version.json の build も同じにする。
-    public static let build = 7
+    public static let build = 8
 
     public var build: Int
     /// 出した日

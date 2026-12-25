@@ -101,7 +101,7 @@ extension HaasText: Codable {
     /// certainties は、0 から 1000 の自信。前の版では、trusts に 0 から 100 で書いていた。
     private enum CodingKeys: String, CodingKey { case text, frames, trusts, certainties }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         let scalars = Array(try fields.decode(String.self, forKey: .text).unicodeScalars)
         let frames = try fields.decode([Int].self, forKey: .frames), new = try fields.decodeIfPresent([Int].self, forKey: .certainties)

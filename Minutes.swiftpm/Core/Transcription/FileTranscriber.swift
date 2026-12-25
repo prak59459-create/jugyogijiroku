@@ -1,5 +1,4 @@
 import AVFoundation
-import MinutesEngine
 import Speech
 
 /// 授業の後に、録音全体を文字起こしする

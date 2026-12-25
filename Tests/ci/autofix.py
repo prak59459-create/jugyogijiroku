@@ -81,6 +81,19 @@ for part in all_parts:
                         key = (n[0], n[1])
                         if key in rows: fixed = True; continue
                         fixed = publish(n[0], n[1], message[:80]); rows.add(key)
+                if fixed is None and not notes and (m := re.match(r"'([\w`]+)' is inaccessible due to 'internal'", message)):
+                    # 宣言の場所が出ない時は、public な型の中の、同じ名前のもの
+                    for other in above[part.name]:
+                        for opath in other.files:
+                            text = open(opath, encoding='utf-8').read().split('\n')
+                            for orow, line in enumerate(text, 1):
+                                d = DECL.match(line)
+                                if not d or not re.match(rf'\s+`?{re.escape(m.group(1))}`?\b', d.group(5)) or not d.group(1): continue
+                                owner_line = next((l for l in reversed(text[:orow - 1]) if (o := DECL.match(l) or re.match(r'^(\s*)(?:public )?extension', l)) and len(o.group(1)) < len(d.group(1))), '')
+                                if 'public' not in owner_line and 'extension' not in owner_line: continue
+                                if (opath, orow) in rows: fixed = True; continue
+                                if publish(opath, orow, message[:80]) is True: fixed = True
+                                rows.add((opath, orow))
             elif 'must be declared public because' in message or 'must be as accessible as' in message or 'must be accessible as' in message:
                 key = (path, row)
                 fixed = True if key in rows else publish(path, row, message[:80]); rows.add(key)

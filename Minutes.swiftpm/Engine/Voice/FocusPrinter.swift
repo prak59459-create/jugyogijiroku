@@ -57,7 +57,7 @@ public final class FocusPrinter: @unchecked Sendable {
     // MARK: 声紋を作る
 
     /// いくつかの声から作った声紋を平均した、長さが 1 の 192 個の数。どれも短すぎる時は nil。
-    func callAsFunction(_ voices: [ArraySlice<Float>], checkpoint: () throws -> Void = {}) throws -> [Float]? {
+    public func callAsFunction(_ voices: [ArraySlice<Float>], checkpoint: () throws -> Void = {}) throws -> [Float]? {
         var sum = [Float](repeating: 0, count: FocusPrinter.size), count = 0
         for voice in voices {
             try checkpoint()
@@ -69,7 +69,7 @@ public final class FocusPrinter: @unchecked Sendable {
     }
 
     /// 16kHz、モノラルの声から作る、長さが 1 の 192 個の数。短すぎる時は nil。
-    func callAsFunction(_ samples: ArraySlice<Float>) throws -> [Float]? {
+    public func callAsFunction(_ samples: ArraySlice<Float>) throws -> [Float]? {
         let rate = Double(FocusPrinter.sampleRate)
         guard Double(samples.count) >= FocusPrinter.shortest * rate else { return nil }
         let (sound, frames) = try spectrogram(samples.prefix(Int(FocusPrinter.longest * rate)))

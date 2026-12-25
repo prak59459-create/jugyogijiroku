@@ -89,6 +89,9 @@ jobs:
           Tests/ci/download.sh "$MODEL_URL" "$MODEL_SHA" model.gguf
           Tests/ci/download.sh "$BONSAI_URL" "$BONSAI_SHA" bonsai.gguf
       - run: xcodebuild -version && swift --version
+      # iPad の Swift Playground は、コンパイルに使うメモリが 1024 MiB を超えると、何も言わずに止まる。iPad と同じ Apple シリコンで測る。
+      - name: アプリの部分が、iPad でコンパイルできる大きさか確かめる
+        run: LIMIT=700 python3 Tests/ci/parts.py memory
       - run: swift build --build-tests
       - name: 試験
         run: Tests/ci/watch.sh 900 swift test --skip-build
@@ -144,13 +147,10 @@ jobs:
           swift test --skip-build
       - name: プレビューで壊れる書き方がないか確かめる
         if: ${{ !cancelled() }}
-        run: |
-          python3 Tests/ci/check_preview_literals.py "$RUNNER_TEMP/preview" -- \
-            -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target "$(uname -m)-apple-ios26.0-simulator" -swift-version 5 -parse-as-library \
-            -module-name AppModule -enable-upcoming-feature MemberImportVisibility $(find Minutes.swiftpm/Sources -name '*.swift' | sort)
+        run: python3 Tests/ci/parts.py previews
       - name: iPad でのビルドを遅くする式がないか確かめる
         if: ${{ !cancelled() }}
-        run: LIMIT=500 Tests/ci/build_types.sh
+        run: LIMIT=500 python3 Tests/ci/build_time.py
       # iPad と同じ計算の部品（Accelerate）を使い、Swift Playground と同じく最適化なしで動かす
       - name: 文字起こしのモデルを動かす
         if: ${{ !cancelled() }}
@@ -192,7 +192,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -o pipefail
-          if grep -E "Sources/.*\.swift:[0-9]+:[0-9]+: warning:" playground.log | sort -u; then exit 1; fi
+          if grep -E "Minutes\.swiftpm/.*\.swift:[0-9]+:[0-9]+: warning:" playground.log | sort -u; then exit 1; fi
       - name: 画面を操作して確かめる
         if: ${{ !cancelled() }}
         run: Tests/ci/screens.sh "$(find build/playground/Build/Products -maxdepth 2 -name '*.app' | head -1)" ${{ matrix.part }}

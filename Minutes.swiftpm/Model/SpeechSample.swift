@@ -1,5 +1,4 @@
 import AVFoundation
-import MinutesCore
 import MinutesEngine
 
 /// 文字起こしが動くかを試すための、短い声。iPad の読み上げの声で作る。

@@ -27,7 +27,7 @@ public enum NextStep: String, Codable, CaseIterable, Sendable {
     }
 
     /// 新しい版で増えたものを古い版で読んでも、授業の情報が読めなくならないようにする
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         self = NextStep(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .again
     }
 }

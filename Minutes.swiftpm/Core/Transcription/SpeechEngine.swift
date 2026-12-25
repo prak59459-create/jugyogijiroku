@@ -1,6 +1,5 @@
 import AVFoundation
 import CoreMedia
-import MinutesEngine
 import Speech
 
 /// iPadOS の端末内文字起こし。新しい SpeechTranscriber が使えない機種では DictationTranscriber を使う。

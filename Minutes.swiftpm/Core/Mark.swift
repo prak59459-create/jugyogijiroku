@@ -25,7 +25,7 @@ public struct Mark: Codable, Hashable, Sendable {
         }
 
         /// 新しい版で増えた種類を古い版で読んでも、授業の情報が読めなくならないようにする
-        init(from decoder: Decoder) throws {
+        public init(from decoder: Decoder) throws {
             self = Kind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .important
         }
     }

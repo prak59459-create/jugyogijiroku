@@ -157,7 +157,7 @@ public struct GGUFModelConfig: Codable, Equatable, Sendable {
             case clampsGate, selectionBiasOnLogits, sharedMixScale
         }
 
-        init(from decoder: Decoder) throws {
+        public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             expertCount = try c.decode(Int.self, forKey: .expertCount)
             expertsUsed = try c.decode(Int.self, forKey: .expertsUsed)
@@ -441,7 +441,7 @@ public struct GGUFModelConfig: Codable, Equatable, Sendable {
         case ropeAttentionFactor, ropeOriginalContext, qkvClamp, unitQKNorm, rotation
     }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         architecture = try c.decode(String.self, forKey: .architecture)
         family = try c.decode(Family.self, forKey: .family)

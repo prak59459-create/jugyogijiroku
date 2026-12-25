@@ -1,6 +1,5 @@
 import Foundation
 import ImageIO
-import MinutesEngine
 import Observation
 
 /// 授業に付けた、板書やプリントの写真、PDF、手書き

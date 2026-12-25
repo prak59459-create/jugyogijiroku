@@ -5,7 +5,7 @@
 #
 # usage: Tests/ci/check_metal.sh STD...   (例: metal3.2 metal4.0)
 set -u
-source=Minutes.swiftpm/Sources/Engine/GGUF
+source=Minutes.swiftpm/Engine/GGUF
 work="${RUNNER_TEMP:-/tmp}/metal-check"
 mkdir -p "$work"
 python3 Tests/ci/metal_source.py "$source" "$work/shaders.metal" || exit 1

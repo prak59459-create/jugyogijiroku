@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 extension DispatchQueue {
     /// 終わるまで待たされる仕事を、この列で行う。

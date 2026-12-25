@@ -58,7 +58,7 @@ public enum HaasMath {
     }
 
     /// rows × columns の範囲を写す。stride は、行の始まりから次の行の始まりまでの数。
-    static func copy(_ a: In, stride: Int, into out: Out, stride outStride: Int, rows: Int, columns: Int) {
+    public static func copy(_ a: In, stride: Int, into out: Out, stride outStride: Int, rows: Int, columns: Int) {
         guard rows > 0, columns > 0 else { return }
         #if canImport(Accelerate)
         vDSP_mmov(a, out, vDSP_Length(columns), vDSP_Length(rows), vDSP_Length(stride), vDSP_Length(outStride))

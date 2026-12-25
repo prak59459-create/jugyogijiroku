@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// 数式の書き方。「a/b」を分数に、「√x」をルートにして、教科書のように並べるための区切り。
 public enum MathLayout {

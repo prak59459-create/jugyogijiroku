@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// この iPad で重い処理をした時の記録。かかった時間から残り時間を見積もり、最後まで動かなかった時は、次から軽いやり方に変える。
 /// iPad ごとに違うので、アプリの外には写さない。

@@ -1,6 +1,5 @@
 import Foundation
 import MinutesCore
-import MinutesEngine
 import Observation
 
 /// 端末内の AI のモデルを、ダウンロードして使える形に変える。

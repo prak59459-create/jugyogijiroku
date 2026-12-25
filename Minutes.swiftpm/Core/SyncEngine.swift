@@ -21,7 +21,7 @@ public struct RemoteChange: Decodable, Sendable {
         case id, kind, data, version, seq, deleteRequested, deleted, byAI
     }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         id = try fields.decode(String.self, forKey: .id)
         kind = try fields.decode(RecordKind.self, forKey: .kind)

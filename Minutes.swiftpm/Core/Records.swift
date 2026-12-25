@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// 今ある授業から数える、続いた日数、よく出た言葉、先生の口ぐせ
 public enum Records {

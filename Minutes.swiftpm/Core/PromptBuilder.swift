@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 public struct Prompt: Equatable {
     public var system: String

@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// 議事録の長さ
 public enum MinutesLength: String, Codable, CaseIterable, Identifiable, Sendable {
