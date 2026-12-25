@@ -18,16 +18,16 @@ public struct StudyView: View {
             LookList {
                 Section {
                     NavigationLink { ReviewSession(cards: due) } label: {
-                        LabeledContent("今日の復習", value: "\(due.count)枚")
+                        LabeledContent { Text("\(due.count)枚") } label: { LookLabel("今日の復習", icon: "rectangle.stack") }
                     }
                     .disabled(due.isEmpty)
                     NavigationLink { QuizSetup() } label: { LookLabel("4択の小テスト", icon: "list.bullet.rectangle") }
                         .disabled(cards.count < 4)
                     NavigationLink { ReviewSession(cards: wrong) } label: {
-                        LabeledContent("間違えた問題だけ", value: "\(wrong.count)枚")
+                        LabeledContent { Text("\(wrong.count)枚") } label: { LookLabel("間違えた問題だけ", icon: "xmark.circle") }
                     }
                     .disabled(wrong.isEmpty)
-                    LookStepper("新しいカードは1日\(model.settings.newCards)枚まで", value: $model.settings.newCards, in: 5...100, step: 5)
+                    LookStepper("新しいカードは1日\(model.settings.newCards)枚まで", icon: "sparkles", value: $model.settings.newCards, in: 5...100, step: 5)
                 } header: {
                     LookCaption("覚える")
                 } footer: {

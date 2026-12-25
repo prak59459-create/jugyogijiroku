@@ -23,7 +23,7 @@ struct NeedleMeter: View {
             let zoom = place.size.width / 240, isHot = isRunning && level > 0.92, name: String = kind == .average ? "VU" : "PEAK"
             ZStack {
                 ArtImage("vu.face")
-                Text(name).font(Look.shared.font(13 * zoom)).kerning(1.2 * zoom).foregroundStyle(Paper.named("dialInk"))
+                Text(name).font(Look.shared.wide(13 * zoom)).kerning(1.2 * zoom).foregroundStyle(Paper.named("dialInk"))
                     .position(x: 120 * zoom, y: 86 * zoom)
                 if kind == .peak { lamp(isHot).frame(width: 9 * zoom, height: 9 * zoom).position(x: 216 * zoom, y: 56 * zoom) }
                 needle.frame(width: 240 * zoom, height: 132 * zoom)
@@ -306,7 +306,7 @@ struct TapeCourse: View {
         let light: Color = Paper.named("dial")
         return ZStack(alignment: .topLeading) {
             ForEach(0..<6, id: \.self) { index in
-                Text("\(minutes * index / 5)").font(Look.shared.font(9.5)).foregroundStyle(light.opacity(0.75)).fixedSize()
+                Text("\(minutes * index / 5)").font(Look.shared.wide(9.5)).foregroundStyle(light.opacity(0.75)).fixedSize()
                     .position(x: width * CGFloat(index) / 5, y: 9)
             }
         }

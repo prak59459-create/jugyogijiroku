@@ -51,11 +51,11 @@ struct Cassette: View {
         let dark: Color = Paper.named("dark")
         return VStack(spacing: 2 * zoom) {
             HStack(spacing: 8 * zoom) {
-                Text(side).font(Look.shared.font(17 * zoom)).foregroundStyle(Paper.named("paper"))
+                Text(side).font(Look.shared.wide(17 * zoom)).foregroundStyle(Paper.named("paper"))
                     .frame(width: 24 * zoom, height: 24 * zoom).background(dark, in: .rect(cornerRadius: 4 * zoom))
                 Text(title).font(Look.shared.pop(19.5 * zoom)).minimumScaleFactor(0.5)
                 Spacer(minLength: 0)
-                Text(length).font(Look.shared.font(11 * zoom)).fixedSize()
+                Text(length).font(Look.shared.wide(11 * zoom)).fixedSize()
             }
             .lineLimit(1).foregroundStyle(dark)
             .frame(height: 25 * zoom)

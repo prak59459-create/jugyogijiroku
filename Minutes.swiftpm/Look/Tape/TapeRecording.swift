@@ -113,7 +113,7 @@ struct TapeDeck<Counter: View>: View {
     private func counterBox(_ size: CGSize) -> some View {
         let isLong = text.count > 5
         return VStack(spacing: 7) {
-            Text("TAPE COUNTER").font(Look.shared.font(9)).kerning(1.6).foregroundStyle(Paper.named("dial")).accessibilityHidden(true)
+            Text("TAPE COUNTER").font(Look.shared.wide(9)).kerning(1.6).foregroundStyle(Paper.named("dial")).accessibilityHidden(true)
             counter(isLong ? CGSize(width: size.width * 0.66, height: size.height * 0.72) : size)
         }
         .dynamicTypeSize(.large)
@@ -164,7 +164,7 @@ struct TapeMark: View {
 
     @ViewBuilder private var number: some View {
         if count > 0 {
-            Text("\(count)").font(Look.shared.font(16)).monospacedDigit().foregroundStyle(Paper.named("lampOn")).contentTransition(.numericText())
+            Text("\(count)").font(Look.shared.wide(16)).monospacedDigit().foregroundStyle(Paper.named("lampOn")).contentTransition(.numericText())
                 .padding(.horizontal, 8).frame(minWidth: 31, minHeight: 31)
                 .background(Paper.named("deckDark"), in: .capsule)
                 .animation(.spring(duration: 0.3), value: count)

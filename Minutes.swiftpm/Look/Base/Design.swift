@@ -43,6 +43,9 @@ public enum Design: String, CaseIterable, Codable, Sendable, Identifiable {
         case .ink: "YujiSyuku-Regular"
         }
     }
+
+    /// 小さい字に使う字体。見出しの字体が太すぎて、小さくするとつぶれるデザインだけにある。
+    var smallFontName: String? { self == .tape ? "MochiyPopOne-Regular" : nil }
 }
 
 /// 昼の色で見るか、夜の色で見るか

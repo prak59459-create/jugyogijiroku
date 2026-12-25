@@ -119,7 +119,7 @@ struct TapeLessons: View {
     private func half(_ side: String, _ name: String, _ items: [LessonItem]) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Text(side).font(Look.shared.font(16)).foregroundStyle(Paper.named("onLabel"))
+                Text(side).font(Look.shared.wide(16)).foregroundStyle(Paper.named("onLabel"))
                     .padding(.horizontal, 9).background(Paper.named("label"), in: .rect(cornerRadius: 4))
                     .accessibilityLabel(side + "面")
                 Text(name).font(Look.shared.pop(16)).foregroundStyle(Paper.ink)
@@ -184,7 +184,7 @@ private struct TapeLesson: View {
 
     /// 曲の番号。科目の色の丸に、白い数字。
     private var number: some View {
-        Text(item.number.map { String($0) } ?? "–").font(Look.shared.font(17)).foregroundStyle(Paper.card)
+        Text(item.number.map { String($0) } ?? "–").font(Look.shared.wide(17)).foregroundStyle(Paper.card)
             .frame(width: 33, height: 33).background(item.color, in: .circle)
             .opacity(item.isOver && !item.isNow ? 0.72 : 1)
             .accessibilityLabel(item.number.map { "\($0)時間目" } ?? "時間外")

@@ -1,8 +1,8 @@
 // design/*.js の絵と色を、アプリが読む Swift の文字列にする。使い方: node design/export.mjs
-import fs from 'fs'; import path from 'path'; import { pathToFileURL } from 'url';
+import fs from 'fs'; import path from 'path'; import { pathToFileURL } from 'url'; import { isPath, shorter } from './path.js';
 const here = path.dirname(new URL(import.meta.url).pathname), out = path.join(here, '../Minutes.swiftpm/Look/Art');
 const designs = ['note', 'board', 'station', 'stars', 'tape', 'ink'].filter((n) => fs.existsSync(path.join(here, n + '.js')));
-const tidy = (v) => typeof v === 'number' ? +v.toFixed(3) : typeof v === 'string' && /^[Mm]/.test(v) && /\d/.test(v) ? v.replace(/-?\d*\.\d+/g, (n) => String(+(+n).toFixed(1))).replace(/\s*,\s*/g, ' ').replace(/ -/g, '-').replace(/ ?([A-Za-z]) ?/g, '$1') : Array.isArray(v) ? v.map(tidy) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => [k, tidy(x)])) : v;
+const tidy = (v) => typeof v === 'number' ? +v.toFixed(3) : typeof v === 'string' && isPath(v) ? shorter(v) : Array.isArray(v) ? v.map(tidy) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => [k, tidy(x)])) : v;
 for (const name of [...designs]) {
   const d = await import(pathToFileURL(path.join(here, name + '.js')));
   // 描いている途中のデザインは、まだアプリに入れない

@@ -7,13 +7,13 @@ export function points(d, step = 1) {
   const curve = (f, size) => { const n = Math.max(2, Math.ceil(size / step)); for (let k = 1; k <= n; k++) { const [x, y] = f(k / n); add(x, y); } };
   while (i < words.length) {
     if (/[A-Za-z]/.test(words[i])) cmd = words[i++];
-    const x0 = cx, y0 = cy;
-    if (cmd === 'M') { add(num(), num()); cmd = 'L'; }
-    else if (cmd === 'L') { const x = num(), y = num(); curve((t) => [x0 + (x - x0) * t, y0 + (y - y0) * t], Math.hypot(x - x0, y - y0)); }
-    else if (cmd === 'H') { const x = num(); curve((t) => [x0 + (x - x0) * t, y0], Math.abs(x - x0)); }
-    else if (cmd === 'V') { const y = num(); curve((t) => [x0, y0 + (y - y0) * t], Math.abs(y - y0)); }
-    else if (cmd === 'Q') { const ax = num(), ay = num(), x = num(), y = num(); curve((t) => { const u = 1 - t; return [u * u * x0 + 2 * u * t * ax + t * t * x, u * u * y0 + 2 * u * t * ay + t * t * y]; }, Math.hypot(ax - x0, ay - y0) + Math.hypot(x - ax, y - ay)); }
-    else if (cmd === 'C') { const ax = num(), ay = num(), bx = num(), by = num(), x = num(), y = num(); curve((t) => { const u = 1 - t; return [u * u * u * x0 + 3 * u * u * t * ax + 3 * u * t * t * bx + t * t * t * x, u * u * u * y0 + 3 * u * u * t * ay + 3 * u * t * t * by + t * t * t * y]; }, Math.hypot(ax - x0, ay - y0) + Math.hypot(bx - ax, by - ay) + Math.hypot(x - bx, y - by)); }
+    const x0 = cx, y0 = cy, low = cmd > 'Z', big = cmd.toUpperCase(), across = () => num() + (low ? x0 : 0), down = () => num() + (low ? y0 : 0);
+    if (big === 'M') { add(across(), down()); cmd = low ? 'l' : 'L'; }
+    else if (big === 'L') { const x = across(), y = down(); curve((t) => [x0 + (x - x0) * t, y0 + (y - y0) * t], Math.hypot(x - x0, y - y0)); }
+    else if (big === 'H') { const x = across(); curve((t) => [x0 + (x - x0) * t, y0], Math.abs(x - x0)); }
+    else if (big === 'V') { const y = down(); curve((t) => [x0, y0 + (y - y0) * t], Math.abs(y - y0)); }
+    else if (big === 'Q') { const ax = across(), ay = down(), x = across(), y = down(); curve((t) => { const u = 1 - t; return [u * u * x0 + 2 * u * t * ax + t * t * x, u * u * y0 + 2 * u * t * ay + t * t * y]; }, Math.hypot(ax - x0, ay - y0) + Math.hypot(x - ax, y - ay)); }
+    else if (big === 'C') { const ax = across(), ay = down(), bx = across(), by = down(), x = across(), y = down(); curve((t) => { const u = 1 - t; return [u * u * u * x0 + 3 * u * u * t * ax + 3 * u * t * t * bx + t * t * t * x, u * u * u * y0 + 3 * u * u * t * ay + 3 * u * t * t * by + t * t * t * y]; }, Math.hypot(ax - x0, ay - y0) + Math.hypot(bx - ax, by - ay) + Math.hypot(x - bx, y - by)); }
     else throw new Error('読めない線: ' + cmd);
   }
   return list;

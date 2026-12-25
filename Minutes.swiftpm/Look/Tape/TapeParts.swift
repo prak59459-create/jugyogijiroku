@@ -1,11 +1,18 @@
 import SwiftUI
 
 extension Look {
-    /// 小さい字に使う、丸くて太い字体。まだ受け取っていなければ、題の字体。
+    /// 丸くて太い字体。題より小さい字は、いつもこれになる。題くらい大きい字にも使う時は、これを呼ぶ。
     func pop(_ size: CGFloat, relativeTo style: Font.TextStyle = .body) -> Font {
         _ = fontCount
         guard Look.has("MochiyPopOne-Regular") else { return font(size, relativeTo: style) }
         return Font.custom("MochiyPopOne-Regular", size: size, relativeTo: style)
+    }
+
+    /// 横に広い字体。小さくしても読める、英字と数字に使う。
+    func wide(_ size: CGFloat) -> Font {
+        _ = fontCount
+        guard Look.has("DelaGothicOne-Regular") else { return font(size) }
+        return Font.custom("DelaGothicOne-Regular", size: size, relativeTo: .body)
     }
 }
 
@@ -84,12 +91,11 @@ private struct Slash: Shape {
 /// ざらっとしたプラスチックの地に、右の下から、太いしまが曲がってのびる
 struct TapeBackdrop: View {
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            Paper.page
-            Grain(name: "paper", tint: "plasticEdge", scale: 1).opacity(Look.shared.isNight ? 0.2 : 0.4)
-            ArtImage("room").frame(width: 900, height: 640)
-        }
-        .clipped()
+        // 大きな絵は、地の大きさを変えないように、上に重ねる
+        Paper.page
+            .overlay { Grain(name: "paper", tint: "plasticEdge", scale: 1).opacity(Look.shared.isNight ? 0.2 : 0.4) }
+            .overlay(alignment: .bottomTrailing) { ArtImage("room").frame(width: 900, height: 640) }
+            .clipped()
     }
 }
 

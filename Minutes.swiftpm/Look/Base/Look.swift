@@ -76,17 +76,23 @@ public final class Look {
     /// そのデザインの、見出しの字体。まだ受け取っていなければ、iPad の字体。
     public func font(_ size: CGFloat, relativeTo style: Font.TextStyle = .body, of design: Design? = nil) -> Font {
         _ = fontCount
-        let design = design ?? self.design
-        guard Look.has(design.fontName) else { return Font.system(size: size, weight: .bold, design: design.plainDesign == .serif ? .serif : .rounded) }
-        return Font.custom(design.fontName, size: size, relativeTo: style)
+        let design = design ?? self.design, name: String = Look.name(design, size)
+        guard Look.has(name) else { return Font.system(size: size, weight: .bold, design: design.plainDesign == .serif ? .serif : .rounded) }
+        return Font.custom(name, size: size, relativeTo: style)
     }
 
     #if canImport(UIKit)
     /// UIKit の部品に使う、見出しの字体。まだ受け取っていなければ nil。
     public func uiFont(_ size: CGFloat, relativeTo style: UIFont.TextStyle) -> UIFont? {
-        UIFont(name: design.fontName, size: size).map { UIFontMetrics(forTextStyle: style).scaledFont(for: $0) }
+        UIFont(name: Look.name(design, size), size: size).map { UIFontMetrics(forTextStyle: style).scaledFont(for: $0) }
     }
     #endif
+
+    /// その大きさに使う字体。小さい字のための字体があれば、それを使う。
+    private static func name(_ design: Design, _ size: CGFloat) -> String {
+        guard size < 26, let small = design.smallFontName, has(small) else { return design.fontName }
+        return small
+    }
 
     /// 調べ終わった字体
     private static var known: [String: Bool] = [:]
