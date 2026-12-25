@@ -80,7 +80,7 @@ struct ArtPainter {
         let rule: CGPathFillRule = isEvenOdd ? .evenOdd : .winding
         let stops: [Art.Paint.Stop]
         switch paint {
-        case .color("cut"):
+        case .color(let name) where name == "cut" || supplies.isStencil && name.hasPrefix("on"):
             // 看板の絵のように、下に塗った形を切り抜く
             context.saveGState()
             context.setBlendMode(.destinationOut)

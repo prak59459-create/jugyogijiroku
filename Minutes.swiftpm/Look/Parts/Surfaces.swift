@@ -9,6 +9,7 @@ public struct Backdrop: View {
             switch Look.shared.design {
             case .board: BoardBackdrop()
             case .note: NoteBackdrop()
+            case .station: StationBackdrop()
             default: Paper.page
             }
         }
@@ -52,6 +53,7 @@ private struct CardStyle: ViewModifier {
         switch Look.shared.design {
         case .board: content.background(Paper.card.opacity(0.45)).chalkBox(Paper.faint, seed: seed)
         case .note: content.modifier(NoteCard(seed: seed))
+        case .station: content.modifier(StationCard())
         default: content.background(Paper.card, in: .rect(cornerRadius: 14))
         }
     }
@@ -71,6 +73,7 @@ private struct BarStyle: ViewModifier {
         switch Look.shared.design {
         case .board: Paper.card.overlay(alignment: inner) { BoardRule(isThick: true, seed: 401).padding(.horizontal, 10) }
         case .note: NoteBar(edge: edge)
+        case .station: StationBar(edge: edge)
         default: Paper.card.overlay(alignment: inner) { Paper.rule.frame(height: 1) }
         }
     }
@@ -83,6 +86,7 @@ private struct NoticeStyle: ViewModifier {
         switch Look.shared.design {
         case .board: content.padding(16).modifier(BoardPaper(seed: seed))
         case .note: content.padding(16).modifier(NoteNotice(seed: seed))
+        case .station: content.padding(16).modifier(StationNotice(seed: seed))
         default: content.padding(16).background(Paper.card, in: .rect(cornerRadius: 14))
         }
     }
@@ -109,6 +113,7 @@ public struct LookTitle: View {
             switch Look.shared.design {
             case .board: BoardTitle(text: text, size: size, style: style)
             case .note: NoteTitle(text: text, level: level, size: size, style: style)
+            case .station: StationTitle(text: text, level: level, size: size, style: style)
             default: Text(text).font(Look.shared.font(size, relativeTo: style)).foregroundStyle(Paper.ink)
             }
         }
@@ -128,6 +133,7 @@ public struct LookCheck: View {
         switch Look.shared.design {
         case .board: BoardCheck(isOn: isOn)
         case .note: NoteCheck(isOn: isOn)
+        case .station: StationCheck(isOn: isOn)
         default: Image(systemName: isOn ? "checkmark.circle.fill" : "circle").foregroundStyle(isOn ? Paper.accent : Paper.faint)
         }
     }

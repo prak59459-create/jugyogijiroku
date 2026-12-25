@@ -90,7 +90,7 @@ private struct TodayLessons: View {
         return LessonItem(
             id: "slot-\(slot.id)", number: slot.period.number, subject: slot.subject,
             icon: SubjectLabel.icon(of: slot.subject, in: model.settings.templates), color: SubjectLabel.color(of: slot.subject, in: model.settings.templates),
-            time: slot.period.label, place: places.filter { !$0.isEmpty }.joined(separator: "　"),
+            time: slot.period.label, start: start, end: end, place: places.filter { !$0.isEmpty }.joined(separator: "　"),
             progress: isNow ? min(max(ratio, 0), 1) : nil, left: isNow ? max(end - minutes, 0) : nil,
             isOver: end <= minutes, hasMinutes: entries.contains { !$0.title.isEmpty }, records: entries.map { record($0) })
     }

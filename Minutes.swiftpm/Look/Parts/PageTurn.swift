@@ -25,6 +25,8 @@ public enum PageTurn {
         switch Look.shared.design {
         case .board: wipe(page, old, forward: forward)
         case .note: turn(page, old, on: place, forward: forward)
+        case .station:
+            if let train = StationPass.run(page, old, on: place, forward: forward) { leftovers.append(train) } else { old.removeFromSuperview() }
         default:
             page.alpha = 0
             UIView.animate(withDuration: 0.2) { page.alpha = 1 } completion: { _ in old.removeFromSuperview() }

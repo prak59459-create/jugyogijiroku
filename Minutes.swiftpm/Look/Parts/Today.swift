@@ -22,6 +22,9 @@ public struct LessonItem: Identifiable {
     public var icon: String?
     public var color: Color
     public var time: String
+    /// 始まりと終わり（0 時からの分）
+    public var start: Int?
+    public var end: Int?
     public var place: String
     /// 授業中なら、どこまで進んだか（0 から 1）と、残りの分
     public var progress: Double?
@@ -34,7 +37,7 @@ public struct LessonItem: Identifiable {
     public var records: [Record]
 
     public init(
-        id: String, number: Int?, subject: String, icon: String?, color: Color, time: String, place: String,
+        id: String, number: Int?, subject: String, icon: String?, color: Color, time: String, start: Int? = nil, end: Int? = nil, place: String,
         progress: Double? = nil, left: Int? = nil, isOver: Bool = false, hasMinutes: Bool = false, isPlanned: Bool = true, records: [Record] = []
     ) {
         self.id = id
@@ -43,6 +46,8 @@ public struct LessonItem: Identifiable {
         self.icon = icon
         self.color = color
         self.time = time
+        self.start = start
+        self.end = end
         self.place = place
         self.progress = progress
         self.left = left
@@ -122,6 +127,7 @@ public struct TodayFrame<Badge: View, Notices: View, Lessons: View, Tools: View,
         switch Look.shared.design {
         case .board: BoardToday(frame: self)
         case .note: NoteToday(frame: self)
+        case .station: StationToday(frame: self)
         default: plain
         }
     }
@@ -192,6 +198,7 @@ public struct LessonTable: View {
         switch Look.shared.design {
         case .board: BoardLessons(table: self)
         case .note: NoteLessons(table: self)
+        case .station: StationLessons(table: self)
         default:
             VStack(spacing: 0) {
                 ForEach(items) { item in
@@ -214,7 +221,7 @@ public struct LessonTable: View {
         }
     }
 
-    func recordLinks(_ item: LessonItem, font: Font, alignment: HorizontalAlignment = .leading, lines: Int = 2) -> some View {
+    func recordLinks(_ item: LessonItem, font: Font, alignment: HorizontalAlignment = .leading, lines: Int = 2, color: Color = Paper.pen) -> some View {
         VStack(alignment: alignment, spacing: 2) {
             ForEach(item.records) { entry in
                 Button { open(entry.id) } label: {
@@ -222,7 +229,7 @@ public struct LessonTable: View {
                         .padding(.vertical, 6).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Paper.pen)
+                .foregroundStyle(color)
                 .padding(.vertical, -4)
             }
         }

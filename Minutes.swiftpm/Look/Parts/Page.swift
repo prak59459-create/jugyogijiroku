@@ -3,14 +3,20 @@ import SwiftUI
 /// 議事録の中の、項目の見出し
 public struct LookHeading: View {
     var text: String
+    /// 左に LookMargin の線がある所
+    var isOnMargin: Bool
 
-    public init(_ text: String) { self.text = text }
+    public init(_ text: String, isOnMargin: Bool = false) {
+        self.text = text
+        self.isOnMargin = isOnMargin
+    }
 
     public var body: some View {
         Group {
             switch Look.shared.design {
             case .board: BoardHeading(text: text)
             case .note: NoteHeading(text: text)
+            case .station: StationHeading(text: text, isOnLine: isOnMargin)
             default: Text(text).font(Look.shared.font(20, relativeTo: .title3))
             }
         }
@@ -31,6 +37,7 @@ public struct LookMargin: View {
                 Chalk { rect in [ChalkStroke(path: Rough.line(CGPoint(x: rect.midX, y: rect.minY), CGPoint(x: rect.midX, y: rect.maxY), 61), color: Paper.margin, width: 2.4)] }
                     .frame(width: 2)
             case .note: NoteMarginLine()
+            case .station: StationMarginLine()
             default: Rectangle().fill(Paper.margin).frame(width: 1.5)
             }
         }
@@ -59,6 +66,7 @@ public struct LookStreak: View {
                 Text("\(days)日続けて録音").font(Look.shared.font(17)).foregroundStyle(Paper.faint)
             }
             .contentShape(.rect)
+        case .station: StationStreak(days: days)
         default:
             Label("\(days)日", systemImage: "flame.fill").foregroundStyle(Paper.accent)
         }
@@ -102,6 +110,7 @@ private struct LookProgressLine: View {
                 }
                 .frame(height: 10)
             case .note where surface == .page: NotePencilBar(ratio: ratio)
+            case .station where surface == .page: StationProgress(ratio: ratio)
             default:
                 GeometryReader { place in
                     Capsule().fill(Paper.rule).overlay(alignment: .leading) {

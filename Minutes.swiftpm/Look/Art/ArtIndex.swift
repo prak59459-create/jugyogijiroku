@@ -5,5 +5,6 @@ extension ArtBook {
     static let all: [String: (colors: String, scenes: [String: String])] = [
         "note": (NoteArt.colors, NoteArt.scenes),
         "board": (BoardArt.colors, BoardArt.scenes),
+        "station": (StationArt.colors, StationArt.scenes),
     ]
 }

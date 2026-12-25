@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// 部品を置く所。黒板に貼った紙の上では、字と絵を濃い色にする。sticky は、色の付いた紙。
+/// 部品を置く所。黒板に貼った紙の上では、字と絵を濃い色にする。sticky は、色の付いた紙。plate は、昼でも濃い色の看板。
 enum LookSurface {
-    case page, paper, sticky
+    case page, paper, sticky, plate
 }
 
 private struct SurfaceKey: EnvironmentKey {
@@ -42,6 +42,7 @@ private struct FaintStyle: ViewModifier {
         case .page: Paper.faint
         case .paper: Color(red: 0.36, green: 0.37, blue: 0.40)
         case .sticky: Paper.ink.opacity(0.82)
+        case .plate: Paper.named("plateFaint")
         }
     }
 }
@@ -74,6 +75,8 @@ public struct LookIcon: View {
             color.mask { ArtImage(stencil: art) }
         } else if surface == .paper {
             Color(red: 0.16, green: 0.18, blue: 0.19).mask { ArtImage(stencil: art) }
+        } else if surface == .plate {
+            Paper.named("onPlate").mask { ArtImage(stencil: art) }
         } else {
             ArtImage(art)
         }

@@ -15,6 +15,7 @@ struct PageTests {
         look.isStill = true
         look.isPicture = true
         for design in Design.allCases where !Look.has(design.fontName) { look.add(font: ArtRoom.root.appending(path: "Parts/\(design.fontFile)")) }
+        if !Look.has("DotGothic16-Regular") { look.add(font: ArtRoom.root.appending(path: "Parts/font-dots.ttf")) }
     }
 
     @Test func drawsPages() throws {
@@ -46,15 +47,16 @@ struct PageTests {
 }
 
 /// 見本の中身
+@MainActor
 enum Sample {
-    static let lessons: [LessonItem] = [
-        LessonItem(id: "1", number: 1, subject: "国語", icon: "character.book.closed.ja", color: .red, time: "8:45–9:35", place: "3年2組", isOver: true, hasMinutes: true, records: [.init(id: "a", title: "「故郷」の人物の変化", icon: "doc.text")]),
-        LessonItem(id: "2", number: 2, subject: "理科", icon: "flask", color: .green, time: "9:45–10:35", place: "第1理科室", isOver: true, hasMinutes: true, records: [.init(id: "b", title: "光の性質", icon: "doc.text")]),
-        LessonItem(id: "3", number: 3, subject: "数学", icon: "function", color: .blue, time: "10:45–11:35", place: "3年2組", progress: 0.14, left: 43),
-        LessonItem(id: "4", number: 4, subject: "英語", icon: "textformat.abc", color: .purple, time: "11:45–12:35", place: "3年2組"),
-        LessonItem(id: "5", number: 5, subject: "社会", icon: "globe.asia.australia", color: .orange, time: "13:20–14:10", place: "3年2組"),
-        LessonItem(id: "6", number: 6, subject: "情報", icon: "desktopcomputer", color: .teal, time: "14:20–15:10", place: "PC室"),
-    ]
+    static var lessons: [LessonItem] { [
+        LessonItem(id: "1", number: 1, subject: "国語", icon: "character.book.closed.ja", color: Paper.named("red"), time: "8:45–9:35", start: 525, end: 575, place: "3年2組", isOver: true, hasMinutes: true, records: [.init(id: "a", title: "「故郷」の人物の変化", icon: "doc.text")]),
+        LessonItem(id: "2", number: 2, subject: "理科", icon: "flask", color: Paper.named("green"), time: "9:45–10:35", start: 585, end: 635, place: "第1理科室", isOver: true, hasMinutes: true, records: [.init(id: "b", title: "光の性質", icon: "doc.text")]),
+        LessonItem(id: "3", number: 3, subject: "数学", icon: "function", color: Paper.named("blue"), time: "10:45–11:35", start: 645, end: 695, place: "3年2組", progress: 0.14, left: 43),
+        LessonItem(id: "4", number: 4, subject: "英語", icon: "textformat.abc", color: Paper.named("purple"), time: "11:45–12:35", start: 705, end: 755, place: "3年2組"),
+        LessonItem(id: "5", number: 5, subject: "社会", icon: "globe.asia.australia", color: Paper.named("orange"), time: "13:20–14:10", start: 800, end: 850, place: "3年2組"),
+        LessonItem(id: "6", number: 6, subject: "情報", icon: "desktopcomputer", color: Paper.named("teal"), time: "14:20–15:10", start: 860, end: 910, place: "PC室"),
+    ] }
 
     struct Strip: View {
         var selected: String

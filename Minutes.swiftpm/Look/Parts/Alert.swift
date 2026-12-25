@@ -27,6 +27,14 @@ public struct LookAlert: View {
                         .shadow(color: .black.opacity(0.14), radius: 1.5, y: 1.5)
                 }
                 .rotationEffect(.degrees(-0.35))
+        case .station:
+            // 運行情報の、光る案内板
+            let light: Color = Paper.named(color == "record" ? "ledRed" : "led")
+            Label { Text(text).fixedSize(horizontal: false, vertical: true) } icon: { LookIcon(icon, color: light) }
+                .font(Look.shared.dots(19, relativeTo: .headline)).foregroundStyle(light)
+                .padding(.horizontal, 16).padding(.vertical, 13)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background { StationLED(radius: 7).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Paper.named("steelDark"), lineWidth: 2) } }
         default:
             label(LookIcon(icon, color: Paper.named(color))).background(Paper.named(color).opacity(0.15), in: .rect(cornerRadius: 14))
         }

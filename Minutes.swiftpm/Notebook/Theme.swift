@@ -160,7 +160,7 @@ public struct Notice<Actions: View>: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             LookLabel(title, icon: icon).font(Look.shared.font(18, relativeTo: .headline))
-            if !message.isEmpty { Text(message).font(.look(.subheadline)).lookFaint() }
+            if !message.isEmpty { Text(message).font(.look(.subheadline)).lookFaint().fixedSize(horizontal: false, vertical: true) }
             WrapLayout { actions }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

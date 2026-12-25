@@ -9,7 +9,7 @@ export const colors = {
     red: '#D0142C', blue: '#0071BC', green: '#00863C', orange: '#D8500F', purple: '#84389C', teal: '#007F8A', brown: '#8A5A2C', pink: '#CF2F73', indigo: '#2A489C', mint: '#1F8768', yellow: '#F2B500',
     important: '#FFD200', exam: '#C8102E', homework: '#0062A8', unclear: '#7A2F96',
     spot: '#009260', hlSign: '#FFD200', dark: '#171C20', onMark: '#FFFFFF', sign: '#FFD200', onSign: '#171C20', plate: '#23292E', plateLight: '#39424A', plateDark: '#14181B', onPlate: '#FFFFFF', plateFaint: '#AEB9C1',
-    led: '#FFB02E', ledRed: '#FF5F52', ledGreen: '#79E08A', ledDim: '#3B3225', ledBack: '#14171A',
+    led: '#FFB02E', ledRed: '#FF5F52', ledGreen: '#79E08A', ledBlue: '#8FD0FF', ledDim: '#3B3225', ledBack: '#14171A',
     body: '#F8FAFB', bodyShade: '#CBD5DB', bodyDark: '#93A1AA', glass: '#26343D', glassLight: '#5E7F92', line: '#00915F', lineLight: '#14A874', lineDark: '#006644', lamp: '#FFF3C4', lampDim: '#D9D2B4',
     steel: '#98A5AD', steelLight: '#E2E9ED', steelDark: '#55626B', tie: '#6A5645', tieDark: '#4B3B2E', tactile: '#F2BD1D', tactileDark: '#C4900B', concrete: '#C4CCD0', concreteDark: '#9AA6AD', white: '#FFFFFF', shade: '#0C1418', stand: '#23292E', standLight: '#4A555E', wall: '#D9E4E8', wallDark: '#B9C9D0', skyLow: '#F3F7F4', sun: '#FFE9A8', city: '#4D6B7C', cityFar: '#A9C2CE', grout: '#F6F8F9', cityLit: '#FFE7A0', ground: '#7C8F78', groundLight: '#98AB90', flapTop: '#4B565F', flapMid: '#333C43', flapLow: '#262D33', flapEnd: '#1B2125', cityShade: '#3C5767', cityDim: '#5F7D8F', cityRed: '#D9695C', tree: '#5B8A62', treeDark: '#467250', wire: '#5B6B75', signBack: '#FFFFFF', signInk: '#171C20', signal: '#FF3B30', faceW: '#FFFFFF', seatA: '#F08A2C', seatAd: '#C5611A', seatB: '#1F8FD0', seatBd: '#14669B', bird: '#B98A5E', birdDark: '#6E4B30', birdLight: '#F1E3CF', catLine: '#43362C', capLight: '#36487A', goldDark: '#8D6414', cat: '#F3EEE4', catDark: '#8C7A66', cap: '#1F2C4D', gold: '#E2B23C', skin: '#F2A6A0', sky: '#CFE4EE', ticket: '#F9D9CF', ticketInk: '#B4553F', ticketB: '#CFE3EC', ticketC: '#DDE8C6', ticketD: '#E9DCEB',
   },
@@ -19,7 +19,7 @@ export const colors = {
     red: '#FF6B5E', blue: '#55AFF0', green: '#5CCB86', orange: '#FF9857', purple: '#C495E6', teal: '#4CC6CE', brown: '#CFA072', pink: '#FF8AB1', indigo: '#90A5F2', mint: '#77D8B4', yellow: '#FFD648',
     important: '#FFD200', exam: '#FF6B5E', homework: '#55AFF0', unclear: '#C495E6',
     spot: '#FFB637', hlSign: '#FFD200', dark: '#171C20', onMark: '#14181B', sign: '#FFD200', onSign: '#171C20', plate: '#23292E', plateLight: '#3B454D', plateDark: '#101316', onPlate: '#F5F7F8', plateFaint: '#9EABB3',
-    led: '#FFB02E', ledRed: '#FF5F52', ledGreen: '#79E08A', ledDim: '#352D21', ledBack: '#0A0C0E',
+    led: '#FFB02E', ledRed: '#FF5F52', ledGreen: '#79E08A', ledBlue: '#8FD0FF', ledDim: '#352D21', ledBack: '#0A0C0E',
     body: '#DCE3E7', bodyShade: '#A9B5BC', bodyDark: '#74828B', glass: '#1A242B', glassLight: '#48626F', line: '#00915F', lineLight: '#14A874', lineDark: '#00553A', lamp: '#FFF0B8', lampDim: '#A79F7E',
     steel: '#7E8B93', steelLight: '#B9C5CC', steelDark: '#46525A', tie: '#4E4035', tieDark: '#32281F', tactile: '#C99A17', tactileDark: '#8F690A', concrete: '#59646B', concreteDark: '#3C464C', white: '#FFFFFF', shade: '#000000', stand: '#66747D', standLight: '#A3B0B8', wall: '#26343C', wallDark: '#141C21', skyLow: '#33485A', sun: '#F4E7B8', city: '#0E151B', cityFar: '#22323F', grout: '#171C20', cityLit: '#FFCB5C', ground: '#0A0E11', groundLight: '#26333B', flapTop: '#4B565F', flapMid: '#333C43', flapLow: '#262D33', flapEnd: '#1B2125', cityShade: '#080D11', cityDim: '#1D2933', cityRed: '#FF6B5E', tree: '#16261F', treeDark: '#0E1A15', wire: '#2E3A42', signBack: '#1C2329', signInk: '#F5F7F8', signal: '#FF5147', faceW: '#EEF1F2', seatA: '#C76F22', seatAd: '#8F4712', seatB: '#1C78AE', seatBd: '#114E75', bird: '#A67B53', birdDark: '#5B3D27', birdLight: '#D9CAB4', catLine: '#1D1713', capLight: '#46598F', goldDark: '#7A5510', cat: '#EDE7DB', catDark: '#8C7A66', cap: '#2A3A63', gold: '#D9AA3A', skin: '#E79A94', sky: '#16212D', ticket: '#EBC6B9', ticketInk: '#A2452F', ticketB: '#B4CDD9', ticketC: '#C3D0A5', ticketD: '#CDBCD3',
   },
@@ -596,3 +596,8 @@ scenes.express = (() => {
     ...[F(box(470, 246, 118, 26, 4), 'ledBack'), F(disc(486, 259, 7), 'led'), L('M502 254H572M502 264H552', 5, 'led', { cap: 'b' })],
   ] };
 })();
+// 今日の画面の右下の、ホームの端。黄色い線の上に、駅長のねこが座る。
+scenes['platform.end'] = { size: [220, 60], still: 0, nodes: [
+  F('M22 2H220V60H0V16Z', 'concrete'), F('M22 2H220V5H19.500Z', 'white/0.4'), F('M13.500 8.500H220V14.500H5.500Z', 'tactile'), ...Array.from({ length: 22 }, (_, i) => F(disc(17 + i * 9.400, 11.500, 1.700, 1.300), 'tactileDark')),
+  F('M0 17H220V60H0Z', lin(0, 17, 0, 60, 'concreteDark', 'steelDark')), F('M0 17H220V19.500H0Z', 'white/0.22'), L('M44 20V60M104 20V60M164 20V60', 1.200, 'shade/0.16', { cap: 'b' }),
+] };

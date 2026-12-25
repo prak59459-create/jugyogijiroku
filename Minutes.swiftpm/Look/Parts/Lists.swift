@@ -49,6 +49,7 @@ public struct LookCaption: View {
             switch Look.shared.design {
             case .board: BoardCaption(text: text)
             case .note: NoteCaption(text: text)
+            case .station: StationCaption(text: text)
             default: Text(text).font(Look.shared.font(16, relativeTo: .subheadline)).foregroundStyle(Paper.faint)
             }
         }
@@ -77,6 +78,7 @@ public struct LookRow: View {
         switch Look.shared.design {
         case .board: BoardRow(isSelected: isSelected)
         case .note: NoteRow(isSelected: isSelected)
+        case .station: StationRow(isSelected: isSelected)
         default:
             if isSelected { Paper.accent.opacity(0.2) }
             Paper.rule.frame(height: 1)

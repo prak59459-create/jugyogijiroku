@@ -5,12 +5,10 @@ on:
     branches: [claude/keen-noether-qm78co]
 permissions:
   contents: read
-concurrency:
-  group: design-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   art:
     runs-on: macos-26-intel
+    concurrency: { group: art, cancel-in-progress: true }
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
@@ -43,12 +41,15 @@ jobs:
           if-no-files-found: ignore
   check:
     runs-on: macos-26-intel
+    concurrency: { group: check, cancel-in-progress: true }
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - run: python3 Tests/ci/parts.py check
+  # 画面の試験は長いので、次の push が来ても最後まで続ける
   app:
     runs-on: macos-26-intel
+    concurrency: { group: app, cancel-in-progress: false }
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -66,7 +67,7 @@ jobs:
         run: |
           set -o pipefail
           if grep -E "Minutes\.swiftpm/.*\.swift:[0-9]+:[0-9]+: warning:" playground.log | sort -u; then exit 1; fi
-      - run: RECORD=1 DESIGNS="$(cat design/pages.txt)" Tests/ci/screens.sh "$(find build/playground/Build/Products -maxdepth 2 -name '*.app' | head -1)" look
+      - run: RECORD=1 DESIGNS="$(cat design/app.txt)" Tests/ci/screens.sh "$(find build/playground/Build/Products -maxdepth 2 -name '*.app' | head -1)" look
       - uses: actions/upload-artifact@v5
         if: always()
         with:

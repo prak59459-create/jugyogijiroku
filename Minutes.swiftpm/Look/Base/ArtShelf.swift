@@ -36,7 +36,10 @@ enum ArtShelf {
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: scale, y: -scale)
         var supplies = Look.supplies(palette.design, palette)
-        if isStencil { supplies.color = ArtShelf.stencil }
+        if isStencil {
+            supplies.color = ArtShelf.stencil
+            supplies.isStencil = true
+        }
         ArtPainter(supplies: supplies).draw(art, in: context)
         let image = context.makeImage()
         images[key] = image

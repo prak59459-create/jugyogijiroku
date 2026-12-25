@@ -24,6 +24,7 @@ private struct LookButton: View {
         switch Look.shared.design {
         case .board: BoardButton(configuration: configuration, isMain: isMain, color: color)
         case .note: NoteButton(configuration: configuration, isMain: isMain, color: color)
+        case .station: StationButton(configuration: configuration, isMain: isMain, color: color)
         default: PlainButton(configuration: configuration, isMain: isMain, color: color)
         }
     }

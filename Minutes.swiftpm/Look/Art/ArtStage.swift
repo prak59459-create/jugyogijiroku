@@ -10,6 +10,8 @@ struct ArtSupplies {
     /// 模様の名前と色から、並べて使う 1 枚
     var tile: (_ name: String, _ tint: CGColor) -> CGImage?
     var font: (_ name: String, _ size: Double) -> CTFont
+    /// 1 色で塗る時の型紙。塗った形に重ねる色（onSign など）の所は、切り抜く。
+    var isStencil = false
 
     /// 「ink/0.5」のように、名前の後に濃さを書ける
     func paint(_ name: String) -> CGColor {

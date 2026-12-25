@@ -285,7 +285,7 @@ private struct SectionView: View {
         VStack(alignment: .leading, spacing: 0) {
             if !section.heading.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    LookHeading(section.heading)
+                    LookHeading(section.heading, isOnMargin: true)
                     if isSupplement { Text("授業では話されていない内容").font(.look(.caption)).lookFaint() }
                     Spacer(minLength: 0)
                     if context.isRecorded {
@@ -547,7 +547,7 @@ private struct MemoEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                LookHeading(SubjectTemplate.memo)
+                LookHeading(SubjectTemplate.memo, isOnMargin: true)
                 Spacer()
                 // 録音か再生の今の時刻を、メモに付ける
                 if let now {

@@ -57,6 +57,7 @@ public struct RecordingFrame<Header: View, Clock: View, Note: View, Live: View, 
                 NoteRuler(progress: progress).padding(.horizontal, 30).padding(.bottom, 12)
             }
             .background { NoteBinding() }
+            case .station: StationRecording(frame: self)
             default: arranged.padding(24)
             }
         }
