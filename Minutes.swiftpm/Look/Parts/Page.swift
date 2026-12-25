@@ -101,6 +101,7 @@ private struct LookProgressLine: View {
                     ]
                 }
                 .frame(height: 10)
+            case .note where surface == .page: NotePencilBar(ratio: ratio)
             default:
                 GeometryReader { place in
                     Capsule().fill(Paper.rule).overlay(alignment: .leading) {

@@ -19,10 +19,13 @@ import os; os.makedirs('tiles', exist_ok=True)
 n = 256
 rng = np.random.default_rng(7)
 # チョーク: 黒板の細かい凹凸に粉が乗らない所が、点々と抜ける。少し横に流れる。
-grain = blur(noise(n, 1), 0.75) * 0.8 + blur(noise(n, 2), 1.9, 1.3) * 0.75 + blur(noise(n, 3), 7, 4) * 0.35
-save(smooth(grain, -1.35, -0.25), 'chalk', 16)
+# 力のかかり方が場所で変わるので、大きなむらも足す。細かい点の角を丸めておくと、画面で見てもざらざらしない。
+m = 320
+grain = blur(noise(m, 1), 1.2, 1) * 0.85 + blur(noise(m, 2), 2.8, 1.8) * 0.38 + blur(noise(m, 3), 14, 8) * 0.42
+grain = grain / grain.std()
+save(0.1 + 0.9 * smooth(grain, -1.8, 0), 'chalk', 24)
 # うすいチョーク: 力を抜いて塗った所
-save(smooth(grain, -0.15, 1.1) * 0.9, 'chalk-light', 16)
+save(smooth(grain, -0.1, 1.7) * 0.92, 'chalk-light', 24)
 
 # 黒板消しで拭いた跡。手の届く弧に沿って、粉が薄く残る。
 def wipes(n, count, seed):

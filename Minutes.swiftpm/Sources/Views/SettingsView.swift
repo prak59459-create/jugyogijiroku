@@ -246,7 +246,7 @@ private struct RecordingSettings: View {
             }
             Section {
                 Toggle("録音中に文字起こしを表示", isOn: $model.settings.liveTranscription)
-                Stepper("授業の終わりの\(model.settings.stopMargin)分後に止める", value: $model.settings.stopMargin, in: 0...30)
+                LookStepper("授業の終わりの\(model.settings.stopMargin)分後に止める", value: $model.settings.stopMargin, in: 0...30)
                 Toggle("授業が早く終わったら、書くのを休む", isOn: $model.settings.restsWhenQuiet)
             } footer: {
                 Text("時間割にない録音は90分で止まります。授業の終わりが近いのに5分以上声がしない時は、録音を書くのを休み、電池と容量を節約します。また声がしたら、その8秒前から続きを書きます。").lookFoot()
@@ -470,7 +470,7 @@ private struct TemplateEditor: View {
                 Picker("アイコン", selection: icon) {
                     Text("自動").tag(TemplateEditor.automatic)
                     Text("丸だけ").tag("")
-                    ForEach(SubjectIcon.all) { item in Label(item.label, systemImage: item.id).tag(item.id) }
+                    ForEach(SubjectIcon.all) { item in LookLabel(item.label, icon: item.id).tag(item.id) }
                 }
             }
             .pickerStyle(.navigationLink)
@@ -530,9 +530,11 @@ private struct GlossaryEditor: View {
         }
         .navigationTitle("専門用語の辞書")
         .toolbar {
-            Menu("まとめて足す", systemImage: "text.badge.plus") {
-                IconButton("目次や単元の名前から足す", icon: "doc.on.clipboard") { isImporting = true }
-                IconButton("教科書によく出る用語を入れる", icon: "books.vertical") { isChoosingLists = true }
+            Menu {
+                Button("目次や単元の名前から足す", systemImage: "doc.on.clipboard") { isImporting = true }
+                Button("教科書によく出る用語を入れる", systemImage: "books.vertical") { isChoosingLists = true }
+            } label: {
+                ToolIcon("まとめて足す", icon: "text.badge.plus")
             }
         }
         .sheet(isPresented: $isImporting) { TermImport() }

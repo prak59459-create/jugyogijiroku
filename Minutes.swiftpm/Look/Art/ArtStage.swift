@@ -173,7 +173,7 @@ final class ArtStage {
     }
 
     private func draw(_ node: Art.Node, path: CGPath) -> CALayer {
-        let fill = split(node.f), stroke = split(node.st)
+        let place = reach(node, path), fill = split(node.f, in: place), stroke = split(node.st, in: place)
         if fill.layer == nil, stroke.layer == nil {
             let shape = CAShapeLayer()
             shape.path = path
@@ -218,45 +218,63 @@ final class ArtStage {
         }
     }
 
-    private func split(_ paint: Art.Paint?) -> (flat: CGColor?, layer: CALayer?) {
+    /// 模様や移り変わる色を敷く範囲。部品は、枠の外に描いてから動かすこともあるので、形のある所まで広げる。
+    private func reach(_ node: Art.Node, _ path: CGPath) -> CGRect {
+        var box = path.boundingBoxOfPath
+        if path.isRect(nil), box.contains(art.bounds) { return art.bounds }
+        for shape in node.a?["d"]?.v ?? [] { box = box.union(ArtPath.path(shape.text).boundingBoxOfPath) }
+        guard !box.isNull else { return art.bounds }
+        let edge = node.st == nil ? 1 : (node.w ?? 1) + 1
+        return art.bounds.union(box.insetBy(dx: -edge, dy: -edge))
+    }
+
+    private func split(_ paint: Art.Paint?, in place: CGRect) -> (flat: CGColor?, layer: CALayer?) {
         switch paint {
         case nil: return (nil, nil)
         case .color(let name): return (supplies.paint(name), nil)
-        case .tile(let name, let tint, let scale): return (nil, sheet(name, tint, scale))
+        case .tile(let name, let tint, let scale): return (nil, sheet(name, tint, scale, in: place))
         case .linear(let line, let stops):
-            let gradient = square(stops, from: 0)
-            gradient.startPoint = unit(line[0], line[1])
-            gradient.endPoint = unit(line[2], line[3])
+            let gradient = square(stops, from: 0, in: place)
+            gradient.startPoint = unit(line[0], line[1], in: place)
+            gradient.endPoint = unit(line[2], line[3], in: place)
             return (nil, gradient)
         case .radial(let circle, let stops):
-            let gradient = square(stops, from: circle.count > 3 ? circle[3] / circle[2] : 0)
+            let gradient = square(stops, from: circle.count > 3 ? circle[3] / circle[2] : 0, in: place)
             gradient.type = .radial
-            gradient.startPoint = unit(circle[0], circle[1])
-            gradient.endPoint = unit(circle[0] + circle[2], circle[1] + circle[2])
+            gradient.startPoint = unit(circle[0], circle[1], in: place)
+            gradient.endPoint = unit(circle[0] + circle[2], circle[1] + circle[2], in: place)
             return (nil, gradient)
         }
     }
 
     /// 模様を敷きつめた layer。大きな 1 枚を作っておいて、要る所だけ見せる。
-    private func sheet(_ name: String, _ tint: String, _ scale: Double) -> CALayer {
+    private func sheet(_ name: String, _ tint: String, _ scale: Double, in place: CGRect) -> CALayer {
         let layer = CALayer()
-        fill(layer)
+        spread(layer, place)
         guard let wall = ArtTile.wall(name, tint, supplies) else { return layer }
         let width = Double(wall.width) * scale, height = Double(wall.height) * scale
         layer.contents = wall
-        layer.contentsRect = CGRect(x: 0, y: 0, width: min(art.size[0] / width, 1), height: min(art.size[1] / height, 1))
+        layer.contentsRect = CGRect(x: 0, y: 0, width: min(place.width / width, 1), height: min(place.height / height, 1))
         return layer
     }
 
-    /// 移り変わる色は、縦と横の長さが違うと斜めにゆがむので、正方形にして使う
-    private var side: Double { max(art.size[0], art.size[1]) }
-    private func unit(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x / side, y: y / side) }
+    /// 中の座標を変えずに、layer をその範囲に広げる
+    private func spread(_ layer: CALayer, _ place: CGRect) {
+        layer.bounds = place
+        layer.anchorPoint = .zero
+        layer.position = place.origin
+    }
 
-    private func square(_ stops: [Art.Paint.Stop], from inner: Double) -> CAGradientLayer {
+    /// 移り変わる色は、縦と横の長さが違うと斜めにゆがむので、正方形にして使う
+    private func side(_ place: CGRect) -> Double { max(place.width, place.height) }
+
+    private func unit(_ x: Double, _ y: Double, in place: CGRect) -> CGPoint {
+        CGPoint(x: (x - place.minX) / side(place), y: (y - place.minY) / side(place))
+    }
+
+    private func square(_ stops: [Art.Paint.Stop], from inner: Double, in place: CGRect) -> CAGradientLayer {
         let gradient = CAGradientLayer()
-        gradient.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-        gradient.anchorPoint = .zero
-        gradient.position = .zero
+        spread(gradient, CGRect(origin: place.origin, size: CGSize(width: side(place), height: side(place))))
         gradient.colors = stops.map { supplies.paint($0.color) }
         gradient.locations = stops.map { NSNumber(value: inner + (1 - inner) * $0.at) }
         return gradient

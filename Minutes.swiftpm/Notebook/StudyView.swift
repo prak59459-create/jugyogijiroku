@@ -27,7 +27,7 @@ public struct StudyView: View {
                         LabeledContent("間違えた問題だけ", value: "\(wrong.count)枚")
                     }
                     .disabled(wrong.isEmpty)
-                    Stepper("新しいカードは1日\(model.settings.newCards)枚まで", value: $model.settings.newCards, in: 5...100, step: 5)
+                    LookStepper("新しいカードは1日\(model.settings.newCards)枚まで", value: $model.settings.newCards, in: 5...100, step: 5)
                 } header: {
                     LookCaption("覚える")
                 } footer: {

@@ -218,7 +218,7 @@ public struct LessonTable: View {
         VStack(alignment: alignment, spacing: 2) {
             ForEach(item.records) { entry in
                 Button { open(entry.id) } label: {
-                    LookLabel(entry.title, icon: entry.icon).font(font).multilineTextAlignment(.leading)
+                    LookLabel(entry.title, icon: entry.icon).font(font).multilineTextAlignment(.leading).lineLimit(2)
                         .padding(.vertical, 6).contentShape(.rect)
                 }
                 .buttonStyle(.plain)

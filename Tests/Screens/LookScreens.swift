@@ -18,6 +18,9 @@ final class LookScreens: ScreenTest {
             waitFor(app.navigationBars["設定"])
             photo("look-\(design.id)-settings")
             try tour(design.id)
+            XCUIDevice.shared.appearance = .dark
+            night(design.id)
+            XCUIDevice.shared.appearance = .light
         }
     }
 
@@ -30,6 +33,15 @@ final class LookScreens: ScreenTest {
         card.tap()
         for _ in 0..<10 where !card.isSelected { sleep(1) }
         XCTAssert(card.isSelected, "「\(name)」に着せかえられない")
+    }
+
+    /// 夜の色でも、主な画面を写す
+    private func night(_ design: String) {
+        for (tab, name) in [("今日", "today"), ("議事録", "minutes"), ("宿題", "homework"), ("設定", "settings")] {
+            open(tab)
+            sleep(2)
+            photo("look-\(design)-\(name)-night")
+        }
     }
 
     /// 主な画面を回って、写真を残す

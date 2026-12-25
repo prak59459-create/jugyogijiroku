@@ -30,8 +30,8 @@ public struct HomeworkView: View {
             }
             .navigationTitle("宿題")
             .toolbar {
-                Button("足す", systemImage: "plus") { editing = Homework(subject: model.settings.subjects.first ?? "", text: "") }
-                Menu("ほか", systemImage: "ellipsis.circle") { menu }
+                Button { editing = Homework(subject: model.settings.subjects.first ?? "", text: "") } label: { ToolIcon("足す", icon: "plus") }
+                Menu { menu } label: { ToolIcon("ほか", icon: "ellipsis.circle") }
             }
             .sheet(item: $editing) { HomeworkEditor(item: $0) }
             .sheet(item: $adding) { calendarEditor($0) }

@@ -217,7 +217,7 @@ private struct ThinkingText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(text.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in Text(markdown: line) }
+            ForEach(Array(text.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in MarkedText(line) }
         }
         .font(.look(.callout))
         .lookFaint()
@@ -226,12 +226,13 @@ private struct ThinkingText: View {
     }
 }
 
-private extension Text {
-    /// 太字などの、行の中の飾りだけを読む。readings なら、難しい漢字の言葉の後に、小さく読みを書く。
-    @MainActor init(markdown: String, readings: Bool = false) {
+/// 太字などの、行の中の飾りだけを読んで出す。readings なら、難しい漢字の言葉の後に、小さく読みを書く。
+private struct MarkedText: View {
+    private var text: AttributedString
+
+    init(_ markdown: String, readings: Bool = false) {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         var text = (try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(markdown)
-        Look.shared.emphasize(&text)
         if readings {
             let plain = String(text.characters)
             // 後ろから入れると、前の場所がずれない
@@ -243,8 +244,10 @@ private extension Text {
                 text.insert(note, at: text.index(text.startIndex, offsetByCharacters: offset))
             }
         }
-        self.init(text)
+        self.text = text
     }
+
+    var body: some View { LookLine(text) }
 }
 
 /// 方眼
@@ -429,7 +432,7 @@ private struct LineView: View {
             .buttonStyle(.plain)
             .accessibilityHint("押すと、隠した言葉が見えます")
         } else {
-            Text(markdown: note.text, readings: model.settings.showsReadings)
+            MarkedText(note.text, readings: model.settings.showsReadings)
                 .font(.look(note.kind == .heading ? .headline : .body))
                 .lineSpacing(CGFloat(model.settings.lineGap.spacing))
                 .textSelection(.enabled)
@@ -476,7 +479,7 @@ private struct TableBlock: View {
     private func cell(_ text: String, isHeader: Bool) -> some View {
         let font: Font = isHeader ? Font.look(.subheadline).bold() : Font.look(.subheadline)
         let back: Color = isHeader ? Paper.rule.opacity(0.5) : Color.clear
-        return Text(markdown: text).font(font).padding(8).frame(minWidth: 80, alignment: .leading).background(back).border(Paper.rule)
+        return MarkedText(text).font(font).padding(8).frame(minWidth: 80, alignment: .leading).background(back).border(Paper.rule)
     }
 }
 
@@ -489,7 +492,7 @@ private struct FlowLine: View {
             HStack(spacing: 6) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                     if index > 0 { Image(systemName: "arrow.right").lookFaint().accessibilityHidden(true) }
-                    Text(markdown: step).padding(.horizontal, 10).padding(.vertical, 6).background(Paper.rule.opacity(0.4), in: .rect(cornerRadius: 8))
+                    MarkedText(step).padding(.horizontal, 10).padding(.vertical, 6).background(Paper.rule.opacity(0.4), in: .rect(cornerRadius: 8))
                 }
             }
             .padding(.vertical, 2)

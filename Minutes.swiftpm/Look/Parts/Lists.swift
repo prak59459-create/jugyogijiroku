@@ -66,15 +66,20 @@ public struct LookRow: View {
     public init(isSelected: Bool = false) { self.isSelected = isSelected }
 
     public var body: some View {
+        // 線は、行の下の端に引く
+        ZStack(alignment: .bottom) {
+            Color.clear
+            back
+        }
+    }
+
+    @ViewBuilder private var back: some View {
         switch Look.shared.design {
         case .board: BoardRow(isSelected: isSelected)
         case .note: NoteRow(isSelected: isSelected)
         default:
-            ZStack(alignment: .bottom) {
-                Paper.card
-                if isSelected { Paper.accent.opacity(0.2) }
-                Paper.rule.frame(height: 1)
-            }
+            if isSelected { Paper.accent.opacity(0.2) }
+            Paper.rule.frame(height: 1)
         }
     }
 }

@@ -25,18 +25,6 @@ extension Look {
         default: 17
         }
     }
-
-    /// 議事録の太字を、デザインごとのやり方で目立たせる。太い字のない字体では、太字にしても見た目が変わらない。
-    public func emphasize(_ text: inout AttributedString) {
-        let ranges: [Range<AttributedString.Index>] = text.runs.filter { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }.map(\.range)
-        for range in ranges {
-            switch design {
-            case .note: text[range][AttributeScopes.SwiftUIAttributes.BackgroundColorAttribute.self] = Paper.named("hlY")
-            case .ink: text[range][AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Paper.record
-            case .board, .stars, .tape, .station: text[range][AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Paper.accent
-            }
-        }
-    }
 }
 
 extension Font {

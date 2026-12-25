@@ -205,8 +205,8 @@ struct NewspaperPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let made, let index = made.weeks.firstIndex(of: made.week) {
-                Button("前の週", systemImage: "chevron.left") { week = made.weeks[index + 1] }.disabled(index + 1 >= made.weeks.count)
-                Button("次の週", systemImage: "chevron.right") { week = made.weeks[index - 1] }.disabled(index == 0)
+                Button { week = made.weeks[index + 1] } label: { ToolIcon("前の週", icon: "chevron.left") }.disabled(index + 1 >= made.weeks.count)
+                Button { week = made.weeks[index - 1] } label: { ToolIcon("次の週", icon: "chevron.right") }.disabled(index == 0)
             }
             if let paper = made?.paper { SheetShareButton(name: "授業新聞_\(paper.monday)") { NewspaperSheet(paper: paper, isWide: false).padding(28) } }
         }
@@ -388,7 +388,7 @@ private struct SheetShareButton<Sheet: View>: View {
     }
 
     var body: some View {
-        Button("PDF にして送る", systemImage: "square.and.arrow.up") { make() }
+        Button { make() } label: { ToolIcon("PDF にして送る", icon: "square.and.arrow.up") }
             .sheet(item: $file) { ActivityView(items: [$0.url]) }
     }
 

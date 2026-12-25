@@ -70,11 +70,11 @@ private struct MinutesDetail: View {
                 favoriteButton
                 if minutes != nil, page == .minutes { inkMenu }
                 if let minutes {
-                    Button("直す", systemImage: "pencil") { editing = minutes }
-                    Menu("覚える", systemImage: "graduationcap") { studyMenu(minutes, hasLesson: lesson != nil) }
+                    Button { editing = minutes } label: { ToolIcon("直す", icon: "pencil") }
+                    Menu { studyMenu(minutes, hasLesson: lesson != nil) } label: { ToolIcon("覚える", icon: "graduationcap") }
                 }
-                Button("渡す・印刷する", systemImage: "square.and.arrow.up") { isSharing = true }
-                Menu("その他", systemImage: "ellipsis.circle") { menu(lesson) }
+                Button { isSharing = true } label: { ToolIcon("渡す・印刷する", icon: "square.and.arrow.up") }
+                Menu { menu(lesson) } label: { ToolIcon("その他", icon: "ellipsis.circle") }
             }
         }
         .sheet(item: $editing) { MinutesEditor(item: $0) }
@@ -107,9 +107,11 @@ private struct MinutesDetail: View {
     private var favoriteButton: some View {
         let isFavorite = model.extras[id].favorite
         let title: String = isFavorite ? "お気に入りから外す" : "お気に入りにする"
-        let symbol: String = isFavorite ? "star.fill" : "star"
-        return Button(title, systemImage: symbol) {
+        let icon: String = isFavorite ? "star.fill" : "star"
+        return Button {
             model.attempt { try model.extras.change(id) { $0.favorite.toggle() } }
+        } label: {
+            ToolIcon(title, icon: icon)
         }
     }
 
@@ -120,7 +122,7 @@ private struct MinutesDetail: View {
             Toggle("議事録に手書きする", systemImage: "pencil.tip", isOn: $isInking)
             Toggle("指でも書く", systemImage: "hand.draw", isOn: $fingerDraws)
         } label: {
-            Label("手書き", systemImage: symbol)
+            ToolIcon("手書き", icon: symbol)
         } primaryAction: {
             isInking.toggle()
         }

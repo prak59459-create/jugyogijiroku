@@ -23,9 +23,9 @@ enum ArtShelf {
         return art
     }
 
-    /// 動きのない 1 枚。scale は、絵の 1 が何ピクセルになるか。
-    static func image(_ name: String, _ palette: Palette, scale: Double) -> CGImage? {
-        let key = "\(palette.design.rawValue)/\(palette.isNight)/\(name)/\(scale)"
+    /// 動きのない 1 枚。scale は、絵の 1 が何ピクセルになるか。isStencil は、1 色で塗る時の型紙。
+    static func image(_ name: String, _ palette: Palette, scale: Double, isStencil: Bool = false) -> CGImage? {
+        let key = "\(palette.design.rawValue)/\(palette.isNight)/\(name)/\(scale)/\(isStencil)"
         if let image = images[key] { return image }
         guard let art = art(name, palette.design) else { return nil }
         let width = Int((art.size[0] * scale).rounded(.up)), height = Int((art.size[1] * scale).rounded(.up))
@@ -35,10 +35,17 @@ enum ArtShelf {
         else { return nil }
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: scale, y: -scale)
-        ArtPainter(supplies: Look.supplies(palette.design, palette)).draw(art, in: context)
+        var supplies = Look.supplies(palette.design, palette)
+        if isStencil { supplies.color = ArtShelf.stencil }
+        ArtPainter(supplies: supplies).draw(art, in: context)
         let image = context.makeImage()
         images[key] = image
         return image
+    }
+
+    /// 線は濃く、マーカーは薄く、紙は抜く
+    private static func stencil(_ name: String) -> CGColor {
+        CGColor(gray: 0, alpha: name.hasPrefix("hl") ? 0.26 : ["card", "page"].contains(name) ? 0 : 1)
     }
 
     static func tile(_ name: String, _ tint: CGColor?) -> CGImage? {
@@ -56,6 +63,7 @@ public struct ArtImage: View {
     var name: String
     var design: Design?
     var isNight: Bool?
+    var isStencil = false
 
     public init(_ name: String, of design: Design? = nil, isNight: Bool? = nil) {
         self.name = name
@@ -63,10 +71,16 @@ public struct ArtImage: View {
         self.isNight = isNight
     }
 
+    /// 1 色で塗る時の型紙
+    init(stencil name: String) {
+        self.name = name
+        isStencil = true
+    }
+
     public var body: some View {
         let look = Look.shared
         let palette = design == nil && isNight == nil ? look.palette : Palette.of(design ?? look.design, isNight: isNight ?? look.isNight)
-        if let art = ArtShelf.art(name, palette.design), let image = ArtShelf.image(name, palette, scale: ArtImage.scale(art)) {
+        if let art = ArtShelf.art(name, palette.design), let image = ArtShelf.image(name, palette, scale: ArtImage.scale(art), isStencil: isStencil) {
             Image(decorative: image, scale: 1).resizable().interpolation(.high).aspectRatio(art.size[0] / art.size[1], contentMode: .fit)
         }
     }

@@ -29,7 +29,7 @@ struct BoardTray: View {
             .frame(height: BoardTray.height)
             .shadow(color: .black.opacity(0.35), radius: 7, y: -5)
             .overlay(alignment: .bottomLeading) { chalks.padding(.leading, 52).padding(.bottom, 9) }
-            .overlay(alignment: .bottomTrailing) { ArtImage("eraser").frame(width: 118).padding(.trailing, 70).padding(.bottom, 14) }
+            .overlay(alignment: .bottomTrailing) { ArtImage("eraser").frame(width: 118, height: 52).padding(.trailing, 70).padding(.bottom, 14) }
             .background(Paper.named("woodDark"), ignoresSafeAreaEdges: .bottom)
             .accessibilityHidden(true)
     }
@@ -154,21 +154,24 @@ struct BoardTitle: View {
     }
 }
 
-/// 議事録の見出し。色のチョークを寝かせて塗った上に、白で書く。
+/// 議事録の見出し。白で書いて、色のチョークの四角で囲む。
 struct BoardHeading: View {
     var text: String
 
     var body: some View {
+        let color: Color = Paper.named(HeadingColor.name(text)), seed = text.count + 70
         Text(text).font(Look.shared.font(23, relativeTo: .title3)).foregroundStyle(Paper.ink).chalked()
-            .padding(.horizontal, 10).padding(.vertical, 2)
+            .padding(.horizontal, 14).padding(.vertical, 5)
             .background {
-                let color: Color = Paper.named(HeadingColor.name(text)).opacity(0.42)
-                ChalkWriting(seconds: 0.3) { rect in
-                    let y = rect.maxY - rect.height * 0.24
-                    let line = Rough.line(CGPoint(x: rect.minX + 4, y: y), CGPoint(x: rect.maxX - 2, y: y - 1), text.count + 70)
-                    return [ChalkStroke(path: line, color: color, width: rect.height * 0.42)]
+                ChalkWriting(seconds: 0.55) { rect in
+                    // チョークを寝かせて、中をうすく塗る
+                    let shade = Rough.line(CGPoint(x: rect.minX + rect.height * 0.4, y: rect.midY + 1), CGPoint(x: rect.maxX - rect.height * 0.4, y: rect.midY - 1), seed)
+                    var strokes: [ChalkStroke] = Rough.box(rect, seed).map { ChalkStroke(path: $0, color: color, width: 2.7) }
+                    strokes.append(ChalkStroke(path: shade, color: color.opacity(0.2), width: rect.height * 0.72))
+                    return strokes
                 }
             }
+            .padding(.leading, 2)
     }
 }
 
@@ -178,7 +181,8 @@ struct BoardCheck: View {
 
     var body: some View {
         ZStack {
-            Chalk { rect in Rough.box(rect, 51).map { ChalkStroke(path: $0, color: Paper.ink, width: 2) } }.padding(3)
+            // 花丸の下では、四角をうすくする
+            Chalk { rect in Rough.box(rect, 51).map { ChalkStroke(path: $0, color: Paper.ink, width: 2) } }.padding(3).opacity(isOn ? 0.3 : 1)
             if isOn { ArtView("stampDone").scaleEffect(1.7) }
         }
         .frame(width: 28, height: 28)

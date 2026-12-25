@@ -79,7 +79,7 @@ struct TimetableEditor: View {
                         TimePicker(name: "終わり", minutes: $period.end)
                     }
                 }
-                Stepper("1日\(periods.count)時間", value: Binding(get: { periods.count }, set: setCount), in: 1...10)
+                LookStepper("1日\(periods.count)時間", value: Binding(get: { periods.count }, set: setCount), in: 1...10)
             }
             SpecialDays(adds: $addsSpecial)
             Vacations(adds: $addsVacation)
@@ -338,7 +338,7 @@ private struct SpecialDayEditor: View {
                 Picker("その日", selection: $kind) { ForEach(Kind.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
                 TextField("メモ（例: 午後は学年集会）", text: $note)
                 if kind == .short {
-                    Stepper("1コマ\(length)分", value: $length, in: 20...60, step: 5)
+                    LookStepper("1コマ\(length)分", value: $length, in: 20...60, step: 5)
                     HStack {
                         Text("1時間目の始まり")
                         Spacer()

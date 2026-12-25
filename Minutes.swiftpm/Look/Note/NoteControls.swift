@@ -99,3 +99,38 @@ struct Scribble: Shape {
         return path
     }
 }
+
+/// 進み具合。枠の中を、左から色鉛筆で塗っていく。
+struct NotePencilBar: View {
+    var ratio: Double
+
+    var body: some View {
+        GeometryReader { place in
+            let here = place.size.width * min(max(ratio, 0.01), 1)
+            ZStack(alignment: .leading) {
+                PenSlip(radius: 6, seed: 12).fill(Paper.card)
+                Hatch().stroke(Paper.accent, style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round))
+                    .mask(alignment: .leading) { Rectangle().frame(width: here).padding(.vertical, -4) }
+                PenSlip(radius: 6, seed: 12, isOpen: true).stroke(Paper.ink, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+                ArtImage("pencil").frame(width: 46, height: 37).offset(x: here - 2, y: -13)
+            }
+        }
+        .frame(height: 13)
+        .padding(.top, 14)
+    }
+}
+
+/// 色鉛筆を、ななめに行ったり来たりさせた線
+private struct Hatch: Shape {
+    func path(in rect: CGRect) -> Path {
+        var dice = Dice(41), path = Path(), x = rect.minX + 2, isUp = true
+        path.move(to: CGPoint(x: x, y: rect.maxY - 2))
+        while x < rect.maxX - 6 {
+            x += isUp ? 4.4 : -0.6
+            let y: CGFloat = isUp ? rect.minY + 2.4 : rect.maxY - 2.4
+            path.addLine(to: CGPoint(x: x + CGFloat(dice.shake(0.7)), y: y + CGFloat(dice.shake(0.7))))
+            isUp.toggle()
+        }
+        return path
+    }
+}

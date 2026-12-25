@@ -46,10 +46,10 @@ struct MinutesListView: View {
                     Text("全科目").tag("")
                     ForEach(model.settings.subjects, id: \.self) { Text($0).tag($0) }
                 }
-                Button("聞いて探す", systemImage: "questionmark.bubble") { asks = true }
-                Menu("絞り込む", systemImage: "line.3.horizontal.decrease.circle") { filters }
-                Menu("見方", systemImage: "square.grid.2x2") { pages }
-                Menu("まとめ", systemImage: "rectangle.stack") { digests }
+                Button { asks = true } label: { ToolIcon("聞いて探す", icon: "questionmark.bubble") }
+                Menu { filters } label: { ToolIcon("絞り込む", icon: "line.3.horizontal.decrease.circle") }
+                Menu { pages } label: { ToolIcon("見方", icon: "square.grid.2x2") }
+                Menu { digests } label: { ToolIcon("まとめ", icon: "rectangle.stack") }
             }
             .sheet(item: digestChoice) { DigestSheet(kind: $0.kind) }
             .sheet(isPresented: $asks) { QuickAskSheet() }

@@ -118,6 +118,8 @@ struct BoardLessons: View {
             }
         }
         .overlay(alignment: .bottom) { if !items.isEmpty, now != items.count - 1 { BoardRule(isThick: true, seed: 399) } }
+        // 右の列が長くても、行の高さは変えない
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -154,7 +156,7 @@ private struct BoardLesson: View {
                     ArtNumber(number: item.number).frame(width: 40)
                     if !item.isNow { divider } else { Color.clear.frame(width: 2) }
                     if let icon = item.icon { ArtImage("icon." + icon).frame(width: 46, height: 46).accessibilityHidden(true) }
-                    name
+                    name.layoutPriority(1)
                     Spacer(minLength: 4)
                     table.recordLinks(item, font: Look.shared.font(17), alignment: .trailing)
                     if item.hasMinutes { ArtView("stampDone").frame(width: 58, height: 58).accessibilityHidden(true) }

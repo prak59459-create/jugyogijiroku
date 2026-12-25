@@ -214,7 +214,7 @@ enum Sample {
                     HStack(alignment: .firstTextBaseline, spacing: 0) {
                         Text(line.0).font(.look(.footnote)).monospacedDigit().foregroundStyle(Paper.accent).frame(width: 68, alignment: .trailing).padding(.trailing, 24)
                         Text(Look.shared.design.bullet).foregroundStyle(Paper.accent).padding(.trailing, 8)
-                        Text(marked(line.1))
+                        LookLine(marked(line.1))
                         Spacer(minLength: 0)
                     }
                     .padding(.vertical, 7)
@@ -223,11 +223,7 @@ enum Sample {
             }
         }
 
-        private func marked(_ text: String) -> AttributedString {
-            var result = (try? AttributedString(markdown: text)) ?? AttributedString(text)
-            Look.shared.emphasize(&result)
-            return result
-        }
+        private func marked(_ text: String) -> AttributedString { (try? AttributedString(markdown: text)) ?? AttributedString(text) }
     }
 
     /// 設定や一覧に出てくる部品

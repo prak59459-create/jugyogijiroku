@@ -361,8 +361,8 @@ struct TableMaker: View {
         NavigationStack {
             LookForm {
                 Section {
-                    Stepper("\(rows)行（1 行目は見出し）", value: $rows, in: 2...15)
-                    Stepper("\(columns)列", value: $columns, in: 2...6)
+                    LookStepper("\(rows)行（1 行目は見出し）", value: $rows, in: 2...15)
+                    LookStepper("\(columns)列", value: $columns, in: 2...6)
                 }
                 LookSection("中身") {
                     ScrollView(.horizontal) {

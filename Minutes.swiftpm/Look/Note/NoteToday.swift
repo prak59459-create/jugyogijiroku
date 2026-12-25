@@ -144,7 +144,7 @@ private struct NoteLesson: View {
     private var row: some View {
         HStack(spacing: 14) {
             if let icon = item.icon { ArtImage("icon." + icon).frame(width: 46, height: 46).accessibilityHidden(true) }
-            name
+            name.layoutPriority(1)
             Spacer(minLength: 4)
             table.recordLinks(item, font: Look.shared.font(17), alignment: .trailing)
             if item.hasMinutes { ArtView("stampDone").frame(width: 62, height: 62).accessibilityHidden(true) }

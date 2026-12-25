@@ -71,9 +71,9 @@ public struct LookIcon: View {
 
     @ViewBuilder private func picture(_ art: String) -> some View {
         if let color = color ?? ownColor {
-            color.mask { ArtImage(art) }
+            color.mask { ArtImage(stencil: art) }
         } else if surface == .paper {
-            Color(red: 0.16, green: 0.18, blue: 0.19).mask { ArtImage(art) }
+            Color(red: 0.16, green: 0.18, blue: 0.19).mask { ArtImage(stencil: art) }
         } else {
             ArtImage(art)
         }
@@ -95,7 +95,9 @@ public struct LookIcon: View {
         "text.magnifyingglass": "magnifyingglass", "wand.and.sparkles": "sparkles", "checkmark": "checkmark.circle", "checkmark.circle.fill": "checkmark.circle",
         "doc.on.doc": "doc.text", "doc.badge.plus": "doc.text", "doc.richtext": "doc.text", "doc.on.clipboard": "doc.text", "note.text.badge.plus": "doc.text",
         "tablecells": "list.bullet.rectangle", "globe": "globe.asia.australia", "shippingbox": "internaldrive", "photo.badge.plus": "photo",
-        "calendar.badge.plus": "calendar.badge.clock",
+        "calendar.badge.plus": "calendar.badge.clock", "line.3.horizontal.decrease.circle": "line.3.horizontal.decrease", "rectangle.stack.badge.plus": "rectangle.stack",
+        "pencil.tip.crop.circle": "pencil.tip", "pencil.tip.crop.circle.fill": "pencil.tip", "ellipsis.circle": "ellipsis", "text.badge.plus": "plus",
+        "books.vertical.fill": "books.vertical", "iphone": "ipad", "exclamationmark.circle": "exclamationmark.bubble",
     ]
 }
 
@@ -111,6 +113,21 @@ public struct LookLabel: View {
 
     public var body: some View {
         Label { Text(title) } icon: { LookIcon(icon) }
+    }
+}
+
+/// 画面の上の道具に置く絵。名前は読み上げる。
+public struct ToolIcon: View {
+    var title: String
+    var icon: String
+
+    public init(_ title: String, icon: String) {
+        self.title = title
+        self.icon = icon
+    }
+
+    public var body: some View {
+        Label { Text(title) } icon: { LookIcon(icon).font(.system(size: 19)).frame(width: 28, height: 28) }.labelStyle(.iconOnly)
     }
 }
 

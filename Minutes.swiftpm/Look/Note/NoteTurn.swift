@@ -88,7 +88,8 @@ enum NoteTurn {
         let ink = isBack ? CGColor(srgbRed: 0.24, green: 0.19, blue: 0.12, alpha: 1) : CGColor(srgbRed: 0.09, green: 0.08, blue: 0.16, alpha: 1)
         func colors(_ time: Double) -> [CGColor] {
             let near = shade(index - 1, time, isBack: isBack), far = shade(index, time, isBack: isBack)
-            return (isBack ? [far, near] : [near, far]).map { ink.copy(alpha: $0) ?? ink }
+            let ends: [CGFloat] = isBack ? [CGFloat(far), CGFloat(near)] : [CGFloat(near), CGFloat(far)]
+            return ends.map { ink.copy(alpha: $0) ?? ink }
         }
         dark.colors = colors(times[0])
         dark.add(keyframes("colors", times.map { colors($0) }), forKey: "shade")
@@ -107,11 +108,13 @@ enum NoteTurn {
         func reach(_ time: Double) -> Double { max((0..<count).reduce(0) { $0 + cos(angle($1, time)) } / Double(count), 0) }
         func colors(_ time: Double) -> [CGColor] {
             let rest = 1 - time * 0.6
-            return [0.4 * rest, 0.3 * pow(rest, 0.7), 0].map { ink.copy(alpha: time >= 1 ? 0 : $0) ?? ink }
+            let depths: [CGFloat] = time >= 1 ? [0, 0, 0] : [CGFloat(0.4 * rest), CGFloat(0.3 * pow(rest, 0.7)), 0]
+            return depths.map { ink.copy(alpha: $0) ?? ink }
         }
         func places(_ time: Double) -> [NSNumber] {
             let here = reach(time)
-            return [0, here, here + (40 + 260 * (1 - time * 0.6)) / size.width].map { NSNumber(value: $0) }
+            let marks: [Double] = [0, here, here + (40 + 260 * (1 - time * 0.6)) / Double(size.width)]
+            return marks.map { NSNumber(value: $0) }
         }
         layer.colors = colors(times[0])
         layer.locations = places(times[0])

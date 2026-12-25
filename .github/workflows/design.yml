@@ -46,6 +46,12 @@ jobs:
           name: art-${{ matrix.runner }}
           path: art
           if-no-files-found: ignore
+  check:
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 Tests/ci/parts.py check
   app:
     runs-on: macos-26-intel
     timeout-minutes: 45

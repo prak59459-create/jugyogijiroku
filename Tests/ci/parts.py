@@ -3,6 +3,7 @@
 
 usage: parts.py memory     コンパイラが使うメモリを調べ、LIMIT (MiB) を超える部分があれば失敗にする
        parts.py previews   Swift Playground のプレビューで壊れる書き方がないか確かめる
+       parts.py check      エラーと警告を全部出す。アプリを組み立てるより早く分かる。
 
 iPad の Swift Playground は、部分ごとに全部のファイルを 1 回でコンパイルし、メモリが 1024 MiB を超えると
 何も言わずに止まって「Build failed」とだけ出す。
@@ -108,8 +109,27 @@ def previews():
             sys.exit(1)
 
 
+def check():
+    sdk, target = "iphonesimulator", f"{os.uname().machine.replace('arm64e', 'arm64')}-apple-ios26.0-simulator"
+    modules, broken, found = tempfile.mkdtemp(), set(), False
+    for part in parts():
+        if broken.intersection(part.needs):
+            broken.add(part.name)
+            print(f"== {part.name} は、使う部分が壊れているので調べない", flush=True)
+            continue
+        run = subprocess.run(["swiftc", "-wmo", *flags(part, modules, sdk, target), *emit(part, modules), *part.files], cwd=modules, capture_output=True, text=True, errors="replace")
+        lines = sorted({line for line in run.stderr.splitlines() if re.search(r"\.swift:\d+:\d+: (error|warning): ", line)})
+        print(f"== {part.name}", *lines, sep="\n", flush=True)
+        found = found or bool(lines)
+        if run.returncode:
+            broken.add(part.name)
+            print(run.stderr[-3000:] if not lines else "", flush=True)
+    if broken or found:
+        sys.exit(1)
+
+
 if __name__ == "__main__":
-    work = {"memory": memory, "previews": previews}.get("".join(sys.argv[1:]))
+    work = {"memory": memory, "previews": previews, "check": check}.get("".join(sys.argv[1:]))
     if not work:
         sys.exit(__doc__)
     work()
