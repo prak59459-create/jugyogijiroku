@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// 議事録を、ほかのアプリで使える形にする
 public enum MinutesExport {

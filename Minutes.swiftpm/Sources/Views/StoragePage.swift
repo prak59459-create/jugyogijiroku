@@ -1,4 +1,3 @@
-import MinutesCore
 import MinutesModel
 import SwiftUI
 

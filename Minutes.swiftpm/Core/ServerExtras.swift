@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// このアプリが使うサーバーの版。これより古いと、共有ページや AI の道具の一部が使えない。
 public enum ServerFeatures {

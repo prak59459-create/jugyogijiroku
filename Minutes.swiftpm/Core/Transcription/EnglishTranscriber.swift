@@ -1,6 +1,5 @@
 #if os(iOS)
 import AVFoundation
-import MinutesEngine
 import Speech
 
 /// 英語の授業で、カタカナで書かれた英語の文を、英語の音声認識で聞き直す。端末の中だけでできる時は、音声を外に送らない。

@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 // 1 年分の議事録は 200 万字、文字起こしは 1,000 万字を超える。
 // 1 文字ずつの読み方や Foundation の検索では待たせるので、文字のバイト（UTF-8）のまま探す。

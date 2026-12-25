@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// OpenAI の Responses API で議事録を作る
 public enum OpenAIWriter {

@@ -1,5 +1,4 @@
 import MinutesCore
-import MinutesTyping
 import UIKit
 
 /// 指か Apple Pencil で字を書く所。書くのを止めると読み取り、候補にする。

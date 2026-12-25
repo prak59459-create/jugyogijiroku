@@ -1,6 +1,5 @@
 #if os(iOS)
 import AVFoundation
-import MinutesEngine
 import Speech
 
 /// 新しい仕組み (SpeechEngine) が動かない時の文字起こし。

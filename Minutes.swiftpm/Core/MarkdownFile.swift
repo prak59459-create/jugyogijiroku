@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// 議事録1件を Markdown のファイルにする。日付や科目は先頭の --- の間に書く。
 enum MarkdownFile {

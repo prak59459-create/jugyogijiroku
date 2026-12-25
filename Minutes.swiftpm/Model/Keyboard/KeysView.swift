@@ -1,5 +1,4 @@
 import Foundation
-import MinutesCore
 import UIKit
 
 /// キーを並べ、指の動きを読む。続けて速く打っても順番が入れ替わらないよう、すべての指をここで受ける。

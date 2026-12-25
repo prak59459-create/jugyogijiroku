@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// 録音の前や後ろを切り取った時や、前に足した時に、印や文字起こしの時刻をそろえる
 public struct TimeShift: Equatable, Sendable {

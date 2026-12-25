@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// 1 日 1 回、データをまるごと控えておく所。
 /// 同じ iPad の中ではファイルの中身を共有するので、変わっていない分は、控えても容量が増えない。

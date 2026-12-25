@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// 全文検索。大文字と小文字、全角と半角を区別しない。
 /// 濁点は区別する（区別しないと「が」と「か」が同じになる）。

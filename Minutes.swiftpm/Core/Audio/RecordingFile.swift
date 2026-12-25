@@ -1,6 +1,5 @@
 import AVFoundation
 import Foundation
-import MinutesEngine
 
 /// 録音中に書き足していくファイル。16kHz、モノラル、16bit の CAF。
 /// CAF は音声の長さを「不明」のまま書けるので、アプリが落ちてもそこまでの音声が読める。

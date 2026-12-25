@@ -1,5 +1,4 @@
 import AVFoundation
-import MinutesCore
 
 /// 録音に使うマイク。iPad のマイクのほかに、AirPods や USB のマイクも選べる。
 public struct Microphone: Identifiable, Hashable {

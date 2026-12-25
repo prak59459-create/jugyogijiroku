@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 import Observation
 
 public enum RecordKind: String, Codable, CaseIterable, Sendable {

@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import MinutesEngine
 
 /// GitHub の新しい版を、この iPad の Minutes.swiftpm に入れる。
 /// 中身が変わったファイルだけを書き換えるので、Swift Playground は、変わった所だけを組み立て直す。

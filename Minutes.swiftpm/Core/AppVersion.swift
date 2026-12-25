@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// アプリの版。GitHub の version.json と比べて、新しい版が出たことを知らせる。
 public struct AppVersion: Codable, Equatable, Sendable {

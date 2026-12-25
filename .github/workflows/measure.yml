@@ -6,10 +6,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: parts-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   fix:
     name: 組み立てる（${{ matrix.on }}）

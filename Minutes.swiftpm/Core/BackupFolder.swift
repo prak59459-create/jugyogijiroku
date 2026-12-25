@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// 外に写すファイル。場所は、保存先のフォルダの中での場所で表す（「議事録/2027-04-12_2限_理科_….md」など）。
 public struct BackupSource: Sendable {

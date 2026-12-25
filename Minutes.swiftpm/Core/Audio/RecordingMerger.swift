@@ -1,7 +1,6 @@
 import Accelerate
 import AVFoundation
 import Foundation
-import MinutesEngine
 
 /// 同じ授業を 2 台で録った録音を合わせる。声の大きさの移り変わりから時刻をそろえ、半秒ごとによく聞こえる方を使う。
 public enum RecordingMerger {

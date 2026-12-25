@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import MinutesEngine
 
 /// JSON の値。MCP の道具の引数と結果に使う。
 public enum JSONValue: Codable, Equatable, Sendable {

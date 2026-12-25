@@ -1,6 +1,5 @@
 import Foundation
 import MinutesCore
-import MinutesEngine
 
 extension AppModel {
     private var savedMCPTokens: [String: MCPTokens] {

@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 public enum SyncError: Guided, Equatable {
     case badAddress

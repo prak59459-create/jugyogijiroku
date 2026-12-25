@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// 失敗した後に、次にすること。画面では、失敗の説明の下にこのボタンを出す。
 public enum NextStep: String, Codable, CaseIterable, Sendable {

@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// Groq で議事録を作る。無料の枠は 1 分に送れる長さが短いので、長い授業は分けて読ませる。
 public struct GroqWriter {

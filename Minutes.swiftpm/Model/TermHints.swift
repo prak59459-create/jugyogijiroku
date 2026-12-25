@@ -1,6 +1,5 @@
 import Foundation
 import MinutesCore
-import MinutesEngine
 import MinutesTyping
 
 /// アプリのキーボードに出す、今の科目の用語。辞書に入れた言葉と、一問一答の答えから作る。

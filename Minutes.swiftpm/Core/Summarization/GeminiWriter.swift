@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// Google の Gemini API で議事録を作る。無料の枠でも使える。Google の規約で、使えるのは 18 歳以上。
 public enum GeminiWriter {

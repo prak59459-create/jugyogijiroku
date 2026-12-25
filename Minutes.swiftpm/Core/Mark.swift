@@ -1,5 +1,4 @@
 import Foundation
-import MinutesEngine
 
 /// 録音中に付けた印
 public struct Mark: Codable, Hashable, Sendable {

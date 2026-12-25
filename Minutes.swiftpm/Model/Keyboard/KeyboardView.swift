@@ -1,5 +1,4 @@
 import Foundation
-import MinutesCore
 import UIKit
 
 /// 変換の候補と、キー

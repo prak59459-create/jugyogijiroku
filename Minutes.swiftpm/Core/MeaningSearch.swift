@@ -1,6 +1,5 @@
 import Accelerate
 import Foundation
-import MinutesEngine
 
 /// 意味の近さで探す。文を、長さを 1 にそろえた数の列（ベクトル）にして、向きの近さを比べる。
 public enum MeaningSearch {

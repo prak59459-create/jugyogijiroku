@@ -1,6 +1,5 @@
 import Accelerate
 import AVFoundation
-import MinutesEngine
 
 /// 音の大きさ。いちばん大きい音を 0 とした dB で表す。
 public enum SoundLevel {

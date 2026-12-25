@@ -1,6 +1,5 @@
 import CoreFoundation
 import Foundation
-import MinutesEngine
 
 /// 文の読み。iPadOS に入っている日本語の辞書で、漢字も読む。
 public enum Reading {

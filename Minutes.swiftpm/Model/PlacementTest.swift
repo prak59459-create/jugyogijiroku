@@ -2,7 +2,6 @@ import AudioToolbox
 import AVFAudio
 import Foundation
 import MinutesCore
-import MinutesEngine
 import Observation
 
 /// iPad を置く場所ごとに 10 秒ずつ録り、声がどれくらい聞き取れるかを比べる
