@@ -35,6 +35,7 @@ struct LookSwitch: View {
             case .board: BoardSwitch(isOn: isOn)
             case .note: NoteSwitch(isOn: isOn)
             case .station: StationSwitch(isOn: isOn)
+            case .stars: StarsSwitch(isOn: isOn)
             default:
                 let back: Color = isOn ? Paper.accent : Paper.rule
                 Capsule().fill(back).overlay { Circle().fill(Paper.card).padding(3).frame(maxWidth: .infinity, alignment: isOn ? .trailing : .leading) }

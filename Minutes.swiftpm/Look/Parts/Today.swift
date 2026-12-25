@@ -89,6 +89,23 @@ public struct TodayDay {
     var isOver: Bool { count > 0 && left == 0 }
 }
 
+/// 1 つの授業が、1 日のどこにあるか。一覧から、時計や路線図へ渡す。
+struct LessonStop: Equatable {
+    var number: Int?
+    var subject: String
+    var color: Color
+    var start: Int
+    var end: Int
+    var isOver: Bool
+    var isNow: Bool
+}
+
+struct LessonStopKey: PreferenceKey {
+    static var defaultValue: [LessonStop] { [] }
+
+    static func reduce(value: inout [LessonStop], nextValue: () -> [LessonStop]) { value += nextValue() }
+}
+
 /// 漢字の数字（99 まで）
 func kanji(_ number: Int) -> String {
     let ones = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"]
@@ -128,6 +145,7 @@ public struct TodayFrame<Badge: View, Notices: View, Lessons: View, Tools: View,
         case .board: BoardToday(frame: self)
         case .note: NoteToday(frame: self)
         case .station: StationToday(frame: self)
+        case .stars: StarsToday(frame: self)
         default: plain
         }
     }
@@ -199,6 +217,7 @@ public struct LessonTable: View {
         case .board: BoardLessons(table: self)
         case .note: NoteLessons(table: self)
         case .station: StationLessons(table: self)
+        case .stars: StarsLessons(table: self)
         default:
             VStack(spacing: 0) {
                 ForEach(items) { item in
@@ -206,6 +225,14 @@ public struct LessonTable: View {
                     Divider()
                 }
             }
+        }
+    }
+
+    /// 時刻の決まっている授業
+    var stops: [LessonStop] {
+        items.compactMap { item in
+            guard let start = item.start, let end = item.end else { return nil }
+            return LessonStop(number: item.number, subject: item.subject, color: item.color, start: start, end: end, isOver: item.isOver, isNow: item.isNow)
         }
     }
 

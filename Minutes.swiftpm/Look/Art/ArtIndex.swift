@@ -6,5 +6,6 @@ extension ArtBook {
         "note": (NoteArt.colors, NoteArt.scenes),
         "board": (BoardArt.colors, BoardArt.scenes),
         "station": (StationArt.colors, StationArt.scenes),
+        "stars": (StarsArt.colors, StarsArt.scenes),
     ]
 }

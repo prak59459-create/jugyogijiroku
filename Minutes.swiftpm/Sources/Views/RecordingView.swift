@@ -11,7 +11,7 @@ struct RecordingView: View {
     var body: some View {
         SizeReader { size in
             TimelineView(.everyMinute) { context in
-                RecordingFrame(size: size, progress: progress(context.date)) {
+                RecordingFrame(size: size, progress: progress(context.date), points: points) {
                     RecordingHeader()
                 } clock: {
                     RecordingClock()
@@ -34,11 +34,25 @@ struct RecordingView: View {
         .wearsLook()
     }
 
+    /// 録音している授業の、時間割の始まりと長さ（分）。時間割にない時は nil。
+    private var span: (start: Double, length: Double)? {
+        guard let lesson = model.recorder.lesson, let slot = model.settings.timetable.slots(on: lesson.date).first(where: { $0.id == lesson.period }) else { return nil }
+        return (start: Double(slot.period.start), length: Double(max(slot.period.end - slot.period.start, 1)))
+    }
+
     /// 授業のどこまで来たか。時間割にない時は nil。
     private func progress(_ now: Date) -> Double? {
-        guard let lesson = model.recorder.lesson, let slot = model.settings.timetable.slots(on: lesson.date).first(where: { $0.id == lesson.period }) else { return nil }
-        let start = Double(slot.period.start), length = Double(max(slot.period.end - slot.period.start, 1))
-        return min(max((Double(Timetable.minutes(of: now)) - start) / length, 0), 1)
+        guard let span else { return nil }
+        return min(max((Double(Timetable.minutes(of: now)) - span.start) / span.length, 0), 1)
+    }
+
+    /// 付けた印が、授業のどこか。時間割にない時は、録音を始めてから 50 分のうちのどこか。
+    private var points: [LessonPoint] {
+        guard let lesson = model.recorder.lesson else { return [] }
+        let span = span ?? (start: Double(Timetable.minutes(of: lesson.startedAt)), length: 50), from = Double(Timetable.minutes(of: lesson.startedAt)) - span.start
+        return lesson.marks.enumerated().map { index, mark in
+            LessonPoint(id: index, name: mark.kind.rawValue, place: min(max((from + mark.time / 60) / span.length, 0), 1))
+        }
     }
 }
 
@@ -71,13 +85,7 @@ private struct RecordingClock: View {
 
     var body: some View {
         let recorder = model.recorder, isRunning = recorder.state == .recording
-        VStack(spacing: 6) {
-            LookClock(text: Clock.text(recorder.seconds), isRunning: isRunning)
-            LookWave(level: Double(recorder.level), isRunning: isRunning)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("音の大きさ")
-                .accessibilityValue("\(Int(recorder.level * 100))%")
-        }
+        LookMeter(text: Clock.text(recorder.seconds), level: Double(recorder.level), isRunning: isRunning)
     }
 }
 

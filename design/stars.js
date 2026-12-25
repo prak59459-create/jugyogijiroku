@@ -4,7 +4,9 @@ import { move } from './board.js';
 import { nib } from './nib.js';
 import { stars, figures, milky } from './skydata.js';
 export const id = 'stars';
-export const ready = false;
+import notice from './skynotice.js';
+/// 星の表の使用条件。Swift のファイルの初めにも書く。
+export { notice };
 export const colors = {
   day: {
     page: '#F3E8CE', card: '#FCF6E6', rule: '#CDB98C', margin: '#8A6524', ink: '#251E3B', faint: '#5F513E', pen: '#23489A', supplement: '#E5E4D0',
@@ -36,24 +38,70 @@ const ticks = (x, y, r0, r1, n, skip = 0) => Array.from({ length: n }, (_, i) =>
 // ---- 本物の空。北極星をまん中に、日本から見える星を全部。等級ごとに、大きさを変える。 ----
 /// 点の集まりを、1 本の線で描く。丸い端の、とても短い線にする。
 const dots = (list, k, w, color) => L(list.map(([x, y]) => `M${f1(300 + x * k)} ${f1(300 + y * k)}h.1`).join(''), w, color);
-const skyRadius = 250;
+const skyRadius = 236, LOW = -52, OBLIQUE = 23.4393;
+const deg = (v) => (v * 180) / Math.PI, rads = (v) => (v * Math.PI) / 180;
+/// 赤経と赤緯（度）から、地図の中の場所。まん中が北極星、下が南。
+const skyAt = (ra, dec, R = skyRadius) => { const r = ((90 - dec) / (90 - LOW)) * R; return [-r * Math.sin(rads(ra)), r * Math.cos(rads(ra))]; };
+/// 黄道の上の、太陽の通り道
+const ecliptic = (l) => [(deg(Math.atan2(Math.cos(rads(OBLIQUE)) * Math.sin(rads(l)), Math.cos(rads(l)))) + 360) % 360, deg(Math.asin(Math.sin(rads(OBLIQUE)) * Math.sin(rads(l))))];
 const step = [[0.6, 9.500], [1.6, 7.200], [2.3, 5.400], [3, 4], [3.6, 2.900], [9, 2]];
 const pick = (lo, hi, tint) => stars.filter(([, , m, b]) => m > lo && m <= hi && (tint === 'starBlue' ? b < 0.15 : tint === 'starGold' ? b > 1 : b >= 0.15 && b <= 1));
 const blob = (ring) => 'M' + ring.map(([x, y]) => `${f1(300 + x * skyRadius)} ${f1(300 + y * skyRadius)}`).join('L') + 'Z';
+const smoothLoop = (p) => { const mid = (a, b) => [f1((a[0] + b[0]) / 2), f1((a[1] + b[1]) / 2)], s = mid(p[p.length - 1], p[0]); return `M${s[0]} ${s[1]}` + p.map((q, i) => { const m = mid(q, p[(i + 1) % p.length]); return `Q${f1(q[0])} ${f1(q[1])} ${m[0]} ${m[1]}`; }).join('') + 'Z'; };
+const cloud = (ring) => smoothLoop(ring.map(([x, y]) => [300 + x * skyRadius, 300 + y * skyRadius]));
 const heavens = [
-  g([F(milky[0].map(blob).join(''), 'milky/0.16', { eo: true }), F(milky[1].map(blob).join(''), 'milky/0.14', { eo: true })], { clip: disc(300, 300, skyRadius) }),
-  L(figures.map((run) => line(...run.map(([x, y]) => [f1(300 + x * skyRadius), f1(300 + y * skyRadius)]))).join(''), 1.100, 'figure/0.75'),
+  g([F(milky[0].map(cloud).join(''), 'milky/0.15', { eo: true }), F(milky[1].map(cloud).join(''), 'milky/0.14', { eo: true }), F(milky[2].map(cloud).join(''), 'milky/0.13', { eo: true })], { clip: disc(300, 300, skyRadius) }),
+  L(figures.map((run) => line(...run.map(([x, y]) => [f1(300 + x * skyRadius), f1(300 + y * skyRadius)]))).join(''), 1.100, 'figure/0.8'),
+  L(smoothLoop(Array.from({ length: 36 }, (_, i) => { const [x, y] = skyAt(...ecliptic(i * 10)); return [300 + x, 300 + y]; })), 1.300, 'brass/0.85', { dash: [5, 4] }),
   ...step.flatMap(([hi, w], i) => ['starBlue', 'star', 'starGold'].map((tint) => [pick(i ? step[i - 1][0] : -9, hi, tint), tint]).filter(([list]) => list.length).map(([list, tint]) => dots(list, skyRadius, w, tint))),
   // いちばん明るい星には、光のすじを付ける
   F(stars.filter(([, , m]) => m < 0.6).map(([x, y, m]) => glint(300 + x * skyRadius, 300 + y * skyRadius, 15 - m * 3, 0.07)).join(''), 'star/0.8'),
 ];
+/// その日の、太陽の黄経。1 月 1 日が 0。
+const sunLongitude = (day) => { const M = rads(357.5 + 0.98560 * day); return 280.5 + 0.98565 * day + 1.915 * Math.sin(M) + 0.02 * Math.sin(2 * M); };
+/// 日付の輪。その日の太陽がある向きに、日付を置く。月の名はラテン語の略。
+const months = ['IAN', 'FEB', 'MAR', 'APR', 'MAI', 'IVN', 'IVL', 'AVG', 'SEP', 'OCT', 'NOV', 'DEC'], lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const dayTurn = (day) => ecliptic(sunLongitude(day))[0];
+const rim = (r, ra) => { const t = rads(ra); return [300 - r * Math.sin(t), 300 + r * Math.cos(t)]; };
+const dates = (() => {
+  let small = '', big = '', first = 0; const names = [];
+  lengths.forEach((n, m) => {
+    for (let d = 0; d < n; d += 5) if (d < 30) { const a = dayTurn(first + d); if (d === 0) big += line(rim(skyRadius + 1, a), rim(skyRadius + 21, a)); else small += line(rim(skyRadius + 1, a), rim(skyRadius + (d % 10 ? 5 : 8), a)); }
+    const mid = dayTurn(first + n / 2); [...months[m]].forEach((ch, i) => { const a = mid - (i - 1) * 3.300; names.push(g([{ t: ch, x: 300, y: 300 + skyRadius + 18.500, size: 12.500, f: 'brassLight' }], { px: 300, py: 300, r: f1(a) })); });
+    first += n;
+  });
+  return [L(big, 1.500, 'brass', { cap: 'b' }), L(small, 1, 'brass/0.9', { cap: 'b' }), ...names];
+})();
 scenes['sky.disc'] = { size: [600, 600], still: 0, nodes: [
-  F(disc(300, 300, 298), lin(60, 40, 540, 560, [0, 'brassLight'], [0.3, 'brass'], [0.62, 'brassDark'], [1, 'brass'])), F(disc(300, 300, 295), 'skyEdge'),
-  F(disc(300, 300, skyRadius), rad(300, 300, skyRadius, [0, 'skyDeep'], [0.7, 'skyDeep'], [1, 'skyEdge'])),
-  // 赤道と、星の高さの目盛り
-  L(disc(300, 300, (skyRadius * 90) / 142), 0.900, 'brass/0.55', { dash: [2, 5] }), L(disc(300, 300, (skyRadius * 45) / 142), 0.600, 'figure/0.4'), L(disc(300, 300, skyRadius), 2, 'brass'),
-  ...heavens,
+  F(disc(300, 300, skyRadius + 21), 'skyEdge'), F(disc(300, 300, skyRadius), rad(300, 300, skyRadius, [0, 'skyDeep'], [0.7, 'skyDeep'], [1, 'skyEdge'])),
+  // 赤道と、北の星の目安
+  L(disc(300, 300, (skyRadius * 90) / 142), 0.900, 'figure/0.55'), L(disc(300, 300, (skyRadius * 45) / 142), 0.600, 'figure/0.35'), L(Array.from({ length: 12 }, (_, i) => line(rim(18, i * 30), rim(skyRadius, i * 30))).join(''), 0.500, 'figure/0.28'),
+  ...heavens, L(disc(300, 300, skyRadius) + disc(300, 300, skyRadius + 21), 1.600, 'brass'), ...dates,
 ] };
+
+// ---- 星座早見盤の、動かない部分 ----
+const LATITUDE = 35, windowAt = (h) => { const dec = deg(Math.atan(-Math.cos(rads(h)) / Math.tan(rads(LATITUDE)))), r = Math.min((90 - dec) / (90 - LOW), 1) * skyRadius; return [300 + r * Math.sin(rads(h)), 300 + r * Math.cos(rads(h))]; };
+const horizon = smoothLoop(Array.from({ length: 48 }, (_, i) => windowAt(i * 7.500)));
+/// 地平線の下の空にかぶせる、うすい板。東西南北の字と、方位の目盛り。
+scenes['dial.plate'] = { size: [600, 600], still: 0, nodes: [
+  F(disc(300, 300, skyRadius - 0.500) + horizon, 'shade/0.62', { eo: true }), L(horizon, 5, 'brassDark/0.7'), L(horizon, 2.200, 'brassLight'),
+  ...[[180, 'N'], [-90, 'E'], [0, 'S'], [90, 'W']].map(([h, ch]) => { const [x, y] = windowAt(h), [ox, oy] = [Math.sin(rads(h)), Math.cos(rads(h))], out = h === 0 ? -17 : 17; return g([F(disc(x + ox * out, y + oy * out, 9.500), 'skyEdge/0.9'), { t: ch, x: x + ox * out, y: y + oy * out + 5.200, size: 15, f: 'brassLight' }]); }),
+  F(glint(300, 300, 11, 0.16), 'sunLight'), L(disc(300, 300, 13), 0.900, 'brass'),
+] };
+/// 時刻の輪。いちばん下が昼の 12 時、左が朝、右が夕方。
+const hourAt = (r, h) => at(300, 300, r, 90 - (h - 12) * 15);
+scenes['dial.ring'] = { size: [600, 600], still: 0, nodes: [
+  F(disc(300, 300, 299) + disc(300, 300, 276), lin(80, 80, 520, 520, [0, 'brassLight'], [0.28, 'brass'], [0.52, 'brassDark'], [0.7, 'brass'], [0.86, 'brassLight'], [1, 'brassDark']), { eo: true }),
+  L(disc(300, 300, 298) + disc(300, 300, 277), 1.300, 'brassLight/0.85'), L(disc(300, 300, 295) + disc(300, 300, 280), 0.700, 'shade/0.4'),
+  L(Array.from({ length: 144 }, (_, i) => (i % 6 ? line(hourAt(280, i / 6), hourAt(i % 3 ? 283 : 285.500, i / 6)) : '')).join(''), 1, 'shade/0.6', { cap: 'b' }),
+  ...Array.from({ length: 24 }, (_, h) => (h % 6 ? { t: String(h), x: hourAt(287.500, h)[0], y: hourAt(287.500, h)[1] + 4.600, size: 13, f: 'woodDark' } : F(glint(...hourAt(287.500, h), 9, 0.22), 'woodDark'))),
+  F(disc(300, 300, 276) + disc(300, 300, skyRadius + 21), 'skyEdge', { eo: true }), L(disc(300, 300, skyRadius + 22), 1.200, 'brassDark'),
+] };
+/// 太陽の針。まっすぐ下（昼の 12 時）を指す向き。
+scenes['dial.hand'] = { size: [600, 600], still: 0, nodes: [
+  g([L('M300 316V570', 5, 'shade/0.35')], { x: 2, y: 2 }), F('M298.600 312H301.400L300.900 560H299.100Z', lin(298, 0, 302, 0, 'brassLight', 'brass')), F('M300 580L293.500 556Q300 561 306.500 556Z', 'sun'), L('M300 580L293.500 556Q300 561 306.500 556Z', 1.200, 'woodDark'),
+] };
+scenes.sun = { size: [60, 60], still: 0, nodes: [F(disc(30, 30, 29), rad(30, 30, 29, 'sun/0.6', 'sun/0')), g([F(spike(30, 30, 21, 0.66, 14), 'sun'), L(spike(30, 30, 21, 0.66, 14), 1, 'sunDark')], { px: 30, py: 30, a: { r: { d: 24, v: [0, 360], n: 0 } } }), F(disc(30, 30, 12), rad(26, 25, 16, 'sunLight', 'sun', 'sunDark')), L(disc(30, 30, 12), 1.200, 'sunDark')] };
 export { heavens };
 
 // ---- 絵文字。星をつないだ星座の形で描く。線は、星の手前で少し切れる。金の星が、どれにも 1 つある。 ----
@@ -166,21 +214,22 @@ I.ipad = [F('M9 5H39V43H9Z', 'hlSky'), ...sq(9, 5, 30, 38), L('M20 37H28', 2.2),
 for (const [name, nodes] of Object.entries(I)) scenes['icon.' + name] = { size: [48, 48], still: 0, nodes };
 
 // ---- 数字。古い星図に彫られていたような、太い所と細い所のはっきりした字。 ----
+// いつも紺の円盤の上に書くので、昼も明るい色。
 const D = (n, nodes) => { scenes['digit.' + n] = { size: [60, 104], still: 0, nodes }; };
-const bowl = (d, widths) => F(nib(d, widths, { gap: 5, round: false }), 'ink');
+const bowl = (d, widths) => F(nib(d, widths, { gap: 5, round: false }), 'star');
 const thinThick = [[0, 3], [0.18, 3.4], [0.45, 10.8], [0.6, 11.4], [0.85, 4], [1, 3]];
 const nine = disc(30, 34.5, 22.5, 26.500) + disc(30, 34.5, 11.500, 23.200);
-D(0, [F(disc(30, 52, 23, 44) + disc(30, 52, 12, 40.800), 'ink', { eo: true })]);
-D(1, [F('M36 8V88.500Q36 92.800 48 92.800V96H13V92.800Q25 92.800 25 88.500V24.500Q25 19.500 21 21L13.500 24V20.500Q27 16 31.500 8Z', 'ink')]);
-D(2, [bowl('M8.500 31C8.500 16 18 9.500 30 9.500C44 9.500 51.500 19 51.500 31C51.500 51 27 62 11 90', [[0, 3], [0.12, 3.6], [0.34, 10], [0.48, 11.4], [0.66, 7.4], [0.88, 3.2], [1, 3]]), F(disc(14, 31, 6.800), 'ink'), F('M7.500 96Q13.500 80 25 81.500C34 82.800 38 86.500 44 86.200Q50.500 85.500 51.500 72H54.500C54.500 88 51 96 41.500 96C34 96 27 91.200 20 91.200Q13.500 91.200 11 96Z', 'ink')]);
-D(3, [bowl('M9 26C10.500 14.500 19 9.500 29 9.500C41 9.500 47.500 17.500 47.500 28C47.500 41 38 48 23.500 48.800', thinThick), bowl('M23.500 48.800C41 49 51 58.500 51 71.500C51 86 41 94.500 28 94.500C17 94.500 9 88.500 7.500 79', [[0, 3], [0.14, 3.6], [0.38, 11], [0.52, 11.8], [0.8, 4.4], [1, 3]]), F(disc(14, 27.500, 6.600) + disc(13, 78, 6.800), 'ink')]);
-D(4, [F('M40.500 8H45V68.500H56.500V72H45V88.500Q45 92.800 55 92.800V96H24V92.800Q34 92.800 34 88.500V72H3V69.300ZM34 22.500L7.500 68.500H34Z', 'ink', { eo: true })]);
-D(5, [F('M13 9.500Q30 13.500 50 8Q48.500 20.500 35 21Q24 21.400 16 18.800V47.500H13Z', 'ink'), bowl('M13.500 50C18 43.500 24 41.500 30.500 41.500C43.500 41.500 51 52 51 66.500C51 84 41 94.500 28 94.500C17 94.500 9 89 7.500 79.500', [[0, 3], [0.16, 4], [0.38, 11], [0.54, 11.800], [0.82, 4.400], [1, 3]]), F(disc(13, 78.500, 6.800), 'ink')]);
-D(6, [F(spin(nine, 180, 30, 52), 'ink', { eo: true }), bowl('M13.500 72C11 40 26 16 49.500 9.500', [[0, 10.500], [0.25, 11.400], [0.55, 8], [0.85, 3.600], [1, 2.600]])]);
-D(7, [F('M8.500 8Q13 12 20 11.500L54 8V13.500C41 38 31.500 62 31 96H18C19 66 31 41 45.500 21.500H22Q14 21.500 11.500 31.500H8.500Z', 'ink')]);
-D(8, [F(disc(30, 28.500, 18.500, 20.500) + disc(30, 28.500, 8.800, 17.200), 'ink', { eo: true }), F(disc(30, 71, 23, 25) + disc(30, 71, 12, 21.500), 'ink', { eo: true })]);
-D(9, [F(nine, 'ink', { eo: true }), bowl('M46.500 32C49 64 34 88 10.500 94.500', [[0, 10.500], [0.25, 11.400], [0.55, 8], [0.85, 3.600], [1, 2.600]])]);
-D('colon', [F(glint(30, 38, 10, 0.34) + glint(30, 71, 10, 0.34), 'spot')]);
+D(0, [F(disc(30, 52, 23, 44) + disc(30, 52, 12, 40.800), 'star', { eo: true })]);
+D(1, [F('M36 8V88.500Q36 92.800 48 92.800V96H13V92.800Q25 92.800 25 88.500V24.500Q25 19.500 21 21L13.500 24V20.500Q27 16 31.500 8Z', 'star')]);
+D(2, [bowl('M8.500 31C8.500 16 18 9.500 30 9.500C44 9.500 51.500 19 51.500 31C51.500 51 27 62 11 90', [[0, 3], [0.12, 3.6], [0.34, 10], [0.48, 11.4], [0.66, 7.4], [0.88, 3.2], [1, 3]]), F(disc(14, 31, 6.800), 'star'), F('M7.500 96Q13.500 80 25 81.500C34 82.800 38 86.500 44 86.200Q50.500 85.500 51.500 72H54.500C54.500 88 51 96 41.500 96C34 96 27 91.200 20 91.200Q13.500 91.200 11 96Z', 'star')]);
+D(3, [bowl('M9 26C10.500 14.500 19 9.500 29 9.500C41 9.500 47.500 17.500 47.500 28C47.500 41 38 48 23.500 48.800', thinThick), bowl('M23.500 48.800C41 49 51 58.500 51 71.500C51 86 41 94.500 28 94.500C17 94.500 9 88.500 7.500 79', [[0, 3], [0.14, 3.6], [0.38, 11], [0.52, 11.8], [0.8, 4.4], [1, 3]]), F(disc(14, 27.500, 6.600) + disc(13, 78, 6.800), 'star')]);
+D(4, [F('M40.500 8H45V68.500H56.500V72H45V88.500Q45 92.800 55 92.800V96H24V92.800Q34 92.800 34 88.500V72H3V69.300ZM34 22.500L7.500 68.500H34Z', 'star', { eo: true })]);
+D(5, [F('M13 9.500Q30 13.500 50 8Q48.500 20.500 35 21Q24 21.400 16 18.800V47.500H13Z', 'star'), bowl('M13.500 50C18 43.500 24 41.500 30.500 41.500C43.500 41.500 51 52 51 66.500C51 84 41 94.500 28 94.500C17 94.500 9 89 7.500 79.500', [[0, 3], [0.16, 4], [0.38, 11], [0.54, 11.800], [0.82, 4.400], [1, 3]]), F(disc(13, 78.500, 6.800), 'star')]);
+D(6, [F(spin(nine, 180, 30, 52), 'star', { eo: true }), bowl('M13.500 72C11 40 26 16 49.500 9.500', [[0, 10.500], [0.25, 11.400], [0.55, 8], [0.85, 3.600], [1, 2.600]])]);
+D(7, [F('M8.500 8Q13 12 20 11.500L54 8V13.500C41 38 31.500 62 31 96H18C19 66 31 41 45.500 21.500H22Q14 21.500 11.500 31.500H8.500Z', 'star')]);
+D(8, [F(disc(30, 28.500, 18.500, 20.500) + disc(30, 28.500, 8.800, 17.200), 'star', { eo: true }), F(disc(30, 71, 23, 25) + disc(30, 71, 12, 21.500), 'star', { eo: true })]);
+D(9, [F(nine, 'star', { eo: true }), bowl('M46.500 32C49 64 34 88 10.500 94.500', [[0, 10.500], [0.25, 11.400], [0.55, 8], [0.85, 3.600], [1, 2.600]])]);
+D('colon', [F(glint(30, 38, 10, 0.34) + glint(30, 71, 10, 0.34), 'sun')]);
 
 // ---- 題字「授業議事録」。字の画を、星をつないだ線で組む。100 × 100 のますの中の、画ごとの点。 ----
 const kanji = {
@@ -249,8 +298,7 @@ const limb = (x, y, r0, r1) => { // 目盛りの輪
 };
 /// 目盛りの輪を回る、太陽と三日月
 const sunSmall = (x, y, r) => [F(spike(x, y, r * 1.75, 0.62, 12), 'sun'), F(disc(x, y, r), rad(x - r * 0.3, y - r * 0.3, r * 1.3, 'sunLight', 'sun', 'sunDark')), L(disc(x, y, r), 1, 'sunDark')];
-const crescent = (x, y, r, k = 0.62) => `M${f1(x + r * 0.36)} ${f1(y - r * 0.93)}A${r} ${r} 0 1 0 ${f1(x + r * 0.93)} ${f1(y + r * 0.36)}A${f1(r * 0.8)} ${f1(r * 0.8)} 0 1 1 ${f1(x + r * 0.36)} ${f1(y - r * 0.93)}Z`;
-/// 三日月の形を、曲線だけで描く（弧の命令は、アプリの方では読めない）
+/// 三日月の形
 const moonShape = (x, y, r) => shift('M10 -99.500C-46 -94 -96 -52 -99.500 4C-102 58 -56 100 -2 100C44 100 82 72 95 30C74 52 42 60 12 48C-30 32 -48 -14 -34 -56C-26 -78 -10 -92 10 -99.500Z', x, y, r / 100);
 const makeLogo = ({ t0 = 0.3, each = 0.1, art = 0.7, red = 1.9 } = {}) => [
   soft(disc(200, 200, 186), { size: 24, k: 0.22, y: 8, n: 5 }),
@@ -291,6 +339,45 @@ scenes.opening = (() => {
     g([comet(0.9)], { px: 0, py: 0, o: 0, a: { x: { b, d: D0, t: times, v: route.map((p) => f1(p[0])), e: 'lin' }, y: { b, d: D0, t: times, v: route.map((p) => f1(p[1])), e: 'lin' }, r: { b, d: D0, t: [0, 0.12, 0.45, 0.84, 1], v: [22, -7, 0, 6, 12], e: 'lin' }, o: { b, d: D0, t: [0, 0.06, 0.86, 1], v: [0, 1, 1, 0] } } }),
   ] };
 })();
+
+// ---- 画面の部品 ----
+/// 月の顔。欠けた所は、アプリの方で、その日の月齢の形に抜く。
+const maria = 'M30 22C38 16 47 20 46 28C45 36 36 38 30 34C25 30 25 26 30 22ZM50 20C57 18 62 23 60 29C58 34 51 33 49 28C48 25 48 21 50 20ZM60 34C66 33 69 39 66 44C63 48 57 46 56 41C56 37 57 35 60 34ZM22 38C28 35 33 41 31 48C29 55 21 55 18 49C16 44 18 40 22 38ZM38 44C46 41 54 46 53 53C52 60 41 61 36 56C32 51 33 46 38 44Z';
+scenes.moon = { size: [80, 80], still: 0, nodes: [
+  F(disc(40, 40, 33), rad(33, 31, 46, [0, 'white'], [0.45, 'moon'], [1, 'moonShade'])),
+  g([F(maria, 'moonShade/0.75'), F('M33 26C38 22 43 25 42 29C40 33 34 32 32 30ZM41 48C46 46 50 49 48 53C45 56 39 54 39 51Z', 'moonShade/0.6'),
+    ...[[24, 62, 3.500], [56, 60, 4.500], [64, 54, 2.400], [47, 68, 2.600], [35, 67, 2], [16, 30, 2.200], [68, 28, 2.300]].map(([x, y, r]) => g([F(disc(x, y, r), 'moonShade/0.7'), F(disc(x - r * 0.18, y - r * 0.2, r * 0.68), 'white/0.55')])),
+    F('M56 60L49 52L55 58.500L58 50L57.500 58.500L65 57L58 60.500L62 66L56.500 61.500L53 68L55 61L48 62Z', 'white/0.5')], { clip: disc(40, 40, 33) }),
+] };
+/// 光っていない所。地球の照り返しで、うっすら見える。
+scenes['moon.dark'] = { size: [80, 80], still: 0, nodes: [F(disc(40, 40, 39), 'skyEdge'), L(disc(40, 40, 38.200), 1.600, 'brass'), F(disc(40, 40, 33.500), 'skyDeep'), F(disc(40, 40, 33), 'milky/0.09'), g([F(maria, 'skyEdge/0.5')], { clip: disc(40, 40, 33) })] };
+/// 授業中の星。脈を打つ。
+scenes.nowStar = { size: [48, 48], still: 0, nodes: [
+  F(disc(24, 24, 22), rad(24, 24, 22, 'spot/0.5', 'spot/0'), { px: 24, py: 24, a: { s: { d: 2.200, t: [0, 0.5, 1], v: [0.82, 1.08, 0.82], e: 'sine', n: 0 } } }),
+  L(disc(24, 24, 13), 1.200, 'spot', { px: 24, py: 24, o: 0, a: { s: { d: 2.200, v: [0.5, 1.700], e: 'out', n: 0 }, o: { d: 2.200, t: [0, 0.2, 1], v: [0, 0.7, 0], n: 0 } } }),
+  g([F(glint(24, 24, 21, 0.13), 'spot'), F(glint(24, 24, 11, 0.24), 'spot', { px: 24, py: 24, r: 45 })], { px: 24, py: 24, a: { s: { d: 2.200, t: [0, 0.5, 1], v: [0.92, 1.04, 0.92], e: 'sine', n: 0 } } }), F(disc(24, 24, 4.600), 'card'), F(disc(24, 24, 2.200), 'spot'),
+] };
+/// 右へ進む、ほうき星
+scenes.comet = { size: [120, 40], still: 0, nodes: [g([
+  F('M92 20Q88 12 74 10.500Q34 10 4 19Q34 29 74 29.500Q88 28 92 20Z', lin(4, 0, 92, 0, [0, 'spot/0'], [0.55, 'spot/0.28'], [1, 'spot/0.85']), { px: 92, py: 20, a: { sy: { d: 1.300, t: [0, 0.5, 1], v: [1, 0.8, 1], e: 'sine', n: 0 } } }),
+  F('M90 20Q84 15 70 15.500Q42 16 22 21Q42 24 70 24.500Q84 25 90 20Z', lin(22, 0, 90, 0, [0, 'white/0'], [1, 'white/0.85']), { px: 92, py: 20, a: { sx: { d: 0.900, t: [0, 0.5, 1], v: [1, 1.1, 1], e: 'sine', n: 0 } } }),
+  F(disc(92, 20, 18), rad(92, 20, 18, 'spot/0.75', 'spot/0')), F(glint(92, 20, 18, 0.13), 'spot'), F(glint(92, 20, 10, 0.2), 'white')], {})] };
+/// 空にかぶせる、またたき。明るい星の上に重ねて回す。
+const twinkles = stars.filter(([, , m]) => m < 1.4).map(([x, y, m], i) => { const [cx, cy] = [f1(300 + x * skyRadius), f1(300 + y * skyRadius)]; return F(glint(cx, cy, 13 - m * 3.500, 0.08), 'white', { px: cx, py: cy, o: 0, a: { o: { b: f2((i * 0.73) % 5), d: 5.200, t: [0, 0.08, 0.2, 1], v: [0, 0.95, 0, 0], e: 'io', n: 0 }, s: { b: f2((i * 0.73) % 5), d: 5.200, t: [0, 0.08, 0.2, 1], v: [0.4, 1.25, 0.6, 0.4], e: 'io', n: 0 } } }); });
+scenes['dial.glints'] = { size: [600, 600], still: 0, nodes: twinkles };
+/// さわった時の、流れ星
+scenes['dial.meteor'] = { size: [600, 600], still: 3, nodes: [[150, 150, 24, 0, 1], [330, 90, 38, 0.260, 0.7], [90, 300, 12, 0.420, 0.55]].map(([x, y, r, b, k]) => g([g([
+  F('M0 0L-150 -3Q-156 0 -150 3Z', lin(-150, 0, 0, 0, [0, 'white/0'], [1, 'white'])), F(disc(0, 0, 9), rad(0, 0, 9, 'starBlue', 'starBlue/0')), F(disc(0, 0, 2.600), 'white')], { px: 0, py: 0, o: 0, a: { x: { b, d: 0.700, v: [0, 330], e: [0.3, 0.1, 0.6, 1] }, o: { b, d: 0.700, t: [0, 0.12, 0.6, 1], v: [0, 1, 1, 0] }, sx: { b, d: 0.700, t: [0, 0.35, 1], v: [0.1, 1, 0.25] } } })], { x, y, r, s: k })) };
+/// スイッチの、夜の空と朝の空。つまみは月と太陽。
+scenes['switch.night'] = { size: [58, 32], still: 0, nodes: [F(box(0.800, 0.800, 56.400, 30.400, 15.200), lin(0, 0, 58, 32, 'skyDeep', 'skyEdge')), F(glint(39, 10, 4.200, 0.16) + glint(48, 19, 3, 0.18) + glint(33, 21, 2.200, 0.2), 'star'), dust([[44, 25], [51, 11], [36, 15], [28, 8]], 1.300, 'star/0.8'), L(box(0.800, 0.800, 56.400, 30.400, 15.200), 1.600, 'brass')] };
+scenes['switch.day'] = { size: [58, 32], still: 0, nodes: [F(box(0.800, 0.800, 56.400, 30.400, 15.200), lin(0, 0, 58, 0, [0, 'starBlue'], [0.55, 'sunLight'], [1, 'sun'])), g([F('M4 26C6 20 12 20 14 22C16 17 23 17 25 22C29 20 33 23 33 27V33H4Z', 'white/0.92'), F('M10 14C11 11 15 11 16 13C18 11 21 12 21 15Z', 'white/0.75')], { clip: box(1.600, 1.600, 54.800, 28.800, 14.400) }), L(box(0.800, 0.800, 56.400, 30.400, 15.200), 1.600, 'brass')] };
+scenes['knob.moon'] = { size: [30, 30], still: 0, nodes: [F(disc(15, 15, 12.500), 'skyEdge'), F(disc(15, 15, 11), 'milky/0.25'), F(moonShape(15, 15, 11), 'moon'), F(disc(9, 18, 1.700), 'moonShade'), F(disc(14, 22.500, 1.200), 'moonShade')] };
+scenes['knob.sun'] = { size: [30, 30], still: 0, nodes: [F(spike(15, 15, 14.500, 0.7, 12), 'sun'), L(spike(15, 15, 14.500, 0.7, 12), 0.900, 'sunDark'), F(disc(15, 15, 8.800), rad(12, 11, 12, 'sunLight', 'sun', 'sunDark')), L('M11.500 14V15.200M18.500 14V15.200M12 18Q15 20.500 18 18', 1.300, 'sunDark')] };
+/// 題の下に引く、かざりの線。まん中に太陽。
+scenes.divider = { size: [300, 22], still: 0, nodes: [
+  F('M4 11L118 10.200V11.800Z', 'margin'), F('M296 11L182 10.200V11.800Z', 'margin'), L('M122 11Q128 4 134 11Q128 18 122 11ZM178 11Q172 4 166 11Q172 18 178 11Z', 1.200, 'margin'),
+  F(glint(96, 11, 5.500, 0.18) + glint(204, 11, 5.500, 0.18), 'margin'), dust([[74, 11], [226, 11]], 1.700, 'margin'), F(spike(150, 11, 9.500, 0.58, 12), 'spot'), F(disc(150, 11, 4.600), 'page'), F(disc(150, 11, 3), 'spot'),
+] };
 
 // ---- 小さな部品 ----
 /// 輪のある惑星。宿題の印。

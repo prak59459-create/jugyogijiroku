@@ -35,6 +35,12 @@ public struct LookAlert: View {
                 .padding(.horizontal, 16).padding(.vertical, 13)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background { StationLED(radius: 7).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Paper.named("steelDark"), lineWidth: 2) } }
+        case .stars:
+            label(LookIcon(icon, color: Paper.named(color)))
+                .background {
+                    Notched(notch: 10).fill(Paper.card).overlay { Notched(notch: 10).fill(Paper.named(color).opacity(0.16)) }
+                        .overlay { Notched(notch: 10).stroke(Paper.named(color), lineWidth: 2) }
+                }
         default:
             label(LookIcon(icon, color: Paper.named(color))).background(Paper.named(color).opacity(0.15), in: .rect(cornerRadius: 14))
         }

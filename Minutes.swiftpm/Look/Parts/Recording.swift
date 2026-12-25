@@ -16,6 +16,7 @@ public struct LookClock: View {
             case .board: ArtDigits(text: text)
             case .note: ArtDigits(text: text, size: CGSize(width: 70, height: 122), colon: 42, spacing: 5)
             case .station: FlapClock(text: text)
+            case .stars: StarsDigits(text: text)
             default: Text(text).font(.system(size: 64, weight: .medium, design: .rounded)).monospacedDigit()
             }
         }
@@ -40,6 +41,7 @@ public struct LookWave: View {
         case .board: BoardWave(level: level, isRunning: isRunning)
         case .note: NoteWave(level: level, isRunning: isRunning)
         case .station: CityWindow(level: level, isRunning: isRunning)
+        case .stars: Corona(level: level, isRunning: isRunning)
         default:
             Capsule().fill(Paper.rule).frame(width: 280, height: 8)
                 .overlay(alignment: .leading) { Capsule().fill(isRunning ? Paper.record : Paper.faint).frame(width: 280 * level) }
@@ -59,7 +61,7 @@ public struct LookLamp: View {
 
     public var body: some View {
         switch Look.shared.design {
-        case .board, .note: ArtLamp(text: text, isRunning: isRunning)
+        case .board, .note, .stars: ArtLamp(text: text, isRunning: isRunning)
         case .station: StationLamp(text: text, isRunning: isRunning)
         default: Text(text).foregroundStyle(isRunning ? Paper.record : Paper.faint)
         }
@@ -94,6 +96,7 @@ struct MarkTile: View {
         case .board: BoardMark(name: name, label: label, count: count, isPressed: isPressed)
         case .note: NoteMark(name: name, label: label, count: count, isPressed: isPressed)
         case .station: StationMark(name: name, label: label, count: count, isPressed: isPressed)
+        case .stars: StarsMark(name: name, label: label, count: count, isPressed: isPressed)
         default:
             VStack(spacing: 8) {
                 Text(label).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.5)

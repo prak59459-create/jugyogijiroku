@@ -9,7 +9,7 @@ for (const name of [...designs]) {
   if (d.ready === false) { designs.splice(designs.indexOf(name), 1); continue; }
   const type = name[0].toUpperCase() + name.slice(1) + 'Art';
   const raw = (v) => { const s = JSON.stringify(tidy(v)); if (s.includes('"##')) throw new Error('区切りとぶつかる'); return `##"${s}"##`; };
-  let text = `// design/${name}.js から作ったもの。絵を直す時は、元のファイルを直してから node design/export.mjs を動かす。\n\nenum ${type} {\n    static let colors = ${raw(d.colors)}\n\n    static let scenes: [String: String] = [\n`;
+  let text = `// design/${name}.js から作ったもの。絵を直す時は、元のファイルを直してから node design/export.mjs を動かす。\n${d.notice ? '//\n' + d.notice.trim().split('\n').map((l) => `// ${l}`.trimEnd()).join('\n') + '\n' : ''}\nenum ${type} {\n    static let colors = ${raw(d.colors)}\n\n    static let scenes: [String: String] = [\n`;
   for (const [k, v] of Object.entries(d.scenes)) text += `        "${k}": ${raw(v)},\n`;
   text = Object.keys(d.scenes).length ? text + '    ]\n}\n' : text.replace(/\[\n$/, '[:]\n}\n');
   fs.writeFileSync(path.join(out, type + '.swift'), text); console.log(type, Object.keys(d.scenes).length, '枚', Math.round(text.length / 1024), 'KB');

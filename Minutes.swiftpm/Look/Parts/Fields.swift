@@ -15,6 +15,7 @@ public struct LookFieldBack: View {
         case .station:
             RoundedRectangle(cornerRadius: 7).fill(Paper.card.shadow(.inner(color: .black.opacity(0.18), radius: 2, y: 1.5)))
                 .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Paper.named("steelDark"), lineWidth: 1.6) }
+        case .stars: Notched(notch: 6).fill(Paper.card).overlay { Notched(notch: 6).stroke(Paper.margin, lineWidth: 1.3) }
         default: RoundedRectangle(cornerRadius: 10).fill(Paper.card).overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.rule) }
         }
     }
@@ -60,6 +61,7 @@ public struct LookTag: View {
         case .station:
             // 列車の種別の札
             RoundedRectangle(cornerRadius: 4).fill(Paper.named(color)).overlay { RoundedRectangle(cornerRadius: 2.5).strokeBorder(Paper.over(color).opacity(0.55), lineWidth: 1).padding(2) }
+        case .stars: Notched(notch: 4.5).fill(Paper.named(color))
         default: Capsule().fill(Paper.named(color))
         }
     }
@@ -104,6 +106,7 @@ private struct RoundButton: View {
             Circle().fill(LinearGradient(colors: [Paper.named("steelLight"), Paper.named("steelDark")], startPoint: .top, endPoint: .bottom))
                 .overlay { Circle().fill(Paper.accent).overlay { Circle().fill(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0)], startPoint: .top, endPoint: .center)) }.padding(3) }
                 .shadow(color: .black.opacity(configuration.isPressed ? 0.1 : 0.25), radius: 2, y: configuration.isPressed ? 0 : 2)
+        case .stars: StarsDisc()
         default: Circle().fill(Paper.accent)
         }
     }

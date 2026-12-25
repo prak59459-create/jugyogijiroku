@@ -27,7 +27,7 @@ for c in load('constellations.lines.json'):
                 run = []
 # 天の川。濃い所と薄い所の 2 段。南の端では、丸の縁に沿わせる。
 milky = []
-for name, tol, least in (('ol2', 0.008, 0.02), ('ol4', 0.007, 0.012)):
+for name, tol, least in (('ol1', 0.012, 0.3), ('ol2', 0.01, 0.1), ('ol3', 0.009, 0.1)):
     rings = []
     for f in load('mw.json'):
         if f['id'] != name: continue

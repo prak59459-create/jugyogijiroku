@@ -5,6 +5,8 @@ public struct RecordingFrame<Header: View, Clock: View, Note: View, Live: View, 
     var size: CGSize
     /// 授業のどこまで来たか（0 から 1）。時間割にない時は nil。
     var progress: Double?
+    /// 付けた印
+    var points: [LessonPoint]
     var header: Header
     var clock: Clock
     var note: Note
@@ -15,11 +17,12 @@ public struct RecordingFrame<Header: View, Clock: View, Note: View, Live: View, 
     @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(
-        size: CGSize, progress: Double?, @ViewBuilder header: () -> Header, @ViewBuilder clock: () -> Clock, @ViewBuilder note: () -> Note,
+        size: CGSize, progress: Double?, points: [LessonPoint] = [], @ViewBuilder header: () -> Header, @ViewBuilder clock: () -> Clock, @ViewBuilder note: () -> Note,
         @ViewBuilder live: () -> Live, @ViewBuilder marks: () -> Marks, @ViewBuilder tools: () -> Tools, @ViewBuilder stops: () -> Stops
     ) {
         self.size = size
         self.progress = progress
+        self.points = points
         self.header = header()
         self.clock = clock()
         self.note = note()
@@ -31,8 +34,10 @@ public struct RecordingFrame<Header: View, Clock: View, Note: View, Live: View, 
 
     var isWide: Bool { size.width > size.height }
 
-    public var body: some View {
-        if typeSize.isAccessibilitySize {
+    public var body: some View { page(isLarge: typeSize.isAccessibilitySize).environment(\.lookCourse, LessonCourse(progress: progress, points: points)) }
+
+    @ViewBuilder private func page(isLarge: Bool) -> some View {
+        if isLarge {
             // とても大きい文字では 1 画面に入らないので、操作を先に出し、残りは送って見る
             LookScroll {
                 VStack(spacing: 20) {
@@ -58,6 +63,7 @@ public struct RecordingFrame<Header: View, Clock: View, Note: View, Live: View, 
             }
             .background { NoteBinding() }
             case .station: StationRecording(frame: self)
+            case .stars: StarsRecording(frame: self)
             default: arranged.padding(24)
             }
         }

@@ -17,6 +17,7 @@ public struct LookHeading: View {
             case .board: BoardHeading(text: text)
             case .note: NoteHeading(text: text)
             case .station: StationHeading(text: text, isOnLine: isOnMargin)
+            case .stars: StarsHeading(text: text, isOnLine: isOnMargin)
             default: Text(text).font(Look.shared.font(20, relativeTo: .title3))
             }
         }
@@ -38,6 +39,7 @@ public struct LookMargin: View {
                     .frame(width: 2)
             case .note: NoteMarginLine()
             case .station: StationMarginLine()
+            case .stars: StarsMarginLine()
             default: Rectangle().fill(Paper.margin).frame(width: 1.5)
             }
         }
@@ -67,6 +69,7 @@ public struct LookStreak: View {
             }
             .contentShape(.rect)
         case .station: StationStreak(days: days)
+        case .stars: StarsStreak(days: days)
         default:
             Label("\(days)日", systemImage: "flame.fill").foregroundStyle(Paper.accent)
         }
@@ -111,6 +114,7 @@ private struct LookProgressLine: View {
                 .frame(height: 10)
             case .note where surface == .page: NotePencilBar(ratio: ratio)
             case .station where surface == .page: StationProgress(ratio: ratio)
+            case .stars where surface == .page: StarsProgress(ratio: ratio)
             default:
                 GeometryReader { place in
                     Capsule().fill(Paper.rule).overlay(alignment: .leading) {

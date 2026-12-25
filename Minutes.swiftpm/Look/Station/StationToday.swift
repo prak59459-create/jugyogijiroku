@@ -109,14 +109,7 @@ struct StationLessons: View {
                 if table.items.contains(where: \.isPlanned) { StationSign(items: table.items.filter(\.isPlanned)) }
                 board
             }
-            .preference(key: LessonStopKey.self, value: stops)
-        }
-    }
-
-    private var stops: [LessonStop] {
-        table.items.compactMap { item in
-            guard let start = item.start, let end = item.end else { return nil }
-            return LessonStop(number: item.number, subject: item.subject, start: start, end: end, isOver: item.isOver, isNow: item.isNow)
+            .preference(key: LessonStopKey.self, value: table.stops)
         }
     }
 
@@ -442,22 +435,6 @@ struct TicketShape: Shape {
 }
 
 // MARK: 1 日の路線
-
-/// 1 つの授業が、1 日の路線のどこにあるか
-struct LessonStop: Equatable {
-    var number: Int?
-    var subject: String
-    var start: Int
-    var end: Int
-    var isOver: Bool
-    var isNow: Bool
-}
-
-struct LessonStopKey: PreferenceKey {
-    static var defaultValue: [LessonStop] { [] }
-
-    static func reduce(value: inout [LessonStop], nextValue: () -> [LessonStop]) { value += nextValue() }
-}
 
 /// 画面の下の、1 日の路線。電車は、今の時刻の所にいる。右の端のホームに、駅長のねこ。
 struct StationDay: View {

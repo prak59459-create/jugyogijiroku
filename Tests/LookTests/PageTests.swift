@@ -39,7 +39,7 @@ struct PageTests {
 
     private func write(_ view: some View, _ size: CGSize, _ name: String) throws {
         let whole = view.frame(width: size.width, height: size.height).onBackdrop().wearsLook()
-            .environment(\.colorScheme, Look.shared.scheme).environment(\.locale, Locale(identifier: "ja_JP"))
+            .environment(\.colorScheme, Look.shared.isDark ? .dark : .light).environment(\.locale, Locale(identifier: "ja_JP"))
         let renderer = ImageRenderer(content: whole)
         renderer.scale = 1.5
         try ArtRoom.write(#require(renderer.cgImage), "pages/\(name)")
@@ -122,9 +122,13 @@ enum Sample {
 
     struct Recording: View {
         var size: CGSize
+        private let points: [LessonPoint] = [
+            LessonPoint(id: 0, name: "important", place: 0.08), LessonPoint(id: 1, name: "homework", place: 0.18), LessonPoint(id: 2, name: "important", place: 0.25),
+            LessonPoint(id: 3, name: "unclear", place: 0.34), LessonPoint(id: 4, name: "exam", place: 0.42),
+        ]
 
         var body: some View {
-            RecordingFrame(size: size, progress: 0.47) {
+            RecordingFrame(size: size, progress: 0.47, points: points) {
                 HStack(spacing: 14) {
                     LookIcon("function").font(.look(.largeTitle))
                     LookTitle("数学", .page)
@@ -134,10 +138,7 @@ enum Sample {
                     Text("11:36 に自動で終わります").lookFaint()
                 }
             } clock: {
-                VStack(spacing: 6) {
-                    LookClock(text: "23:47", isRunning: true)
-                    LookWave(level: 0.5, isRunning: true)
-                }
+                LookMeter(text: "23:47", level: 0.5, isRunning: true)
             } note: {
                 Text("画面が暗くなっても、録音は続きます。").font(.look(.subheadline)).lookFaint()
             } live: {

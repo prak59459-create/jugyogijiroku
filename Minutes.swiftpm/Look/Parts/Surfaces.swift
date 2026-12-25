@@ -10,6 +10,7 @@ public struct Backdrop: View {
             case .board: BoardBackdrop()
             case .note: NoteBackdrop()
             case .station: StationBackdrop()
+            case .stars: StarsBackdrop()
             default: Paper.page
             }
         }
@@ -57,6 +58,7 @@ private struct CardStyle: ViewModifier {
         case .board: content.background(Paper.card.opacity(0.45)).chalkBox(Paper.faint, seed: seed)
         case .note: content.modifier(NoteCard(seed: seed))
         case .station: content.modifier(StationCard())
+        case .stars: content.modifier(StarsCard())
         default: content.background(Paper.card, in: .rect(cornerRadius: 14))
         }
     }
@@ -77,6 +79,7 @@ private struct BarStyle: ViewModifier {
         case .board: Paper.card.overlay(alignment: inner) { BoardRule(isThick: true, seed: 401).padding(.horizontal, 10) }
         case .note: NoteBar(edge: edge)
         case .station: StationBar(edge: edge)
+        case .stars: StarsBar(edge: edge)
         default: Paper.card.overlay(alignment: inner) { Paper.rule.frame(height: 1) }
         }
     }
@@ -90,6 +93,7 @@ private struct NoticeStyle: ViewModifier {
         case .board: content.padding(16).modifier(BoardPaper(seed: seed))
         case .note: content.padding(16).modifier(NoteNotice(seed: seed))
         case .station: content.padding(16).modifier(StationNotice(seed: seed))
+        case .stars: content.padding(18).modifier(StarsNotice())
         default: content.padding(16).background(Paper.card, in: .rect(cornerRadius: 14))
         }
     }
@@ -117,6 +121,7 @@ public struct LookTitle: View {
             case .board: BoardTitle(text: text, size: size, style: style)
             case .note: NoteTitle(text: text, level: level, size: size, style: style)
             case .station: StationTitle(text: text, level: level, size: size, style: style)
+            case .stars: StarsTitle(text: text, level: level, size: size, style: style)
             default: Text(text).font(Look.shared.font(size, relativeTo: style)).foregroundStyle(Paper.ink)
             }
         }
@@ -137,6 +142,7 @@ public struct LookCheck: View {
         case .board: BoardCheck(isOn: isOn)
         case .note: NoteCheck(isOn: isOn)
         case .station: StationCheck(isOn: isOn)
+        case .stars: StarsCheck(isOn: isOn)
         default: Image(systemName: isOn ? "checkmark.circle.fill" : "circle").foregroundStyle(isOn ? Paper.accent : Paper.faint)
         }
     }
