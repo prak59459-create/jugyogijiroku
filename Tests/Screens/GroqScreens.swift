@@ -9,7 +9,7 @@ final class GroqScreens: ScreenTest {
         let key = app.secureTextFields.firstMatch
         waitFor(key)
         key.tap()
-        try enter("gsktest1")
+        try enter("gsktest1", as: "gsktest1")
         photo("groq-key")
         app.buttons["保存"].tap()
         waitFor(app.buttons["消す"])

@@ -12,7 +12,7 @@ final class TabScreens: ScreenTest {
             waitFor(field("内容"))
             field("内容").tap()
             try press("romaji")
-            try enter("aiueo")
+            try enter("aiueo", as: "あいうえお")
             try press("hide")
             app.terminate()
             launch()

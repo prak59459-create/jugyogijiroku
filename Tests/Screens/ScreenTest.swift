@@ -223,8 +223,40 @@ class ScreenTest: XCTestCase {
     /// 1 つの面にあるキーを順に押す
     func press(_ keys: String..., line: UInt = #line) throws { try tap(keys, line: line) }
 
-    /// ローマ字や数字を 1 文字ずつ打つ
-    func enter(_ letters: String, line: UInt = #line) throws { try tap(letters.map { String($0) }, line: line) }
+    /// ローマ字や数字を 1 文字ずつ打ち、入力欄に text が足されたことを確かめる。
+    /// Mac が手一杯だと、押したことがアプリに伝わらないことがある。足りなければ、消して打ち直す。
+    func enter(_ letters: String, as text: String, line: UInt = #line) throws {
+        let before = typed()
+        for _ in 0..<3 {
+            try tap(letters.map { String($0) }, line: line)
+            guard let before, var now = typed() else { return }
+            for _ in 0..<3 where !now.isAdded(text, to: before) {
+                sleep(1)
+                now = typed() ?? now
+            }
+            if now.isAdded(text, to: before) { return }
+            print("打ち直す: \(letters) を打つと「\(now.text.dropFirst(before.text.count))」になった")
+            try tap(Array(repeating: "delete", count: max(0, now.text.count - before.text.count)), line: line)
+        }
+        XCTFail("打てない: \(letters)", line: line)
+    }
+
+    /// 入力欄に入っている文字。パスワードは、文字の数だけが分かる。
+    private struct Typed {
+        var text: String
+        var isSecret: Bool
+
+        func isAdded(_ added: String, to old: Typed) -> Bool {
+            isSecret ? text.count == old.text.count + added.count : text == old.text + added
+        }
+    }
+
+    /// 今打っている入力欄
+    private func typed() -> Typed? {
+        guard let field = try? find("hasKeyboardFocus == YES").snapshot() else { return nil }
+        let text = field.value as? String ?? ""
+        return Typed(text: text == field.placeholderValue ? "" : text, isSecret: field.elementType == .secureTextField)
+    }
 
     private func tap(_ keys: [String], line: UInt) throws {
         let places = try keyPlaces(line: line)
@@ -250,6 +282,12 @@ class ScreenTest: XCTestCase {
     func choose(_ text: String, line: UInt = #line) {
         let candidate = find("identifier BEGINSWITH 'candidate-' AND label == %@", text)
         waitFor(candidate, line: line)
-        candidate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        for _ in 0..<3 {
+            candidate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            // 選ぶと、候補はなくなる
+            if candidate.waitForNonExistence(timeout: 10) { return }
+            print("押し直す: 候補の「\(text)」")
+        }
+        XCTFail("候補を選べない: \(text)", line: line)
     }
 }
