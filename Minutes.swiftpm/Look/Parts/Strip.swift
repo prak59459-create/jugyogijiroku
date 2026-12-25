@@ -21,6 +21,7 @@ public struct StripLabel: View {
         case .station: StationTab(title: title, icon: icon, isSelected: isSelected, showsIcon: showsIcon)
         case .stars: StarsTab(title: title, icon: icon, isSelected: isSelected, showsIcon: showsIcon)
         case .tape: TapeTab(title: title, icon: icon, isSelected: isSelected, showsIcon: showsIcon)
+        case .ink: InkTab(title: title, icon: icon, isSelected: isSelected, showsIcon: showsIcon)
         default: plain
         }
     }
@@ -62,6 +63,7 @@ public struct StripShelf<Content: View>: View {
         case .station: StationShelf(content: content)
         case .stars: StarsShelf(content: content)
         case .tape: TapeShelf(content: content)
+        case .ink: InkShelf(content: content)
         default: content.padding(.horizontal, 4).background(Paper.card, in: .rect(cornerRadius: 26)).frame(maxWidth: .infinity).padding(.vertical, 4)
         }
     }

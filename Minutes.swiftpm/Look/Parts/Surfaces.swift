@@ -12,6 +12,7 @@ public struct Backdrop: View {
             case .station: StationBackdrop()
             case .stars: StarsBackdrop()
             case .tape: TapeBackdrop()
+            case .ink: InkBackdrop()
             default: Paper.page
             }
         }
@@ -56,6 +57,7 @@ private struct CardStyle: ViewModifier {
         case .station: content.modifier(StationCard())
         case .stars: content.modifier(StarsCard())
         case .tape: content.modifier(TapeCard())
+        case .ink: content.modifier(InkCard(seed: seed))
         default: content.background(Paper.card, in: .rect(cornerRadius: 14))
         }
     }
@@ -78,6 +80,7 @@ private struct BarStyle: ViewModifier {
         case .station: StationBar(edge: edge)
         case .stars: StarsBar(edge: edge)
         case .tape: TapeBar(edge: edge)
+        case .ink: InkBar(edge: edge)
         default: Paper.card.overlay(alignment: inner) { Paper.rule.frame(height: 1) }
         }
     }
@@ -93,6 +96,7 @@ private struct NoticeStyle: ViewModifier {
         case .station: content.padding(16).modifier(StationNotice(seed: seed))
         case .stars: content.padding(18).modifier(StarsNotice())
         case .tape: content.padding(18).modifier(TapeNotice())
+        case .ink: content.padding(20).modifier(InkNotice(seed: seed))
         default: content.padding(16).background(Paper.card, in: .rect(cornerRadius: 14))
         }
     }
@@ -122,6 +126,7 @@ public struct LookTitle: View {
             case .station: StationTitle(text: text, level: level, size: size, style: style)
             case .stars: StarsTitle(text: text, level: level, size: size, style: style)
             case .tape: TapeTitle(text: text, level: level, size: size, style: style)
+            case .ink: InkTitle(text: text, level: level, size: size, style: style)
             default: Text(text).font(Look.shared.font(size, relativeTo: style)).foregroundStyle(Paper.ink)
             }
         }
@@ -144,6 +149,7 @@ public struct LookCheck: View {
         case .station: StationCheck(isOn: isOn)
         case .stars: StarsCheck(isOn: isOn)
         case .tape: TapeCheck(isOn: isOn)
+        case .ink: InkCheck(isOn: isOn)
         default: Image(systemName: isOn ? "checkmark.circle.fill" : "circle").foregroundStyle(isOn ? Paper.accent : Paper.faint)
         }
     }

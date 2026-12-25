@@ -5,7 +5,6 @@ import { letters, shapes as word } from './inkwords.js';
 import { dice } from './rough.js';
 import { months } from './inkmonths.js';
 export const id = 'ink';
-export const ready = false;
 export const colors = {
   day: {
     page: '#F4EFE1', card: '#FBF8EF', rule: '#D8CDB6', margin: '#C2402A', ink: '#1E1B18', faint: '#645B4E', pen: '#1F4E7C', supplement: '#E5EAD8',
@@ -13,7 +12,7 @@ export const colors = {
     red: '#B7282E', blue: '#265C8E', green: '#446A37', orange: '#B4500F', purple: '#6A4486', teal: '#1C6D6B', brown: '#7A5230', pink: '#B33F67', indigo: '#38498C', mint: '#2B7A5B', yellow: '#C08A12',
     important: '#D69A17', exam: '#B7282E', homework: '#265C8E', unclear: '#6A4486',
     // 墨の濃さは 5 つ。shu は朱、kin は金、gofun は胡粉（白）。
-    sumi: '#1E1B18', shu: '#C8321A', hlUsu: '#A9A091', usu: '#8C8375', nami: '#B9B0A0', awa: '#D9D1BF', kin: '#B98A2E', kinLight: '#E6C878', kinDark: '#8A6117', gofun: '#FFFFFF', shade: '#3A2E1C', white: '#FFFFFF', yuki: '#FFFFFF', matsu: '#35553A', onBadge: '#FFF9EC',
+    sumi: '#1E1B18', shu: '#C8321A', hlUsu: '#A9A091', usu: '#8C8375', nami: '#B9B0A0', awa: '#D9D1BF', kin: '#B98A2E', kinLight: '#E6C878', kinDark: '#8A6117', gofun: '#FFFFFF', shade: '#3A2E1C', white: '#FFFFFF', yuki: '#FFFFFF', matsu: '#35553A', onBadge: '#FFF9EC', onSumi: '#FFF9EC',
     beni: '#CF4B5A', momo: '#F0B3B4', kusa: '#6F8A4E', kusaDark: '#3F5A2F', ai: '#3E6E9E', aiLight: '#A9C4D8', fuji: '#8B78B8', kaki: '#D8702A', yama: '#E3AE2E', cha: '#7A5634', chaLight: '#C49A66',
     hada: '#FFFDF6', hitomi: '#1E1B18', silk: '#EFE5CC', silkShade: '#DCCDA9', cloth: '#5B7269', clothDark: '#44584F', clothLight: '#7F958B', band: '#C9A24C', rod: '#5A3A22', rodLight: '#8C6239', rodDark: '#36210F', hairline: '#C9BC9F', stoneShade: '#7E1A0B',
   },
@@ -22,7 +21,7 @@ export const colors = {
     accent: '#EBC670', onAccent: '#1A2240', record: '#FF8468', onRecord: '#2A0B05', paperAccent: '#2A3963',
     red: '#FF8C86', blue: '#8DC1F2', green: '#A6CF8A', orange: '#F7AC6C', purple: '#CDB0F0', teal: '#7FD4CD', brown: '#D8B48A', pink: '#F7A3BE', indigo: '#A9B7F7', mint: '#8EDDB6', yellow: '#F2CE6B',
     important: '#F0C452', exam: '#FF8C86', homework: '#8DC1F2', unclear: '#CDB0F0',
-    sumi: '#F0DEB0', shu: '#FF7E60', hlUsu: '#5C6C9A', usu: '#A89A72', nami: '#5D6A92', awa: '#2C3A62', kin: '#E2BC62', kinLight: '#F8E3A6', kinDark: '#A87F2F', gofun: '#FBF3DE', shade: '#040814', white: '#FFFFFF', yuki: '#A9B6D6', matsu: '#22405A', onBadge: '#1A2240',
+    sumi: '#F0DEB0', shu: '#FF7E60', hlUsu: '#5C6C9A', usu: '#A89A72', nami: '#5D6A92', awa: '#2C3A62', kin: '#E2BC62', kinLight: '#F8E3A6', kinDark: '#A87F2F', gofun: '#FBF3DE', shade: '#040814', white: '#FFFFFF', yuki: '#A9B6D6', matsu: '#22405A', onBadge: '#1A2240', onSumi: '#1A2240',
     beni: '#FF8E8E', momo: '#F3BDBE', kusa: '#9DB878', kusaDark: '#C3D79B', ai: '#7FB0E0', aiLight: '#3C5688', fuji: '#B9A6E6', kaki: '#F49A5A', yama: '#F2C75A', cha: '#C79C6C', chaLight: '#8F7250',
     hada: '#26355F', hitomi: '#101A33', silk: '#1C2A50', silkShade: '#131E3D', cloth: '#6A5A3A', clothDark: '#4C4029', clothLight: '#91805A', band: '#D9B45C', rod: '#8A6A3A', rodLight: '#C9A25C', rodDark: '#4E3A1C', hairline: '#5C6A94', stoneShade: '#7A2412',
   },
@@ -562,3 +561,73 @@ scenes.poster = (() => {
 
 // ---- 月ごとの、掛け軸の絵 ----
 Object.assign(scenes, months({ S, T, I, W1, FU, hill, creases, crest, farBird, ripple, breathe, bigBrush, frogBody, frogLegs, frogArm, hareBody, hareLegs, hareArm, petal, blob, lotusLeaf, dragonfly }));
+
+// ---- 何時間目かの、漢数字 ----
+const nums = {
+  1: [['M7 25.500Q24 22.500 41 24.500', 'yoko', 7.6]],
+  2: [['M13 16Q24 14.500 34.500 15.500', 'yoko', 6.8], ['M6 35.500Q24 32.500 42 35', 'yoko', 7.4]],
+  3: [['M12 11.500Q24 10 35.500 11', 'yoko', 6.2], ['M14 23Q24 21.500 33.500 22.500', 'yoko', 5.8], ['M6 36.500Q24 33.500 42 36', 'yoko', 7]],
+  4: [['M8.500 14.500Q9.500 26 11.500 38', 'tate', 5.6], ['M8.500 14Q24 11.500 40 13Q38.500 25 36.500 37.500', 'ore', 5.8, { turn: 0.550 }], ['M19 14Q19.500 23 13.500 28.500', 'harai', 5], ['M27.500 14Q27 23 28.500 25.500Q31 27.500 35.500 26', 'tate', 4.6], ['M11.500 35.500Q24 34 37 35.500', 'yoko', 5.4]],
+  5: [['M10 10.500Q24 8.500 37.500 10', 'yoko', 5.8], ['M23 10.500Q22 22 17.500 37', 'tate', 5.2], ['M12 23Q23 21 33.500 22Q33 30 31.500 37', 'ore', 5.6, { turn: 0.580 }], ['M5.500 38.500Q24 35.500 42.500 38', 'yoko', 6.8]],
+  6: [['M23 5Q25 8.500 26.500 13.500', 'ten', 5.6], ['M6 19Q24 15.500 42 18', 'yoko', 6.8], ['M18 24Q15.500 33 7.500 41', 'harai', 6], ['M29 24Q32.500 31 40.500 41', 'ten', 7]],
+  7: [['M6 25Q24 21 42 17', 'yoko', 6.8], ['M22 6.500Q21.500 24 22.500 31Q24 38.500 33 38Q40.500 37.500 41.500 30', 'hane', 6.2]],
+  8: [['M18.500 13Q17 28 6 40', 'harai', 6.8], ['M27 9Q30.500 27 43.500 39.500', 'sute', 7.6]],
+  9: [['M21 6.500Q20.500 28 7 41', 'harai', 6.4], ['M8.500 19Q20 16.500 31.500 16Q30 27 31 34Q32.500 40 40.500 38.500Q43 37 43 30.500', 'ore', 6, { turn: 0.340, end: 'hane' }]],
+};
+for (const [n, list] of Object.entries(nums)) scenes['num.' + n] = { size: [48, 48], still: 0, nodes: [F(list.map(([d, k, w, o], i) => fude(d, w, k, { gap: 5, seed: +n * 3 + i, ...o })).join(''), 'sumi')] };
+
+// ---- 掛け軸の、表具 ----
+// 布の模様。七宝つなぎの輪の中に、小さな花。
+scenes['tile.cloth'] = { size: [40, 40], still: 0, nodes: [F('M0 0H40V40H0Z', 'cloth'), L([[0, 0], [40, 0], [0, 40], [40, 40], [20, 20]].map(([x, y]) => disc(x, y, 20)).join('') + [[20, 0], [0, 20], [40, 20], [20, 40]].map(([x, y]) => disc(x, y, 20)).join(''), 0.9, 'kin/0.42', { cap: 'b' }), F([[0, 0], [40, 0], [0, 40], [40, 40], [20, 20]].map(([x, y]) => [0, 90, 180, 270].map((a) => { const t = (a * Math.PI) / 180, u = Math.cos(t), v = Math.sin(t); return `M${f1(x)} ${f1(y)}Q${f1(x + u * 3 - v * 2.6)} ${f1(y + v * 3 + u * 2.6)} ${f1(x + u * 6)} ${f1(y + v * 6)}Q${f1(x + u * 3 + v * 2.6)} ${f1(y + v * 3 - u * 2.6)} ${f1(x)} ${f1(y)}Z`; }).join('')).join(''), 'kin/0.75')] };
+// 金らん。細い帯に使う。
+scenes['tile.band'] = { size: [24, 24], still: 0, nodes: [F('M0 0H24V24H0Z', 'band'), L('M0 12L12 0L24 12L12 24ZM6 12L12 6L18 12L12 18Z', 1.100, 'kinDark/0.75', { cap: 'b', join: 'm' }), F(disc(12, 12, 1.900) + disc(0, 0, 1.900) + disc(24, 0, 1.900) + disc(0, 24, 1.900) + disc(24, 24, 1.900), 'beni/0.8')] };
+// つるす、ひもと、釘
+scenes['mount.cord'] = { size: [140, 44], still: 0, nodes: [L('M8 42L70 9L132 42', 3.200, 'cha'), L('M8 42L70 9L132 42', 1.100, 'chaLight', { dash: [3, 5], cap: 'b' }), F(disc(70, 9, 6), 'rodDark'), F(disc(68.500, 7.500, 2.600), 'rodLight')] };
+// 軸の、つまみ
+scenes['mount.knob'] = { size: [26, 34], still: 0, nodes: [F(box(0, 5, 12, 24, 1), lin(0, 5, 0, 29, 'rodLight', [0.4, 'rod'], 'rodDark')), F(box(9, 1, 16, 32, 5), lin(0, 1, 0, 33, 'gofun', [0.35, 'silk'], 'silkShade')), F(brush('M10 2Q24 0 24 8V26Q24 33 10 32', [[0, 1], [0.5, 1.8], [1, 1]], { gap: 6 }), 'sumi/0.7'), L('M13 3V31', 1.200, 'kin')] };
+
+// ---- 部品 ----
+// スイッチ。切ると、白い月と鳥。入れると、海から日がのぼる。
+const pill = box(1.600, 1.600, 54.800, 28.800, 14.400), pillLine = (c) => F(brush('M15 2H43C61 2 61 30 43 30H15C-3 30 -3 2 15 2', [[0, 1.4], [0.2, 2.6], [0.5, 1.6], [0.8, 2.8], [1, 1.2]], { gap: 7, rag: 0.08 }), c);
+scenes['switch.off'] = { size: [58, 32], still: 0, nodes: [F(pill, 'card'), F(pill, 'usu/0.16'), L('M35 13q2.500 -3 4 0q2 -3 4.500 0M42 19q1.800 -2.200 3 0q1.500 -2.200 3.200 0', 1.200, 'usu'), pillLine('usu')] };
+scenes['switch.on'] = { size: [58, 32], still: 0, nodes: [F(pill, lin(0, 2, 0, 30, 'shu/0.10', 'shu/0.34')), { clip: pill, c: [F('M0 21Q7 17.500 14 21T28 21T42 21T58 21V32H0Z', 'ai/0.8'), F('M0 25.500Q7 22 14 25.500T28 25.500T42 25.500T58 25.500V32H0Z', 'ai'), L('M4 24Q9 21.500 14 24M20 28Q25 25.500 30 28', 1, 'gofun/0.7')] }, pillLine('sumi')] };
+scenes['knob.moon'] = { size: [30, 30], still: 0, nodes: [F(blot(15, 15, 12.500, 12.500, { seed: 4, n: 20, rag: 0.012 }), 'card'), F('M15 2.500A12.500 12.500 0 0 1 15 27.500A17 17 0 0 0 15 2.500Z', 'usu/0.30'), F(brush(arc(15, 15, 12.300, -70, 285), [[0, 1], [0.3, 2.6], [0.7, 1.6], [1, 0.8]], { gap: 5 }), 'sumi')] };
+scenes['knob.sun'] = { size: [30, 30], still: 0, nodes: [F(blot(15, 15, 13.200, 13.200, { seed: 6, n: 20, rag: 0.016 }), 'shu'), F(I('M7 12Q9 6.500 15 5.500', 2.200, { gap: 4 }), 'white/0.55')] };
+/// 小舟。かえるが、さおをさす。
+const rower = [
+  g([g([...frogBody(), ...frogLegs()], { s: 0.330, x: 16, y: 5 })], {}),
+  F('M3 54Q12 61 30 62H66Q84 61 95 50Q90 70 74 73H26Q10 71 3 54Z', lin(0, 52, 0, 74, 'rodLight', 'rodDark')), F('M8 60Q20 64 48 64Q76 64 91 57L90 60Q76 67 48 67Q20 67 9 63Z', 'kin/0.5'), F(W1('M3 54Q12 61 30 62H66Q84 61 95 50', 2.400) + W1('M3 54Q10 71 26 73H74Q90 70 95 50', 2.600, { seed: 6 }), 'sumi'),
+  g([F(S('M88 -4L66 84', 2.600, { gap: 10 }), 'cha'), { d: 'M56 42Q66 48 76 38', st: 'hada', w: 4.800, cap: 'r' }, F(W1('M55 39.500Q66 45 74 35.500', 1.500, { gap: 6 }) + W1('M55 45Q67 51 79 40', 1.500, { gap: 6, seed: 5 }), 'sumi'), F(blot(77, 37.500, 4, 3.600, { n: 8 }), 'hada'), F(W1('M74 35.500Q78 32 81 36Q81 40 77 41.500', 1.400, { gap: 5 }), 'sumi')], { px: 56, py: 42, a: { r: { d: 3.400, v: [-4, 5, -4], e: 'sine', n: 0 } } }),
+];
+scenes.boat = { size: [104, 90], still: 0, nodes: [g([g(rower, { px: 48, py: 72, a: { r: { d: 3.400, v: [-1.600, 1.600, -1.600], e: 'sine', n: 0 } } })], { x: 4, y: 6, a: { y: { d: 2.300, v: [6, 8, 6], e: 'sine', n: 0 } } }), F(T('M6 82Q30 78 52 82', 2, { gap: 8 }) + T('M50 86Q74 82 98 85', 2, { gap: 8, seed: 5 }), 'usu')] };
+// 舟だけの絵。再生の線の、つまみに使う。
+scenes['boat.small'] = { size: [60, 40], still: 0, nodes: [g([F(S('M29 2V27', 2, { gap: 8 }), 'cha'), F('M31 4C45 7 49 17 47 25H31Z', 'gofun'), L('M31 11H43.500M31 18H47', 0.9, 'usu'), F('M27 7C19 12 15 19 15 25H27Z', 'shu'), F(W1('M31 4C45 7 49 17 47 25H31V4', 1.600, { gap: 6 }) + W1('M27 7C19 12 15 19 15 25H27V7', 1.500, { gap: 6 }), 'sumi'), F('M4 26Q30 31 56 25Q51 37 42 37.500H17Q8 37 4 26Z', lin(0, 26, 0, 38, 'rodLight', 'rodDark')), F(W1('M4 26Q30 31 56 25Q51 37 42 37.500H17Q8 37 4 26', 1.900, { gap: 7 }), 'sumi')], { px: 30, py: 36, a: { r: { d: 2.600, v: [-3, 3, -3], e: 'sine', n: 0 } } })] };
+// できたら、花丸。ぐるぐると巻いて、花びらを付ける。
+const spiral = (() => { const p = []; for (let i = 0; i <= 44; i++) { const t = (i / 44) * Math.PI * 4.4 - 0.6, r = 2 + (i / 44) * 13.5; p.push([30 + Math.cos(t) * r, 30.5 + Math.sin(t) * r]); } return p; })();
+const petals = (() => { const p = []; const n = 6; for (let i = 0; i <= n * 10; i++) { const t = (i / 10) * ((Math.PI * 2) / n) + 0.9, r = 20 + 6.2 * Math.abs(Math.sin((i / 10) * Math.PI)) ** 0.7; p.push([30 + Math.cos(t) * r, 30.5 + Math.sin(t) * r]); } return p; })();
+const through = (p) => 'M' + p.map(([x, y]) => `${f1(x)} ${f1(y)}`).join('L');
+scenes['check.on'] = { size: [60, 60], still: 2, nodes: [reveal(through(spiral), F(brush(through(spiral), [[0, 1.6], [0.3, 4.4], [0.7, 3.2], [1, 3.8]], { gap: 4, rag: 0.06 }), 'shu'), { at: 0, du: 0.300, w: 7 }), reveal(through(petals), F(brush(through(petals), [[0, 3.6], [0.3, 3], [0.6, 4.2], [1, 1.4]], { gap: 4, rag: 0.06, seed: 5 }), 'shu'), { at: 0.280, du: 0.320, w: 7 })] };
+scenes['check.off'] = { size: [60, 60], still: 0, nodes: [F(brush(arc(30, 30, 22, -110, 232), [[0, 2.4], [0.1, 4.4], [0.45, 2.6], [0.8, 3.6], [1, 1]], { gap: 6, rag: 0.08 }), 'usu')] };
+/// 水引。左右から来て、まん中で結ぶ。
+const cords = (d, w = 1.700) => [L(d, w * 4.600, 'page'), ...[[-1.500, 'gofun'], [-0.500, 'gofun'], [0.500, 'shu'], [1.500, 'shu']].map(([k, c]) => ({ ...L(d, w * 0.92, c), x: k * w * 0.35, y: k * w })), { ...L(d, 0.5, 'usu/0.6'), x: -w * 0.8, y: -w * 2 }];
+scenes.mizuhiki = { size: [150, 46], still: 0, nodes: [
+  ...cords('M0 23C22 23 34 23 46 20C60 15 66 6 76 7C88 9 86 24 75 26'), ...cords('M150 23C128 23 116 23 104 20C90 15 84 6 74 7C62 9 64 24 75 26'), ...cords('M75 26C62 28 46 24 44 32C44 42 62 40 72 31'), ...cords('M75 26C88 28 104 24 106 32C106 42 88 40 78 31'), F(blot(75, 26, 6, 5, { n: 10, rag: 0.05 }), 'shu'), F(I('M71 24Q75 21.500 79 24', 1.300, { gap: 4 }), 'white/0.6'),
+] };
+// ページの下の、遠い山
+scenes['scape.far'] = { size: [1180, 260], still: 0, nodes: [hill(-60, 1240, 240, [[160, 120, 150, 1.600], [330, 80, 140], [560, 60, 180], [820, 150, 170, 1.700], [980, 100, 130], [1130, 130, 150, 1.600]], 'usu', { seed: 33, k: 0.30, step: 12, rough: 4 }), hill(-60, 1240, 262, [[40, 70, 160], [420, 90, 160, 1.600], [690, 70, 150], [1060, 80, 170]], 'usu', { seed: 41, k: 0.22, step: 12, rough: 4 }), farBird(640, 60, 1.100), farBird(668, 74, 0.8, 0.9, 0.3), farBird(616, 78, 0.7, 0.9, 0.5)] };
+// 水からはねる、小さな鯉
+scenes.leap = { size: [150, 120], still: 0.450, nodes: [
+  g([g([F('M-26 0C-16 -13 8 -13 22 -2C10 10 -14 11 -26 0Z', 'shu'), F('M-24 0C-34 -9 -42 -10 -48 -8C-44 -2 -44 2 -48 9C-40 10 -32 7 -24 0Z', 'shu'), F('M-4 -10C2 -20 -8 -22 -14 -20C-12 -14 -10 -11 -4 -10Z', 'shu'), F('M-20 3C-8 9 8 8 18 1C8 -1 -8 -1 -20 3Z', 'hada'), F(W1('M-26 0C-16 -13 8 -13 22 -2C10 10 -14 11 -26 0', 2.200) + W1('M-26 0C-34 -9 -42 -10 -48 -8C-44 -2 -44 2 -48 9C-40 10 -32 7 -26 0', 1.900, { seed: 6 }), 'sumi'), F(disc(13, -3, 2.300), 'sumi'), F(disc(13.600, -3.600, 0.800), 'gofun'), F([[-12, -4], [-5, -5], [2, -4], [-8, 1], [-1, 1]].map(([x, y]) => brush(`M${x} ${y - 2.5}Q${x + 3} ${y} ${x} ${y + 2.5}`, [[0, 0.4], [0.5, 1.3], [1, 0.4]], { gap: 4 })).join(''), 'sumi/0.6')], { a: { r: { d: 1, v: [-72, 0, 70], e: 'lin' } } })], { x: 75, y: 40, a: { x: { d: 1, v: [30, 76, 120], e: 'lin' }, y: { d: 1, v: [118, 34, 124], e: ['out', 'in'] }, o: { d: 1, t: [0, 0.050, 0.920, 1], v: [0, 1, 1, 0], e: 'lin' } } }),
+  ...[[30, 0.050], [120, 0.900]].flatMap(([x, b]) => [...[-16, -8, 0, 8, 16].map((q, i) => F(disc(0, 0, 2.300), 'ai', { x, y: 112, o: 0, a: { x: { b, d: 0.500, v: [x, x + q], e: 'lin' }, y: { b, d: 0.500, v: [112, 92 - (i % 2) * 9, 114], e: ['out', 'in'] }, o: { b, d: 0.500, t: [0, 0.100, 0.800, 1], v: [0, 1, 1, 0], e: 'lin' } } })), { ...L(disc(x, 112, 20, 5), 1.600, 'ai'), px: x, py: 112, o: 0, a: { s: { b, d: 0.900, v: [0.200, 1.300], e: 'out' }, o: { b, d: 0.900, t: [0, 0.100, 1], v: [0, 0.9, 0], e: 'lin' } } }]),
+] };
+
+// ---- 題の下の線。筆の線が、鳥になって飛んでいく。 ----
+scenes.divider = { size: [300, 24], still: 0, nodes: [F(brush('M4 15C60 9 120 19 206 13', [[0, 1.5], [0.06, 6], [0.35, 3.2], [0.7, 4.6], [1, 0.6]], { gap: 9, rag: 0.12, seed: 3 }), 'sumi'), F(dry('M150 15C176 15 196 13 222 11.5', [[0, 5], [1, 7]], { n: 5, seed: 8, wet: 0.1, hold: 0.2 }), 'sumi/0.7'), F(blot(233, 11, 6, 6, { seed: 3, n: 14, rag: 0.03 }), 'shu'), farBird(254, 11, 0.86), farBird(271, 6, 0.66, 0.9, 0.3), farBird(285, 11, 0.5, 0.9, 0.5)] };
+// 進み具合の、筆。先が、左下の (8, 56) にある。
+scenes['brush.small'] = { size: [46, 60], still: 0, nodes: [g([F(box(-3, -56, 6, 38, 2.500), lin(-3, 0, 3, 0, 'rodLight', 'rod', 'rodDark')), F(box(-3.800, -20, 7.600, 5, 1.200), 'kin'), F(blob([[-4, -15], [-5, -9], [-3, -3], [0, 2], [3, -3], [5, -9], [4, -15]]), 'silkShade'), F(blob([[-4.700, -9.500], [-3.200, -3], [0, 2.500], [3.200, -3], [4.700, -9.500], [0, -7.500]]), 'sumi')], { x: 9, y: 55, a: { r: { d: 0.900, v: [30, 38, 30], e: 'sine', n: 0 } } })] };
+// 声の数だけ生える、葦
+const reed = (bend, w, seed) => ({ size: [10, 60], still: 0, nodes: [F(brush(`M${5 + bend} 1Q${5 - bend * 0.4} 26 5 59`, [[0, 0.300], [0.3, w * 0.62], [0.7, w], [1, w * 0.8]], { gap: 7, rag: 0.12, seed, cut: [0, 0], tip: 0.2 }), 'sumi')] });
+scenes['reed.1'] = reed(1.600, 3.200, 4); scenes['reed.2'] = reed(-1.300, 2.500, 7); scenes['reed.3'] = reed(0.400, 3.800, 9);
+// 竹の竿の、はしの葉。右の端に使う時は、裏返す。
+const leaf = (x, y, r, k, c, b) => g([F('M0 0C9 -8 28 -9 48 0C30 5 12 6 0 0Z', c), F('M0 0C14 0.500 32 1 48 0C30 5 12 6 0 0Z', 'kusaDark/0.4'), F(brush('M1 0Q22 -1.500 46 0', [[0, 1.3], [1, 0.3]], { gap: 8 }), 'kusaDark/0.7')], { x, y, r, s: k, a: { r: { b, d: 4.200, v: [r - 2.500, r + 2.500, r - 2.500], e: 'sine', n: 0 } } });
+scenes.bamboo = { size: [120, 84], still: 0, nodes: [F(brush('M6 14Q22 20 40 34', [[0, 2.4], [1, 1]], { gap: 6 }), 'kusaDark'), F(brush('M10 13Q34 10 58 22', [[0, 2], [1, 0.8]], { gap: 6 }), 'kusaDark'), leaf(40, 34, 74, 0.820, 'kusa', 0), leaf(39, 33, 40, 0.960, 'kusa', 0.4), leaf(34, 30, 104, 0.700, 'kusa', 0.8), leaf(58, 22, 48, 0.900, 'kusa', 0.6), leaf(57, 22, 14, 1.060, 'kusa', 0.2), leaf(50, 18, 84, 0.660, 'kusa', 1), leaf(20, 16, 62, 0.720, 'kusa', 1.200), leaf(28, 12, -8, 0.780, 'kusa', 0.300)] };

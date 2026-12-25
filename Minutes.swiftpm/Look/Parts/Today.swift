@@ -232,6 +232,7 @@ public struct TodayFrame<Badge: View, Notices: View, Lessons: View, Tools: View,
         case .station: StationToday(frame: self)
         case .stars: StarsToday(frame: self)
         case .tape: TapeToday(frame: self)
+        case .ink: InkToday(frame: self)
         default: plain
         }
     }
@@ -305,6 +306,7 @@ public struct LessonTable: View {
         case .station: StationLessons(table: self)
         case .stars: StarsLessons(table: self)
         case .tape: TapeLessons(table: self)
+        case .ink: InkLessons(table: self)
         default:
             VStack(spacing: 0) {
                 ForEach(items) { item in

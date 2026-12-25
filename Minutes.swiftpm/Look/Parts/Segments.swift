@@ -29,7 +29,7 @@ public struct LookSegments<Value: Hashable>: View {
 
     @ViewBuilder private var shelf: some View {
         switch Look.shared.design {
-        case .board, .note: EmptyView()
+        case .board, .note, .ink: EmptyView()
         case .stars: Notched(notch: 8).stroke(Paper.margin, lineWidth: 1.3)
         case .tape: KeySlot(radius: 8)
         case .station: RoundedRectangle(cornerRadius: 8).fill(Paper.named("plate")).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.18), lineWidth: 1) }
@@ -65,6 +65,7 @@ private struct Segment: View {
                 .background { if isOn { Notched(notch: 6.5).fill(Paper.accent) } }
                 .contentShape(.rect)
         case .tape: TapeSegment(title: title, isOn: isOn)
+        case .ink: InkSegment(title: title, isOn: isOn)
         default:
             Text(title).fontWeight(isOn ? .semibold : .regular).foregroundStyle(isOn ? Paper.onAccent : Paper.ink)
                 .padding(.horizontal, 16).frame(minHeight: 36)

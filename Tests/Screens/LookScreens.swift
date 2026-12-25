@@ -18,16 +18,37 @@ final class LookScreens: ScreenTest {
             waitFor(app.navigationBars["設定"])
             photo("look-\(design.id)-settings")
             try tour(design.id)
-            XCUIDevice.shared.appearance = .dark
             night(design.id)
-            XCUIDevice.shared.appearance = .light
         }
+    }
+
+    /// 「昼と夜」が「自動」なら、iPad を夜にすると、夜の色になる
+    func testFollowsTheSystem() {
+        let day = brightness("昼")
+        XCUIDevice.shared.appearance = .dark
+        defer { XCUIDevice.shared.appearance = .light }
+        sleep(4)
+        photo("look-system-night")
+        let first = brightness("夜")
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.activate()
+        sleep(3)
+        photo("look-system-settings")
+        app.activate()
+        sleep(4)
+        photo("look-system-back")
+        let second = brightness("戻った後")
+        XCTAssertLessThan(max(first, second), day / 2, "昼 \(day)、夜 \(first)、戻った後 \(second)、iPad の設定 \(XCUIDevice.shared.appearance.rawValue)")
+    }
+
+    private func openWardrobe() {
+        open("設定")
+        if app.navigationBars["設定"].waitForExistence(timeout: 20) { openSettings("着せかえ", title: "着せかえ") }
     }
 
     /// 設定の「着せかえ」で選ぶ
     private func wear(_ name: String) {
-        open("設定")
-        if app.navigationBars["設定"].waitForExistence(timeout: 20) { openSettings("着せかえ", title: "着せかえ") }
+        openWardrobe()
         let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + "。")).firstMatch
         scroll(to: card)
         card.tap()
@@ -35,8 +56,22 @@ final class LookScreens: ScreenTest {
         XCTAssert(card.isSelected, "「\(name)」に着せかえられない")
     }
 
+    /// 設定の「昼と夜」を選ぶ
+    private func tone(_ name: String) {
+        openWardrobe()
+        let choice = app.buttons[name].firstMatch
+        scroll(to: choice)
+        choice.tap()
+        for _ in 0..<10 where !choice.isSelected { sleep(1) }
+        XCTAssert(choice.isSelected, "「\(name)」を選べない")
+        app.navigationBars["着せかえ"].buttons.firstMatch.tap()
+        waitFor(app.navigationBars["設定"])
+    }
+
     /// 夜の色でも、主な画面を写す
     private func night(_ design: String) {
+        tone("夜")
+        defer { tone("昼") }
         for (tab, name) in [("今日", "today"), ("議事録", "minutes"), ("宿題", "homework"), ("設定", "settings")] {
             open(tab)
             sleep(2)

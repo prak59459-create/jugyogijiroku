@@ -29,6 +29,7 @@ public enum PageTurn {
             if let train = StationPass.run(page, old, on: place, forward: forward) { leftovers.append(train) } else { old.removeFromSuperview() }
         case .stars: leftovers.append(SkyTurn.run(page, old, on: place, forward: forward))
         case .tape: TapeFlip.run(page, old, on: place, forward: forward)
+        case .ink: leftovers.append(InkTurn.run(page, old, on: place, forward: forward))
         default:
             page.alpha = 0
             UIView.animate(withDuration: 0.2) { page.alpha = 1 } completion: { _ in old.removeFromSuperview() }

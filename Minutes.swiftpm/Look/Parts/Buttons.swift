@@ -27,6 +27,7 @@ private struct LookButton: View {
         case .station: StationButton(configuration: configuration, isMain: isMain, color: color)
         case .stars: StarsButton(configuration: configuration, isMain: isMain, color: color)
         case .tape: TapeButton(configuration: configuration, isMain: isMain, color: color)
+        case .ink: InkButton(configuration: configuration, isMain: isMain, color: color)
         default: PlainButton(configuration: configuration, isMain: isMain, color: color)
         }
     }

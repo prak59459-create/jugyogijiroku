@@ -18,6 +18,7 @@ public struct LookClock: View {
             case .station: FlapClock(text: text)
             case .stars: StarsDigits(text: text)
             case .tape: TapeCounter(text: text)
+            case .ink: InkClock(text: text)
             default: Text(text).font(.system(size: 64, weight: .medium, design: .rounded)).monospacedDigit()
             }
         }
@@ -44,6 +45,7 @@ public struct LookWave: View {
         case .station: CityWindow(level: level, isRunning: isRunning)
         case .stars: Corona(level: level, isRunning: isRunning)
         case .tape: NeedleMeter(kind: .average, level: level, isRunning: isRunning)
+        case .ink: InkScape(level: level, isRunning: isRunning)
         default:
             Capsule().fill(Paper.rule).frame(width: 280, height: 8)
                 .overlay(alignment: .leading) { Capsule().fill(isRunning ? Paper.record : Paper.faint).frame(width: 280 * level) }
@@ -63,7 +65,7 @@ public struct LookLamp: View {
 
     public var body: some View {
         switch Look.shared.design {
-        case .board, .note, .stars, .tape: ArtLamp(text: text, isRunning: isRunning)
+        case .board, .note, .stars, .tape, .ink: ArtLamp(text: text, isRunning: isRunning)
         case .station: StationLamp(text: text, isRunning: isRunning)
         default: Text(text).foregroundStyle(isRunning ? Paper.record : Paper.faint)
         }
@@ -100,6 +102,7 @@ struct MarkTile: View {
         case .station: StationMark(name: name, label: label, count: count, isPressed: isPressed)
         case .stars: StarsMark(name: name, label: label, count: count, isPressed: isPressed)
         case .tape: TapeMark(name: name, label: label, count: count, isPressed: isPressed)
+        case .ink: InkMark(name: name, label: label, count: count, isPressed: isPressed)
         default:
             VStack(spacing: 8) {
                 Text(label).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.5)

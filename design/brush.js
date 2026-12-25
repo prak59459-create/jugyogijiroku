@@ -118,3 +118,21 @@ export function ridge(left, right, base, peaks, { seed = 6, rough = 3, step = 9 
 /// 線を描く動き。中心の線を太くなぞって、形を少しずつ見せる。
 export const reveal = (d, node, { at = 0, du = 0.3, w = 60, e = 'io' } = {}) => ({ c: Array.isArray(node) ? node : [node], mask: { d, st: 'ink', w, cap: 'b', a: { d1: { b: at, d: du, v: [0, 1], e } } } });
 export { f1, f2 };
+/// 太い筆で、一気に引いた帯。左は筆を入れた角、右は毛が分かれて、かすれる。
+export function swath(w, h, { seed = 2, tail = 0.5, n = 8 } = {}) {
+  const r = dice(seed), a = wave(seed, 2.2), b = wave(seed + 7, 2.6), top = h * 0.09, low = h * 0.91, ring = [], step = Math.max(9, h * 0.24), from = h * 0.3, to = w - h * (tail + 0.12);
+  ring.push([h * 0.06, h * 0.33], [h * 0.1, h * 0.26], [h * 0.2, h * 0.1]);
+  for (let x = from; x < to; x += step) ring.push([x, top + a(x / step) * h * 0.022 + Math.sin(((x - from) / (to - from)) * Math.PI) * h * 0.02]);
+  for (let k = 0; k < n; k++) { const y0 = top + ((low - top) * k) / n, y1 = top + ((low - top) * (k + 1)) / n, long = (0.25 + 0.75 * r()) * tail * h * (0.62 + 0.38 * Math.sin(((k + 0.5) / n) * Math.PI)); const tip = w - h * 0.06 - tail * h + long, y = (y0 + y1) / 2; ring.push([tip - h * 0.12, y0 + (y1 - y0) * 0.16], [tip, y - (y1 - y0) * 0.12], [tip, y + (y1 - y0) * 0.12], [tip - h * 0.12, y1 - (y1 - y0) * 0.16]); if (k < n - 1) { const notch = w - h * (0.06 + tail) - r() * h * 0.34; ring.push([notch + 3, y1 - 0.5], [notch, y1], [notch + 3, y1 + 0.5]); } }
+  for (let x = to; x > from; x -= step) ring.push([x, low + b(x / step) * h * 0.022 - Math.sin(((x - from) / (to - from)) * Math.PI) * h * 0.015]);
+  ring.push([h * 0.24, h * 0.93], [h * 0.12, h * 0.8], [h * 0.03, h * 0.56]);
+  return ringOf(ring);
+}
+/// 石の判の、紙に押した形。ふちはまっすぐで、所々が欠け、角が 1 つか 2 つ、つぶれている。
+export function print(x, y, w, h, { seed = 4, r = null, chips = 7 } = {}) {
+  const q = dice(seed), k = Math.min(w, h), rad = r ?? Math.max(2, k * 0.045), ring = [], step = Math.max(2.2, k / 26), long = 2 * (w + h), bites = Array.from({ length: chips }, () => [q() * long, 0.6 + q() * k * 0.022, 1.5 + q() * k * 0.035]), crush = [0, 1, 2, 3].map(() => (q() < 0.42 ? 1.5 + q() * 1.3 : 0.75 + q() * 0.5)); let s = 0;
+  const bite = (at) => { let v = 0; for (const [p, deep, wide] of bites) { const u = Math.abs(at - p) / wide; if (u < 1) v = Math.max(v, deep * (1 - u * u)); } return v; };
+  const side = (x0, y0, x1, y1, nx, ny, c0, c1) => { const l = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / l, uy = (y1 - y0) / l, a = rad * c0, b = l - rad * c1; ring.push([x0 + (ux + nx) * a * 0.3, y0 + (uy + ny) * a * 0.3]); for (let t = a; t < b; t += step) { const e = bite(s + t) + (q() - 0.35) * k * 0.0055; ring.push([x0 + ux * t + nx * e, y0 + uy * t + ny * e]); } ring.push([x0 + ux * b, y0 + uy * b]); s += l; };
+  side(x, y, x + w, y, 0, 1, crush[0], crush[1]); side(x + w, y, x + w, y + h, -1, 0, crush[1], crush[2]); side(x + w, y + h, x, y + h, 0, -1, crush[2], crush[3]); side(x, y + h, x, y, 1, 0, crush[3], crush[0]);
+  return ringOf(ring);
+}

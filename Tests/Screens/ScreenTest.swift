@@ -55,6 +55,9 @@ class ScreenTest: XCTestCase {
         return false
     }
 
+    /// 今の画面の明るさ
+    func brightness(_ name: String) -> Int { screenshot(name)?.image.cgImage.map(ScreenTest.brightness) ?? 0 }
+
     /// 0 から 255
     private static func brightness(of image: CGImage) -> Int {
         let side = 16

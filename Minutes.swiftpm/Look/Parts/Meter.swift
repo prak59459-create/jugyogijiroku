@@ -52,6 +52,7 @@ public struct LookMeter: View {
         switch Look.shared.design {
         case .stars: StarsMeter(level: level) { clock } wave: { wave }
         case .tape: TapeDeck(text: text, level: level, isRunning: isRunning) { drum in clock.environment(\.counterDrum, drum) }
+        case .ink: InkMeter { clock } wave: { wave }
         default:
             VStack(spacing: 6) {
                 clock

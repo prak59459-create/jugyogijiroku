@@ -28,6 +28,8 @@ struct Heavens {
     let planets: [Planet]
     /// 月齢
     let age: Double
+    /// 太陽の黄経（度）。春分が 0。
+    let sunPlace: Double
     /// 太陽と月がある星座
     let sunSign: String
     let moonSign: String
@@ -40,6 +42,7 @@ struct Heavens {
         hour = clock - (clock / 24).rounded(.down) * 24
 
         let sunLong = Heavens.sunLongitude(days), moonPlace = Heavens.moonPlace(days)
+        sunPlace = sunLong
         sun = Heavens.spot(long: sunLong, lat: 0)
         moon = Heavens.spot(long: moonPlace.long, lat: moonPlace.lat)
         age = Heavens.wrap(moonPlace.long - sunLong) / 360 * 29.53
