@@ -1,9 +1,9 @@
 import Foundation
 import Metal
 import MinutesCore
+import MinutesEngine
 import Observation
 import UIKit
-import MinutesEngine
 
 /// 処理にかかった時間とメモリを測り、この iPad での記録としてファイルに置いておく
 @MainActor @Observable

@@ -67,7 +67,7 @@ public struct Homework: Identifiable, Hashable, Codable, Sendable {
     }
 }
 
-public enum Speaker: String, Codable, CaseIterable {
+public enum Speaker: String, Codable, CaseIterable, Sendable {
     case teacher, student
 
     public var label: String { self == .teacher ? "先生" : "生徒" }
@@ -142,8 +142,8 @@ public struct Transcript: Codable, Equatable {
 }
 
 /// 録音1回分の情報。id は議事録と共通。
-public struct Lesson: Codable, Identifiable, Equatable {
-    public enum Stage: String, Codable {
+public struct Lesson: Codable, Identifiable, Equatable, Sendable {
+    public enum Stage: String, Codable, Sendable {
         /// 録音中、または録音中に終了した
         case recording
         /// 録音が終わり、文字起こし待ち
@@ -154,7 +154,7 @@ public struct Lesson: Codable, Identifiable, Equatable {
         case summarized
     }
 
-    public struct SpeakerChange: Codable, Equatable {
+    public struct SpeakerChange: Codable, Equatable, Sendable {
         public var time: Double
         public var speaker: Speaker
 

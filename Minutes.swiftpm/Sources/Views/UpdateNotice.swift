@@ -1,5 +1,6 @@
 import MinutesCore
 import MinutesModel
+import MinutesNotebook
 import SwiftUI
 import UniformTypeIdentifiers
 
