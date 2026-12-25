@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import MinutesCore
+@testable import MinutesEngine
 
 private let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Fixtures")
 
@@ -28,6 +28,8 @@ struct TinyHaasTests {
         var audio: Data
         /// 音の高さの分布（コマ × 高さ）
         var mel: Data
+        /// 音量をそろえ、部屋の響きを弱めた時の分布。正解は Tests/Fixtures/make_haas_clean.py で作る。
+        var clean: Data
         /// 1/8 に縮めた後（コマ × 幅）
         var subsampled: Data
         /// エンコーダーの結果（コマ × 幅）
@@ -43,6 +45,7 @@ struct TinyHaasTests {
     private let config: HaasModel.Config
     private let samples: [Float]
     private let mel: [Float]
+    private let clean: [Float]
     private let subsampled: [Float]
     private let projected: [Float]
     private let voice: [Float]
@@ -56,6 +59,7 @@ struct TinyHaasTests {
         func floats(_ data: Data) -> [Float] { data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) } }
         samples = reference.audio.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 32768 } }
         mel = floats(reference.mel)
+        clean = floats(reference.clean)
         // エンコーダーに入る前に √幅 を掛ける
         let scale = Float(model.config.width).squareRoot()
         subsampled = floats(reference.subsampled).map { $0 * scale }
@@ -84,10 +88,59 @@ struct TinyHaasTests {
 
     @Test func spectrogramMatches() throws {
         let spectrogram = try HaasSpectrogram(model: model)
-        let result = try #require(spectrogram(samples[...]))
+        let result = try #require(spectrogram(samples[...], cleans: false))
         #expect(result.frames == 270 && mel.count == 270 * config.bins)
         #expect(isClose(result.values, mel, 0.0005))
-        #expect(spectrogram(samples[..<300]) == nil)
+        #expect(spectrogram(samples[..<300], cleans: false) == nil)
+    }
+
+    /// 音量をそろえ、響きを弱める。小さく録れた録音でも、同じ結果になる。
+    @Test func cleansSound() throws {
+        let spectrogram = try HaasSpectrogram(model: model)
+        for loudness: Float in [1, 0.001, 30] {
+            let result = try #require(spectrogram(samples.map { $0 * loudness }[...], cleans: true))
+            #expect(result.frames == 270 && isClose(result.values, clean, 0.0005), "\(loudness)")
+        }
+        #expect(!isClose(buffer(mel), clean, 0.1))
+        func isSame(_ samples: [Float], _ tolerance: Float) -> Bool {
+            guard let new = spectrogram(samples[...], cleans: true), let old = spectrogram(samples[...], cleans: false) else { return false }
+            return isClose(new.values, Array(UnsafeBufferPointer(start: old.values.pointer, count: old.frames * config.bins)), tolerance)
+        }
+        // 音が無い録音と、短すぎて響き方が分からない音
+        #expect(isSame([Float](repeating: 0, count: 32000), 0.0001) && isSame(Array(samples[..<20000]), 0.5))
+        // 声がほとんどなく、ほかの所の音を消してある録音
+        let gated = samples.indices.map { $0 < 6400 ? samples[$0] : 0 }, result = try #require(spectrogram(gated[...], cleans: true))
+        #expect((0..<result.frames * config.bins).allSatisfy { result.values.pointer[$0].isFinite && abs(result.values.pointer[$0]) < 20 })
+    }
+
+    /// 長い響きは弱まり、声そのものは残る
+    @Test func weakensEcho() {
+        // 強さが次々に変わる音に、だんだん弱くなる響きを重ねる
+        let frames = 600, frequencies = 3
+        var seed: UInt64 = 1
+        func value() -> Float {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Float(seed >> 40) / Float(1 << 23) - 1
+        }
+        let dry = (0..<frames).map { frame in (0..<2 * frequencies).map { _ in value() * (frame / 20 % 3 == 0 ? 1 : 0.02) } }
+        let spectrum = HaasBuffer(frames * 2 * frequencies)
+        for frame in 0..<frames {
+            for line in 0..<2 * frequencies {
+                var sum = dry[frame][line]
+                for back in 4..<30 where frame >= back { sum += dry[frame - back][line] * 0.5 * pow(0.85, Float(back)) }
+                spectrum.pointer[frame * 2 * frequencies + line] = sum
+            }
+        }
+        func distance() -> Float {
+            var sum: Float = 0
+            for frame in 0..<frames {
+                for line in 0..<2 * frequencies { sum += pow(spectrum.pointer[frame * 2 * frequencies + line] - dry[frame][line], 2) }
+            }
+            return sum
+        }
+        let before = distance()
+        HaasEcho.weaken(spectrum.pointer, frames: frames, frequencies: frequencies)
+        #expect(distance() < before / 2)
     }
 
     @Test func subsamplingMatches() throws {
@@ -136,7 +189,7 @@ struct TinyHaasTests {
     }
 
     @Test func wholeProcedureMatches() throws {
-        let result = try #require(try HaasSpectrogram(model: model)(samples[...]))
+        let result = try #require(try HaasSpectrogram(model: model)(samples[...], cleans: false))
         let output = try #require(try encode([try HaasSubsampling(model: model)(result)]).first)
         let labels = try HaasDecoder(model: model).decode(output, mode: 0)
         #expect(labels.map(\.token) == tokens["verbatim"])
@@ -447,11 +500,12 @@ struct RealHaasTests {
     }
 
     /// 1 秒ずつ間をあけた 5 つの文。2 番目と 4 番目、1 番目と 5 番目は同じ録音。
-    @Test(.timeLimit(.minutes(20))) func hearsLikeOfficialProgram() throws {
+    /// 音を直してから聞く時は、1/1000 の大きさで録れていても、同じように聞き取れる。直さないと、2 番目と 4 番目を聞き落とす。
+    @Test(.timeLimit(.minutes(20)), arguments: [false, true]) func hearsLikeOfficialProgram(cleans: Bool) throws {
         let clips = try [1, 2, 3, 2, 1].map { number in
             // 16 ビット、16kHz、モノラルの WAV。先頭の 44 バイトは見出し。
             let data = Data(try Data(contentsOf: fixtures.appending(path: "speech-\(number).wav")).dropFirst(44))
-            return data.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 32768 } }
+            return data.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 32768 * (cleans ? 0.001 : 1) } }
         }
         var waiting = clips.flatMap { [$0, [Float](repeating: 0, count: 16000)] }
         waiting.removeLast()
@@ -459,7 +513,7 @@ struct RealHaasTests {
         let transcriber = try HaasTranscriber(url: source)
         var pieces: [HaasTranscriber.Piece] = []
         let time = try ContinuousClock().measure {
-            pieces = try transcriber.transcribe(.init(words: [.init(written: "CEP", readings: ["シーイーピー"])])) {
+            pieces = try transcriber.transcribe(.init(words: [.init(written: "CEP", readings: ["シーイーピー"])], cleans: cleans)) {
                 waiting.isEmpty ? nil : waiting.removeFirst()
             } checkpoint: { _, _ in }
         }

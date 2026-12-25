@@ -1,3 +1,6 @@
+import MinutesCore
+import MinutesModel
+import MinutesNotebook
 import SwiftUI
 
 /// 録音中の画面。授業中はほとんど触らないので、見ないでも押せる大きさのボタンを並べる。

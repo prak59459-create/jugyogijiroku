@@ -1,3 +1,5 @@
+import MinutesModel
+import MinutesNotebook
 import SwiftUI
 import UIKit
 
@@ -46,29 +48,46 @@ private struct PageStrip: View {
         // 文字を大きくしている時は、絵を省いて、名前が入るようにする。それでも入らなければ、2 行になる。
         WrapLayout(spacing: 4, isCentered: true) {
             ForEach(AppModel.Screen.allCases, id: \.self) { page in
-                Button { choose(page) } label: {
-                    HStack(spacing: 6) {
-                        if !typeSize.isAccessibilitySize { Image(systemName: page.symbol).accessibilityHidden(true) }
-                        Text(page.title).lineLimit(1).fixedSize()
-                    }
-                    .font(.body.weight(page == selected ? .semibold : .regular))
-                    .foregroundStyle(page == selected ? Color.accentColor : Paper.ink)
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 44)
-                    .background(page == selected ? Color.accentColor.opacity(0.14) : .clear, in: .capsule)
-                    .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .hoverEffect()
-                .accessibilityLabel(page.title)
-                .accessibilityIdentifier("page-\(page)")
-                .accessibilityAddTraits(page == selected ? .isSelected : [])
+                PageButton(page: page, isSelected: page == selected, showsSymbol: !typeSize.isAccessibilitySize) { choose(page) }
             }
         }
         .padding(.horizontal, 4)
         .background(Paper.card, in: .rect(cornerRadius: 26))
         .frame(maxWidth: .infinity)
         .padding(.vertical, 4)
+    }
+}
+
+private struct PageButton: View {
+    let page: AppModel.Screen
+    let isSelected: Bool
+    let showsSymbol: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let traits: AccessibilityTraits = isSelected ? AccessibilityTraits.isSelected : AccessibilityTraits()
+        Button(action: action) { label }
+            .buttonStyle(.plain)
+            .hoverEffect()
+            .accessibilityLabel(page.title)
+            .accessibilityIdentifier("page-\(page)")
+            .accessibilityAddTraits(traits)
+    }
+
+    private var label: some View {
+        let font: Font = Font.body.weight(isSelected ? Font.Weight.semibold : Font.Weight.regular)
+        let ink: Color = isSelected ? Color.accentColor : Paper.ink
+        let back: Color = isSelected ? Color.accentColor.opacity(0.14) : Color.clear
+        return HStack(spacing: 6) {
+            if showsSymbol { Image(systemName: page.symbol).accessibilityHidden(true) }
+            Text(page.title).lineLimit(1).fixedSize()
+        }
+        .font(font)
+        .foregroundStyle(ink)
+        .padding(.horizontal, 16)
+        .frame(minHeight: 44)
+        .background(back, in: .capsule)
+        .contentShape(.capsule)
     }
 }
 

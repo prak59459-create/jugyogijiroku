@@ -8,13 +8,18 @@ iPadOS 26 以降の iPad、App Store の最新の Swift Playground（4.7 以降�
 
 1. iPad の Safari でこのページを開き、Code > Download ZIP を押す。
 2. 「ファイル」アプリの「ダウンロード」で ZIP をタップして展開し、中の `Minutes.swiftpm` をタップする。
-3. Swift Playground で ▶︎ を押す。最初はビルドに数分かかる。
-4. アプリの「今日」で「保存先を選ぶ」を押し、「このiPad内」を選んで「開く」を押す。
-5. 「今日」に出る 2 つの「モデルを入れる」を押す。文字起こしのモデル（約 0.7GB）と、議事録を作るモデル（約 2GB）が入り、圏外でも使えるようになる。
+3. Swift Playground で ▶︎ を押す。最初はビルドに数分かかる。右の「Appのプレビュー」を閉じておくと、プレビューのためのビルドが重ならない。
+4. 初めて開いた時は、キーボードの辞書と声を見分けるモデル（42MB）を自動で受け取るので、Wi-Fi につないでおく。
+5. アプリの「今日」で「保存先を選ぶ」を押し、「このiPad内」を選んで「開く」を押す。
+6. 「今日」に出る 2 つの「モデルを入れる」を押す。文字起こしのモデル（約 0.7GB）と、議事録を作るモデル（約 2GB）が入り、圏外でも使えるようになる。
 
 初めて録音する時に、マイクと音声認識を使ってよいか聞かれるので、どちらも許可する。断ってしまった時は、iPad の 設定 > アプリ > Playgrounds でオンにする。
 
 文字は、アプリの中のキーボード（ローマ字、フリック、英数字、手書き、絵文字）で打つ。Swift Playground では、iPad のキーボードが出ないことがあるため。iPad のキーボードを使う時は、アプリの 設定 > キーボード でオフにする。外付けのキーボードでは、⌘R で録音、⌘F で検索、⌘S で保存ができる（⌘ を長く押すと一覧が出る）。
+
+### 新しい版にする
+
+新しい版が出ると、アプリの「今日」に知らせが出る。「新しい版を入れる」を押し、Swift Playground で開いている `Minutes.swiftpm` を選ぶと、変わったファイルだけを GitHub から取って入れかえる。Swift Playground で Minutes を閉じて開き直し、▶︎ を押すと、変わった所を中心にビルドするので、ZIP で入れ直すより早く終わる。アプリのデータと、署名の設定はそのまま残る。
 
 ## 使う
 
@@ -25,7 +30,7 @@ iPadOS 26 以降の iPad、App Store の最新の Swift Playground（4.7 以降�
    - **アプリで録る**: 「今日」で授業の「録音」を押す。時間割の授業が始まる時刻には、「録音しますか」と聞く（設定 > 録音のしかた で、自動で始めることもできる）。録音しながら文字が出て、授業の終わりの 3 分後に止まる。電源ボタンで画面を消したり、ほかのアプリに移ったりしている間は録音できない。Swift Playground のアプリには、裏での録音が許されないため。
    - 録音の画面の「大事な所」「テスト」「宿題」「わからない」を押すと、その時刻に印が付き、議事録づくりに使われる。声が小さく聞こえる時は、その場で知らせる。置き場所は、設定 > 置き場所テスト で比べられる。
    - 2 台の iPad で録った時は、議事録の「その他」の「ほかの録音と合わせる」で、よく聞こえる方の声を使った 1 つの録音にできる。「始めと終わりを切り取る」で、休み時間の所を消せる。
-3. アプリを開いておくと、文字起こしと議事録を順番に作る。文字起こしには話題ごとの見出しが付き、聞き取りに自信がない言葉には下線が付く。行を押すと、声を聞きながら直せて、直した用語は辞書に覚える。「直す」から、AI に聞き間違いを直させたり、iPadOS の文字起こしと比べたりできる。英語の授業の英文と、国語の授業でよく習う古文・漢文は、自動で書き直す。声の違いから、先生、生徒1、生徒2…に分ける。違う時は「先生」や「生徒」に触ると直せる。その後、短く区切ってもう一度聞き、聞き間違いを減らす。先生が話している所では、先生の声だけを追う。先生の声は覚えておき、次の授業でも使う（設定 > 先生の声と言葉）。もう一度聞くと時間は 2 倍近くかかるので、急ぐ時は 設定 > 端末内の AI のモデル でオフにする。作っている授業を「議事録」で開くと、文字になった所、AI が考えていること、書きかけの議事録が、その場で見える。考えたことは、書き終えた後も議事録のいちばん下で読める。
+3. アプリを開いておくと、文字起こしと議事録を順番に作る。文字にする前に、小さく録れた声の大きさをそろえ、部屋の響きを弱める。文字起こしには話題ごとの見出しが付き、聞き取りに自信がない言葉には下線が付く。行を押すと、声を聞きながら直せて、直した用語は辞書に覚える。「直す」から、AI に聞き間違いを直させたり、iPadOS の文字起こしと比べたりできる。英語の授業の英文と、国語の授業でよく習う古文・漢文は、自動で書き直す。声の違いから、先生、生徒1、生徒2…に分ける。違う時は「先生」や「生徒」に触ると直せる。その後、短く区切ってもう一度聞き、聞き間違いを減らす。先生が話している所では、先生の声だけを追う。先生の声は覚えておき、次の授業でも使う（設定 > 先生の声と言葉）。もう一度聞くと時間は 2 倍近くかかるので、急ぐ時は 設定 > 端末内の AI のモデル でオフにする。作っている授業を「議事録」で開くと、文字になった所、AI が考えていること、書きかけの議事録が、その場で見える。考えたことは、書き終えた後も議事録のいちばん下で読める。
 4. 文字起こしのモデルを入れる前の授業は、「その他」の「文字起こしをやり直す」と「議事録を作り直す」で作り直せる。
 5. 録音の画面の「黒板を撮る」や、議事録の「写真・プリント」で、板書の写真やプリントの PDF を付けられる。写っている文字は議事録づくりと検索に使われ、写真は撮った時刻の発言の後に並ぶ。議事録の「手書き」で Apple Pencil で書き込め、行を長く押すとマーカーを引ける。メモには「表を入れる」と、今の録音の時刻を入れるボタンがある。
 
@@ -88,7 +93,7 @@ AI から読み書きする時は、[server](server/README.md) を Cloudflare �
 
 ### 鍵と名前
 
-- 設定の「アプリを開く時に鍵をかける」で、アプリを Touch ID か Face ID、なければパスコードで開くようにできる。議事録の「その他」から、授業ごとにもかけられる。
+- 設定の「アプリを開く時に鍵をかける」で、アプリを Touch ID か、iPad のパスコードで開くようにできる。議事録の「その他」から、授業ごとにもかけられる。
 - 設定の「送る前に、文を見て名前を確かめる」をオンにすると、外の AI に送る前に止まり、伏せていない名前がないかを見てから送る。
 
 ### うまく動かない時
@@ -104,8 +109,12 @@ AI から読み書きする時は、[server](server/README.md) を Cloudflare �
 | 場所 | 内容 |
 |---|---|
 | `Minutes.swiftpm` | アプリ（Swift Playground で開く） |
-| `Minutes.swiftpm/Sources/Engine` | GGUF のモデルを動かす部分。[LocalLLM](https://github.com/prak59459-create/LocalLLM) から写し、LFM3 と Ternary Bonsai に対応させた。`Haas` は文字起こしのモデル、`Voice` は声を見分けるモデルと、先生の声を追うためのモデルの計算 |
-| `Minutes.swiftpm/Sources/Typing`、`Keyboard` | かな漢字変換と、アプリの中のキーボード |
+| `Minutes.swiftpm/Engine` | GGUF のモデルを動かす部分。[LocalLLM](https://github.com/prak59459-create/LocalLLM) から写し、LFM3 と Ternary Bonsai に対応させた。`Haas` は文字起こしのモデル、`Voice` は声を見分けるモデルと、先生の声を追うためのモデルの計算 |
+| `Minutes.swiftpm/Core` | データの保存、同期、録音ファイル、文字起こし、議事録づくり |
+| `Minutes.swiftpm/Typing` | かな漢字変換 |
+| `Minutes.swiftpm/Model` | 録音と再生、処理の順番、設定、アプリの中のキーボード |
+| `Minutes.swiftpm/Notebook`、`Sources` | 画面。`Notebook` は授業のノートと勉強、`Sources` はそのほかとアプリの始まり |
+| `Parts` | アプリが初めて開いた時に受け取るファイル（変換の辞書と、声のモデル） |
 | `Tools` | 変換の辞書と、声のモデルを作るスクリプト |
 | `server` | MCP サーバー (Cloudflare Workers) |
 | `Tests` | 試験。GitHub Actions で動く |
@@ -120,9 +129,9 @@ AI から読み書きする時は、[server](server/README.md) を Cloudflare �
 - [PrismML の llama.cpp](https://github.com/PrismML-Eng/llama.cpp)（MIT License）: 上のモデルの重みの並びと計算の手順を、Swift と Metal で書き直した
 - [LFM3-1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF)（LFM Open License v1.0）: 議事録を書く軽いモデル。アプリには含めず、利用者がダウンロードする
 - [Haas-ja-v1.5](https://huggingface.co/third-intelligence/Haas-ja-v1.5-GGUF)（Apache License 2.0）: 録音を文字にするモデル。アプリには含めず、利用者がダウンロードする
-- [Haas-ASR](https://github.com/third-intelligence/Haas-ASR)（Apache License 2.0。[全文](Minutes.swiftpm/Sources/Resources/haas-license.txt)）: 上のモデルを動かす公式のプログラム。用語を扱う部分を Swift で短く書き直した
-- [CAM++](https://github.com/modelscope/3D-Speaker)（Alibaba の 3D-Speaker。Apache License 2.0。[全文](Minutes.swiftpm/Sources/Resources/voices-license.txt)）: 声を見分けるモデル。Swift で動く形に直して、アプリに入れてある
-- [ReDimNet2](https://github.com/PalabraAI/redimnet2)（Palabra.ai。MIT License。[全文](Minutes.swiftpm/Sources/Resources/focus-license.txt)）: 先生の声だけを追って聞き直すための、声紋を作るモデル。Haas-ja-v1.5 に入っているものを、Swift で動く形に直して、アプリに入れてある
+- [Haas-ASR](https://github.com/third-intelligence/Haas-ASR)（Apache License 2.0。[全文](Parts/haas-license.txt)）: 上のモデルを動かす公式のプログラム。用語を扱う部分を Swift で短く書き直した
+- [CAM++](https://github.com/modelscope/3D-Speaker)（Alibaba の 3D-Speaker。Apache License 2.0。[全文](Parts/voices-license.txt)）: 声を見分けるモデル。Swift で動く形に直したものを、アプリが初めて開いた時に受け取る
+- [ReDimNet2](https://github.com/PalabraAI/redimnet2)（Palabra.ai。MIT License。[全文](Parts/focus-license.txt)）: 先生の声だけを追って聞き直すための、声紋を作るモデル。Haas-ja-v1.5 に入っているものを Swift で動く形に直し、アプリが初めて開いた時に受け取る
 - [Common Voice](https://commonvoice.mozilla.org)（CC0）: 声を見分ける時に引く、平均の声を作るのに使った
-- [Mozc](https://github.com/google/mozc) の辞書（BSD 3-Clause ほか。[全文](Minutes.swiftpm/Sources/Resources/kana-license.txt)）: キーボードの変換に使う形に作り直したもの
+- [Mozc](https://github.com/google/mozc) の辞書（BSD 3-Clause ほか。[全文](Parts/kana-license.txt)）: キーボードの変換に使う形に作り直したもの
 - [FLEURS](https://huggingface.co/datasets/google/fleurs)（CC BY 4.0）: 試験に使う音声

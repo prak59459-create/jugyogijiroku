@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import Testing
 @testable import MinutesCore
+@testable import MinutesEngine
 
 @Suite struct GenerationControlTests {
     @Test func waitsAndCancels() async throws {
@@ -356,8 +357,8 @@ struct HaasFileTests {
             return samples
         }
         func strength(_ samples: [Float]) -> Float { (samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count)).squareRoot() }
-        // 初めは 1 人だけ。1 秒あけて、同じ文に、別の人の声を同じ大きさで重ねる。
-        let voice = try samples(3), other = try samples(2), scale = strength(voice) / strength(other)
+        // 初めは 1 人だけ。1 秒あけて、同じ文に、別の人の声を 2 倍の大きさで重ねる。
+        let voice = try samples(3), other = try samples(2), scale = 2 * strength(voice) / strength(other)
         let mixed = voice.indices.map { voice[$0] + ($0 < other.count ? other[$0] * scale : 0) }, silence = [Float](repeating: 0, count: 16_000)
         let whole = voice + silence + mixed + silence, peak = max(whole.map(abs).max() ?? 1, 1)
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(whole.count)))
@@ -373,7 +374,7 @@ struct HaasFileTests {
         let speakers: [VoiceGroups.Speaker?] = heard.pieces.map { $0.end < start ? .teacher : nil }
         let teacher = LocalTranscriber.Voice(
             samples: VoiceTeller.samples(of: speakers, in: heard.pieces), known: nil,
-            printer: tests.deletingLastPathComponent().appending(path: "Minutes.swiftpm/Sources/Resources/focus.gguf"))
+            printer: tests.deletingLastPathComponent().appending(path: "Parts/focus.gguf"))
         func hearAgain(_ voice: LocalTranscriber.Voice?) async throws -> LocalTranscriber.Again {
             let again = try await LocalTranscriber.hearAgain(
                 parts, following: voice, in: audio, heard, weights: weights, options: .init(), control: GenerationControl()) { _ in }
@@ -382,8 +383,11 @@ struct HaasFileTests {
         let plain = try await hearAgain(nil), followed = try await hearAgain(teacher)
         #expect(plain.print == nil && followed.print?.count == FocusPrinter.size)
         let texts = [heard, plain.heard, followed.heard].map { ($0.pieces.last?.text ?? "").replacing("、", with: "") }
-        print("重なった声:", texts)
-        #expect(texts[2] == "宇宙にある人工衛星は通話を受信してほぼ瞬時にそれを反映します。" && texts[0] != texts[2] && texts[1] != texts[2])
+        // 小さい方の人が言った文と、ちがう字の数。追わない時は、大きい方の声の文になる。
+        let sentence = Array("宇宙にある人工衛星は通話を受信してほぼ瞬時にそれを反映します。")
+        let mistakes = texts.map { Array($0).difference(from: sentence).count }
+        print("重なった声:", texts, mistakes)
+        #expect(mistakes[0] > 20 && mistakes[1] > 20 && mistakes[2] <= 4)
     }
 
     /// 止まった時に書いておいた所から、続きを聞く

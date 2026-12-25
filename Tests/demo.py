@@ -2,6 +2,7 @@
 
 import json
 import math
+import shutil
 import struct
 import sys
 from datetime import datetime, timedelta
@@ -12,6 +13,11 @@ documents = root / "Documents"
 data = root / "Library/Application Support/Minutes"
 now = datetime.now()
 today = now.date()
+
+# 初めて開いた時に GitHub から受け取るファイル。通信の速さで試験の結果が変わらないよう、先に入れておく。
+(data / "Parts").mkdir(parents=True, exist_ok=True)
+for name in ["kana.dictionary", "voices.gguf", "focus.gguf"]:
+    shutil.copy(Path(__file__).parent.parent / "Parts" / name, data / "Parts" / name)
 
 
 def write(path, value):

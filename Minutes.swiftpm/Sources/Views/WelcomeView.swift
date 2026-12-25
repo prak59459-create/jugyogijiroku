@@ -1,3 +1,5 @@
+import MinutesCore
+import MinutesModel
 import SwiftUI
 
 /// 初めて開いた時の案内。時間割、録音、議事録を書く AI の 3 画面。

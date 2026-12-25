@@ -24,7 +24,7 @@ files() {
 
 screens() {
   xcodebuild "$@" -project Tests/Screens.xcodeproj -scheme Screens -destination "id=$UDID" -derivedDataPath build/screens \
-    | tee -a screens.log | grep -E "error:|Test Case|skipped|TEST|開き直す|困る所: " || { tail -80 screens.log; return 1; }
+    | tee -a screens.log | grep -E "error:|Test Case|skipped|TEST|開き直す|打ち直す|押し直す|困る所: " || { tail -80 screens.log; return 1; }
 }
 
 # api.groq.com の代わりに返事をするサーバーを、この Mac の中で動かし、シミュレーターに信用させる
@@ -67,6 +67,14 @@ crashes() {
     | cut -c1-1500 | tail -20
 }
 
+# キーを押し直した時は、初めに押したことがアプリまで届いていたかを残す
+touches() {
+  grep -Eq "打ち直す|押し直す" screens.log || return 0
+  xcrun simctl spawn "$UDID" log show --last 1h --style compact --predicate \
+    "process == 'Minutes' AND subsystem == 'com.apple.UIKit' AND eventMessage BEGINSWITH 'Sending UIEvent type: 0'" \
+    | cut -c1-160 > screens/touches.txt
+}
+
 # 試験が失敗するかアプリが固まったら、その時にアプリが何をしていたかを screens に残す。
 # 次の試験がアプリを開き直す前に調べるので、試験と並べて動かす。
 watch_trouble() {
@@ -77,7 +85,7 @@ watch_trouble() {
   # カーネルの中で待っている時は、sample では分からない
   sudo spindump "$pid" 5 -noBinary -file "$PWD/screens/trouble-spindump.txt" > /dev/null 2>&1 || true
   perl -e 'alarm 90; exec @ARGV' xcrun simctl spawn "$UDID" log show --last 5m --style compact \
-    --predicate "process == 'Minutes' OR process == 'filecoordinationd'" | cut -c1-400 | tail -3000 > screens/trouble-log.txt || true
+    --predicate "process == 'Minutes' AND subsystem != 'com.apple.dt.xctest' OR process == 'filecoordinationd'" | cut -c1-400 | tail -3000 > screens/trouble-log.txt || true
   # 試験は、固まったアプリの返事をいつまでも待つことがある
   if grep -q "idle notification not received" screens.log; then pkill -x xcodebuild; fi
 }
@@ -138,9 +146,15 @@ case $part in
     install
     TEST_RUNNER_RESTORE=1 screens test-without-building -only-testing:Screens/BackupScreens/testRestoring || failed=1
     python3 Tests/ci/check_backup.py "$(data)" "$shared/授業議事録" || failed=1
+
+    echo "----- 新しい版を、「ファイル」の Minutes.swiftpm に入れられるか -----"
+    cp -R Minutes.swiftpm "$shared/"
+    echo '{"build": 999, "date": "2027-01-01", "changes": ["お知らせの試し"]}' > "$(data)/Library/Application Support/Minutes/version.json"
+    screens test-without-building -only-testing:Screens/UpdateScreens || failed=1
     ;;
 esac
 crashes || true
+touches || true
 kill $watcher 2> /dev/null || true
 sudo pkill -f groq_server.py || true
 if [ -f screens/trouble.txt ]; then

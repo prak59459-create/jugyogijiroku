@@ -1,3 +1,5 @@
+import MinutesCore
+import MinutesModel
 import SwiftUI
 
 /// 取り込む録音が、どの授業のものかを確かめる

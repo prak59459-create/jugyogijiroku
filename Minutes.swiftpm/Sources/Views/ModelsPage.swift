@@ -1,3 +1,6 @@
+import MinutesCore
+import MinutesModel
+import MinutesNotebook
 import SwiftUI
 
 /// 端末内の AI のモデルを入れ、動くかを確かめるページ
@@ -35,8 +38,28 @@ struct ModelsPage: View {
                 case .lfm3: Text("軽いモデルです。「考えてから書く」と、時間はかかりますが、聞き間違いや締切の日付に強くなります。")
                 }
             }
+            Section("キーボードの辞書と、声を見分けるモデル") { PartsStatus(parts: model.parts) }
         }
         .navigationTitle("端末内の AI のモデル")
+    }
+}
+
+/// アプリを初めて開いた時に受け取るファイル（42 MB）の状態
+private struct PartsStatus: View {
+    var parts: PartStore
+
+    var body: some View {
+        if parts.isFetching {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("受け取っています")
+            }
+        } else if AppPart.all.allSatisfy({ parts[$0] != nil }) {
+            Label("入っています", systemImage: "checkmark.circle.fill")
+        } else {
+            if let problem = parts.problem { Text(problem).foregroundStyle(.red) }
+            Button("受け取る（42 MB）") { parts.fetch() }
+        }
     }
 }
 

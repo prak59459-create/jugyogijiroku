@@ -7,9 +7,10 @@ final class AccessScreens: ScreenTest {
     private var issues: [String] = []
 
     /// 遅い Mac では、1 つの試験の時間が足りなくなるので、画面ごとに分ける
+    /// 「今日」は知らせと授業の行が多い。金曜から日曜は今週のまとめの知らせも増えて、切れた文の検査が終わらない。
     func testAuditToday() throws {
         waitFor(app.buttons["光の性質"])
-        audit("今日")
+        audit("今日", hasManyRows: true)
         check()
     }
 
@@ -143,20 +144,26 @@ final class AccessScreens: ScreenTest {
         }
     }()
 
-    /// いちばん大きい時の枠に、文が入りきらない。ふつうの大きさで 1 行に収まっている時の幅から、要る幅を求めて比べる。
+    /// いちばん大きい時の枠に、文が入りきらない。ふつうの大きさの枠から、字の種類と行の数を見分け、要る幅を求めて比べる。
     /// 枠の中に絵や余白がある時は、文の幅が分からないので nil。
     private func isCut(_ text: String, _ large: CGSize, usual: [CGSize]) -> Bool? {
         func width(_ font: UIFont) -> CGFloat { (text as NSString).size(withAttributes: [.font: font]).width }
         var results: [Bool] = []
         for size in usual {
-            for font in Self.fonts where abs(font.usual.lineHeight - size.height) < 0.7 {
+            for font in Self.fonts {
+                // 日本語の文は、行の間が少しあく
+                let rows = max(1, (size.height / font.usual.lineHeight).rounded()), gap = size.height - rows * font.usual.lineHeight
+                guard gap > -0.7, gap < 0.7 + (rows - 1) * 2.5 else { continue }
                 let natural = width(font.usual)
                 // 太字は、少し広い
                 guard natural > 0, size.width < natural * 1.07 + 1 else { continue }
+                // 2 行以上の時は、その行の数になる長さの文だけを比べる。終わりの行の幅は分からないので、その前の行までを要る幅とする。
+                guard rows == 1 || ((rows - 1) * 0.85...rows * 1.1).contains(natural / size.width) else { continue }
+                let needed = size.width * max(1, (rows - 1) * 0.9)
                 let lines = max(1, (large.height / font.largest.lineHeight).rounded())
                 // 枠に合わせて小さくした文字
                 let shrink = min(1, large.height / (lines * font.largest.lineHeight))
-                results.append(size.width * width(font.largest) / natural * shrink > large.width * lines * 1.04 + 4)
+                results.append(needed * width(font.largest) / natural * shrink > large.width * lines * 1.04 + 4)
             }
         }
         // 同じ文が、違う大きさの字で出ていることもある
@@ -208,7 +215,9 @@ final class AccessScreens: ScreenTest {
         let text = element.label, size = element.frame.size
         if !text.isEmpty, element.elementType == .staticText || element.elementType == .button {
             found.heights[text] = max(found.heights[text] ?? 0, size.height)
-            if element.elementType == .staticText { found.frames[text, default: []].append(size) }
+            // いくつかの文をまとめた枠は、行の数が文と合わない
+            let isSingle = !element.children.contains { $0.elementType == .staticText }
+            if element.elementType == .staticText, isSingle { found.frames[text, default: []].append(size) }
         }
         for child in element.children { read(child, into: &found) }
     }

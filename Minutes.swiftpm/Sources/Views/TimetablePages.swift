@@ -1,3 +1,6 @@
+import MinutesCore
+import MinutesModel
+import MinutesNotebook
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -45,7 +48,7 @@ struct TimetableEditor: View {
                     }
                     ForEach(periods) { period in
                         GridRow {
-                            Text("\(period.number)").font(.headline).accessibilityHidden(true)
+                            Text(String(period.number)).font(.headline).accessibilityHidden(true)
                             ForEach(weekdays, id: \.self) { cell(weekday: $0, period: period.number) }
                         }
                     }
@@ -53,12 +56,12 @@ struct TimetableEditor: View {
                 .buttonStyle(.borderless)
                 Toggle("A 週と B 週で時間割が違う", isOn: Binding(get: { timetable.alternate != nil }, set: { setWeeks($0) }))
             } footer: {
-                if timetable.alternate != nil { Text("今週は\(timetable.isWeekB(Day()) ? "B" : "A") 週です。") }
+                if timetable.alternate != nil { Text(timetable.isWeekB(Day()) ? "今週はB 週です。" : "今週はA 週です。") }
             }
             Section {
                 PhotosPicker(selection: $photo, matching: .images) { Label("時間割の写真から登録する", systemImage: "photo") }
                 if CameraPicker.isAvailable { Button("写真を撮って登録する", systemImage: "camera") { takesPhoto = true } }
-                if isReading { HStack(spacing: 10) { ProgressView(); Text("写真の文字を読んでいます") } }
+                if isReading { Working(label: "写真の文字を読んでいます") }
             } footer: {
                 Text("配られた時間割の紙を写すと、曜日と時限の見出しから表を読み取ります。登録する前に確かめられます。")
             }
@@ -74,48 +77,32 @@ struct TimetableEditor: View {
                 }
                 Stepper("1日\(periods.count)時間", value: Binding(get: { periods.count }, set: setCount), in: 1...10)
             }
-            Section {
-                ForEach(timetable.specials ?? []) { special in
-                    LabeledContent(special.day.label, value: special.periods.isEmpty ? "授業なし（\(special.note)）" : "\(special.note) \(special.periods.count)時間")
-                }
-                .onDelete { model.settings.timetable.specials?.remove(atOffsets: $0) }
-                Button("特別な日を足す", systemImage: "plus") { addsSpecial = true }
-            } header: {
-                Text("短縮授業と行事")
-            } footer: {
-                Text("その日だけ、授業の時間を短くしたり、授業をなしにしたりします。")
-            }
-            Section {
-                Toggle("祝日は授業を出さない", isOn: Binding(get: { timetable.keepsHolidays != true }, set: { model.settings.timetable.keepsHolidays = $0 ? nil : true }))
-                ForEach(timetable.vacations ?? []) { vacation in
-                    LabeledContent(vacation.name, value: "\(vacation.start.label)〜\(vacation.end.label)")
-                }
-                .onDelete { model.settings.timetable.vacations?.remove(atOffsets: $0) }
-                Button("長い休みを足す", systemImage: "plus") { addsVacation = true }
-            } header: {
-                Text("休み")
-            } footer: {
-                Text("祝日（振替休日も）と、夏休みなどの休みの日は、「今日」に授業を出さず、録音するかも聞きません。")
-            }
+            SpecialDays(adds: $addsSpecial)
+            Vacations(adds: $addsVacation)
         }
         .navigationTitle("時間割")
         .sheet(item: $detail) { DetailEditor(cell: $0) }
         .sheet(isPresented: $addsSpecial) { SpecialDayEditor() }
         .sheet(isPresented: $addsVacation) { VacationEditor() }
-        .sheet(isPresented: $takesPhoto) {
-            CameraPicker { image in
-                takesPhoto = false
-                if let image { readPhoto(image) }
-            }
-            .ignoresSafeArea()
-        }
-        .sheet(item: Binding(get: { readTable.map { ReadTable(table: $0) } }, set: { readTable = $0?.table })) { ReadPreview(table: $0.table) }
-        .onChange(of: photo) {
-            guard let photo else { return }
-            self.photo = nil
-            Task {
-                if let data = try? await photo.loadTransferable(type: Data.self), let image = UIImage(data: data) { readPhoto(image) }
-            }
+        .sheet(isPresented: $takesPhoto) { CameraPicker { taken($0) }.ignoresSafeArea() }
+        .sheet(item: readResult) { ReadPreview(table: $0.table) }
+        .onChange(of: photo) { readPicked() }
+    }
+
+    private var readResult: Binding<ReadTable?> {
+        Binding(get: { readTable.map { ReadTable(table: $0) } }, set: { readTable = $0?.table })
+    }
+
+    private func taken(_ image: UIImage?) {
+        takesPhoto = false
+        if let image { readPhoto(image) }
+    }
+
+    private func readPicked() {
+        guard let photo else { return }
+        self.photo = nil
+        Task {
+            if let data = try? await photo.loadTransferable(type: Data.self), let image = UIImage(data: data) { readPhoto(image) }
         }
     }
 
@@ -188,6 +175,53 @@ struct TimetableEditor: View {
     }
 }
 
+/// 短縮授業と行事の日の一覧
+private struct SpecialDays: View {
+    @Binding var adds: Bool
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Section {
+            ForEach(model.settings.timetable.specials ?? []) { special in LabeledContent(special.day.label, value: summary(special)) }
+                .onDelete { model.settings.timetable.specials?.remove(atOffsets: $0) }
+            Button("特別な日を足す", systemImage: "plus") { adds = true }
+        } header: {
+            Text("短縮授業と行事")
+        } footer: {
+            Text("その日だけ、授業の時間を短くしたり、授業をなしにしたりします。")
+        }
+    }
+
+    private func summary(_ special: Timetable.SpecialDay) -> String {
+        special.periods.isEmpty ? "授業なし（\(special.note)）" : "\(special.note) \(special.periods.count)時間"
+    }
+}
+
+/// 祝日と、長い休みの一覧
+private struct Vacations: View {
+    @Binding var adds: Bool
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Section {
+            Toggle("祝日は授業を出さない", isOn: skipsHolidays)
+            ForEach(model.settings.timetable.vacations ?? []) { vacation in
+                LabeledContent(vacation.name, value: "\(vacation.start.label)〜\(vacation.end.label)")
+            }
+            .onDelete { model.settings.timetable.vacations?.remove(atOffsets: $0) }
+            Button("長い休みを足す", systemImage: "plus") { adds = true }
+        } header: {
+            Text("休み")
+        } footer: {
+            Text("祝日（振替休日も）と、夏休みなどの休みの日は、「今日」に授業を出さず、録音するかも聞きません。")
+        }
+    }
+
+    private var skipsHolidays: Binding<Bool> {
+        Binding(get: { model.settings.timetable.keepsHolidays != true }, set: { model.settings.timetable.keepsHolidays = $0 ? nil : true })
+    }
+}
+
 private struct ReadTable: Identifiable {
     var table: [Int: [Int: String]]
     var id: Int { table.count }
@@ -210,10 +244,8 @@ private struct ReadPreview: View {
                     }
                     ForEach(periods, id: \.self) { period in
                         GridRow {
-                            Text("\(period)").font(.headline)
-                            ForEach(weekdays, id: \.self) { weekday in
-                                Text(table[weekday]?[period] ?? "–").frame(minWidth: 80, minHeight: 36).background(Paper.rule.opacity(0.5), in: .rect(cornerRadius: 8))
-                            }
+                            Text(String(period)).font(.headline)
+                            ForEach(weekdays, id: \.self) { weekday in cell(table[weekday]?[period]) }
                         }
                     }
                 }
@@ -231,6 +263,10 @@ private struct ReadPreview: View {
                 }
             }
         }
+    }
+
+    private func cell(_ subject: String?) -> some View {
+        Text(subject ?? "–").frame(minWidth: 80, minHeight: 36).background(Paper.rule.opacity(0.5), in: .rect(cornerRadius: 8))
     }
 
     /// 知らない科目は、科目の一覧にも足す
@@ -312,19 +348,29 @@ private struct SpecialDayEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("やめる") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("足す") {
-                        let count = model.settings.timetable.periods.count
-                        let periods = kind == .free ? [] : (0..<count).map { index in
-                            Timetable.Period(number: index + 1, start: start + index * (length + 10), end: start + index * (length + 10) + length)
-                        }
-                        var specials = model.settings.timetable.specials ?? []
-                        specials.removeAll { $0.day == Day(date) }
-                        specials.append(Timetable.SpecialDay(day: Day(date), note: note, periods: periods))
-                        model.settings.timetable.specials = specials.sorted { $0.day < $1.day }
+                        add()
                         dismiss()
                     }
                 }
             }
         }
+    }
+}
+
+extension SpecialDayEditor {
+    private func add() {
+        var periods: [Timetable.Period] = []
+        if kind == .short {
+            for index in 0..<model.settings.timetable.periods.count {
+                let begin: Int = start + index * (length + 10)
+                periods.append(Timetable.Period(number: index + 1, start: begin, end: begin + length))
+            }
+        }
+        let day = Day(date)
+        var specials = model.settings.timetable.specials ?? []
+        specials.removeAll { $0.day == day }
+        specials.append(Timetable.SpecialDay(day: day, note: note, periods: periods))
+        model.settings.timetable.specials = specials.sorted { $0.day < $1.day }
     }
 }
 

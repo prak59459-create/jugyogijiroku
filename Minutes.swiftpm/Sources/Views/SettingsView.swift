@@ -1,3 +1,6 @@
+import MinutesCore
+import MinutesModel
+import MinutesNotebook
 import SwiftUI
 import UIKit
 
@@ -57,7 +60,7 @@ struct SettingsView: View {
                 } header: {
                     Text("鍵")
                 } footer: {
-                    Text("Touch ID か Face ID、なければ iPad のパスコードで開きます。議事録の「その他」から、授業ごとにもかけられます。鍵はこの iPad の画面で隠すためのもので、MCP でつないだ AI からは読めます。")
+                    Text("Touch ID か、iPad のパスコードで開きます。議事録の「その他」から、授業ごとにもかけられます。鍵はこの iPad の画面で隠すためのもので、MCP でつないだ AI からは読めます。")
                 }
                 Section {
                     Picker("紙", selection: $model.settings.ruling) {

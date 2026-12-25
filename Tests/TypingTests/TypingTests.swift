@@ -3,7 +3,7 @@ import Testing
 @testable import MinutesTyping
 
 private let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    .appending(path: "Minutes.swiftpm/Sources/Resources/kana.dictionary")
+    .appending(path: "Parts/kana.dictionary")
 
 @Suite struct RomajiTests {
     @Test func turnsRomajiIntoKana() {

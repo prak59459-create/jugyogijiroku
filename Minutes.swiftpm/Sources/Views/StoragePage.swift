@@ -1,3 +1,5 @@
+import MinutesCore
+import MinutesModel
 import SwiftUI
 
 /// 何が容量を使っているかを見せ、使っていないモデルと古い音声を片づけるページ
