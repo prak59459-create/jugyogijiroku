@@ -13,6 +13,8 @@ font-stars.ttf     Zen Antique Regular
                    Copyright 2021 The Zen Antique Project Authors (https://github.com/googlefonts/zen-antique)
 font-tape.ttf      Dela Gothic One Regular
                    Copyright 2020 The Dela Gothic Project Authors (https://github.com/syakuzen/DelaGothic)
+font-pop.ttf       Mochiy Pop One Regular
+                   Copyright 2020 The MochiyPop Project Authors (https://github.com/fontdasu/Mochiypop)
 font-ink.ttf       Yuji Syuku Regular
                    Copyright 2021 The Yuji Project Authors (https://github.com/Kinutafontfactory/Yuji)
 
