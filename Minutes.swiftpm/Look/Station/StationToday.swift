@@ -268,7 +268,7 @@ struct StationSign: View {
     }
 
     var body: some View {
-        let place = place, yomi = Yomi.of(place.name)
+        let place = self.place, yomi = Yomi.of(place.name)
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 names(place, yomi).padding(.horizontal, 128)

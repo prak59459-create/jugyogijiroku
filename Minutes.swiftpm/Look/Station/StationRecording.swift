@@ -141,7 +141,7 @@ struct StationMark: View {
     /// 印を付けた時に、1 度だけ光る
     private var flash: some View {
         RoundedRectangle(cornerRadius: 7.5).fill(Color.white)
-            .phaseAnimator([0.0, 0.75, 0.0], trigger: Look.shared.moves ? count : 0) { view, light in view.opacity(light) } animation: { light in light > 0 ? .easeOut(duration: 0.07) : .easeIn(duration: 0.5) }
+            .phaseAnimator([0.0, 0.75], trigger: Look.shared.moves ? count : 0) { view, light in view.opacity(light) } animation: { light in light > 0 ? .easeOut(duration: 0.07) : .easeIn(duration: 0.5) }
     }
 
     @ViewBuilder private var badge: some View {

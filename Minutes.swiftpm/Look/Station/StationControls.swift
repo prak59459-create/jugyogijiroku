@@ -63,7 +63,6 @@ struct StationSlider: View {
 /// 進んだ所まで色の付いた線路。両端に駅。
 struct StationTrackLine: View {
     var ratio: Double
-    var isGrowing = true
 
     var body: some View {
         GeometryReader { place in

@@ -221,7 +221,7 @@ public struct LessonTable: View {
         }
     }
 
-    func recordLinks(_ item: LessonItem, font: Font, alignment: HorizontalAlignment = .leading, lines: Int = 2, color: Color = Paper.pen) -> some View {
+    func recordLinks(_ item: LessonItem, font: Font, alignment: HorizontalAlignment = .leading, lines: Int = 2, color: Color? = nil) -> some View {
         VStack(alignment: alignment, spacing: 2) {
             ForEach(item.records) { entry in
                 Button { open(entry.id) } label: {
@@ -229,7 +229,7 @@ public struct LessonTable: View {
                         .padding(.vertical, 6).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(color)
+                .foregroundStyle(color ?? Paper.pen)
                 .padding(.vertical, -4)
             }
         }
