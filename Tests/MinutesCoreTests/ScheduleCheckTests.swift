@@ -76,6 +76,15 @@ import Testing
             """))
     }
 
+    /// 1 つの宿題と、それを集める日を、2 つの宿題に分けて書いたもの
+    @Test func joinsLinesThatOnlySayWhen() {
+        let science = passages((2610, "宿題です。ワークの24ページから26ページ、来週の月曜日に集めます。"), on: "2027-04-12", next: "2027-04-15")
+        let written = body("- [ ] ワークの24ページから26ページ（期限：2027-04-19）\n- [ ] 来週の月曜日（2027-04-19）に集める", "なし")
+        #expect(ScheduleCheck.correct(written, passages: science, on: day("2027-04-12")) == body("- [ ] ワークの24ページから26ページ（期限：2027-04-19）", "なし"))
+        #expect(HomeworkExtractor.isOnlyDeadline("来週の月曜日に集める") && HomeworkExtractor.isOnlyDeadline("4月19日までに提出する"))
+        #expect(!HomeworkExtractor.isOnlyDeadline("ノートを提出する") && !HomeworkExtractor.isOnlyDeadline("ワーク"))
+    }
+
     @Test func leavesCorrectLinesAlone() {
         let written = body(
             """
