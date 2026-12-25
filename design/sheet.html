@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;display:flex;flex-wrap:wrap;gap:8px;padding:8px;font:11px sans-serif}figure{margin:0;position:relative}figcaption{position:absolute;left:4px;top:2px;color:#fff;mix-blend-mode:difference;font-size:10px}canvas{display:block}</style><script type="module">
+// sheet.html?d=board&tone=day&s=opening&t=0,0.2,1&w=300&bg=page
+import { mount, q, tiles, design } from './lab.js';
+const d = await design(q.get('d')), tone = q.get('tone') ?? 'day', palette = d.colors[tone], w = +(q.get('w') ?? 300);
+const all = await tiles((q.get('tiles') ?? 'chalk,chalk-light').split(','));
+document.body.style.background = palette[q.get('bg') ?? 'page'];
+const inputs = Object.fromEntries((q.get('in') ?? '').split(',').filter(Boolean).map((p) => p.split(':')).map(([k, v]) => [k, +v]));
+for (const name of q.get('s').split(',')) for (const t of (q.get('t') ?? '99').split(',')) {
+  const scene = d.scenes[name], f = document.createElement('figure'), c = document.createElement('canvas');
+  c.style.width = w + 'px'; c.style.height = (w * scene.size[1]) / scene.size[0] + 'px';
+  if (!q.has('bare')) f.innerHTML = `<figcaption>${name} ${t}</figcaption>`; f.append(c); document.body.append(f);
+  mount(c, scene, palette, { tiles: all, fonts: d.fonts ?? {}, time: +t, inputs });
+}
+window.ready = true;
+</script>

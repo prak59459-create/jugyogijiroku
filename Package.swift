@@ -21,6 +21,9 @@ let targets: [Target] = common
 #else
 let targets: [Target] = common + [
     .target(name: "MinutesCore", dependencies: ["MinutesEngine"], path: "\(app)/Core", swiftSettings: settings),
+    // 絵を描く所だけ。画面の部品は、iPad でしか動かない。
+    .target(name: "MinutesLook", path: "\(app)/Look", sources: ["Art"], swiftSettings: settings),
+    .testTarget(name: "LookTests", dependencies: ["MinutesLook"], path: "Tests/LookTests"),
     .testTarget(
         name: "MinutesCoreTests", dependencies: ["MinutesCore", "MinutesEngine"], path: "Tests/MinutesCoreTests", exclude: ["Samples"]),
 ]

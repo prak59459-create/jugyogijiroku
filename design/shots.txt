@@ -1,0 +1,1 @@
+board:opening:0.3,0.8,1.6,9 board:logo:9:2
