@@ -151,7 +151,7 @@ private struct BoardLesson: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 HStack(spacing: 14) {
-                    BoardNumber(number: item.number).frame(width: 40)
+                    ArtNumber(number: item.number).frame(width: 40)
                     if !item.isNow { divider } else { Color.clear.frame(width: 2) }
                     if let icon = item.icon { ArtImage("icon." + icon).frame(width: 46, height: 46).accessibilityHidden(true) }
                     name
@@ -189,22 +189,6 @@ private struct BoardLesson: View {
     private var divider: some View {
         Chalk { rect in [ChalkStroke(path: Rough.line(CGPoint(x: rect.midX, y: rect.minY - 12), CGPoint(x: rect.midX, y: rect.maxY + 12), item.subject.count + 40), color: Paper.faint, width: 2)] }
             .frame(width: 2)
-    }
-}
-
-/// チョークで書いた、何時間目
-struct BoardNumber: View {
-    var number: Int?
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(String(number ?? 0).enumerated()), id: \.offset) { item in
-                if number == nil { Text("–").font(Look.shared.font(28)) } else { ArtImage("digit.\(item.element)") }
-            }
-        }
-        .frame(height: 42)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(number.map { "\($0)時間目" } ?? "時間外")
     }
 }
 

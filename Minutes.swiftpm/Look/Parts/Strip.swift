@@ -17,6 +17,7 @@ public struct StripLabel: View {
     public var body: some View {
         switch Look.shared.design {
         case .board: board
+        case .note: NoteTab(title: title, icon: icon, isSelected: isSelected, showsIcon: showsIcon)
         default: plain
         }
     }
@@ -54,6 +55,7 @@ public struct StripShelf<Content: View>: View {
     public var body: some View {
         switch Look.shared.design {
         case .board: content.padding(.horizontal, 8).frame(maxWidth: .infinity).padding(.vertical, 3)
+        case .note: content.padding(.horizontal, 8).frame(maxWidth: .infinity).padding(.top, 2).padding(.bottom, NoteDesk.lip).background { NoteDesk().ignoresSafeArea(edges: .top) }
         default: content.padding(.horizontal, 4).background(Paper.card, in: .rect(cornerRadius: 26)).frame(maxWidth: .infinity).padding(.vertical, 4)
         }
     }

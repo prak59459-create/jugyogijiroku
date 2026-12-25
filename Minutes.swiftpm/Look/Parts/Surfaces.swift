@@ -8,6 +8,7 @@ public struct Backdrop: View {
         Group {
             switch Look.shared.design {
             case .board: BoardBackdrop()
+            case .note: NoteBackdrop()
             default: Paper.page
             }
         }
@@ -49,6 +50,7 @@ private struct CardStyle: ViewModifier {
     func body(content: Content) -> some View {
         switch Look.shared.design {
         case .board: content.background(Paper.card.opacity(0.45)).chalkBox(Paper.faint, seed: seed)
+        case .note: content.modifier(NoteCard(seed: seed))
         default: content.background(Paper.card, in: .rect(cornerRadius: 14))
         }
     }
@@ -61,6 +63,7 @@ private struct BarStyle: ViewModifier {
             content.background {
                 Paper.card.overlay(alignment: .top) { BoardRule(isThick: true, seed: 401).padding(.horizontal, 10) }.ignoresSafeArea()
             }
+        case .note: content.background { NoteBar().ignoresSafeArea() }
         default: content.background(.bar)
         }
     }
@@ -72,6 +75,7 @@ private struct NoticeStyle: ViewModifier {
     func body(content: Content) -> some View {
         switch Look.shared.design {
         case .board: content.padding(16).modifier(BoardPaper(seed: seed))
+        case .note: content.padding(16).modifier(NoteNotice(seed: seed))
         default: content.padding(16).background(Paper.card, in: .rect(cornerRadius: 14))
         }
     }
@@ -97,6 +101,7 @@ public struct LookTitle: View {
         Group {
             switch Look.shared.design {
             case .board: BoardTitle(text: text, size: size, style: style)
+            case .note: NoteTitle(text: text, level: level, size: size, style: style)
             default: Text(text).font(Look.shared.font(size, relativeTo: style)).foregroundStyle(Paper.ink)
             }
         }
@@ -115,6 +120,7 @@ public struct LookCheck: View {
     public var body: some View {
         switch Look.shared.design {
         case .board: BoardCheck(isOn: isOn)
+        case .note: NoteCheck(isOn: isOn)
         default: Image(systemName: isOn ? "checkmark.circle.fill" : "circle").foregroundStyle(isOn ? Paper.accent : Paper.faint)
         }
     }

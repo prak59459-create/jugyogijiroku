@@ -161,17 +161,13 @@ struct BoardHeading: View {
         Text(text).font(Look.shared.font(23, relativeTo: .title3)).foregroundStyle(Paper.ink).chalked()
             .padding(.horizontal, 10).padding(.vertical, 2)
             .background {
+                let color: Color = Paper.named(HeadingColor.name(text)).opacity(0.42)
                 ChalkWriting(seconds: 0.3) { rect in
                     let y = rect.maxY - rect.height * 0.24
                     let line = Rough.line(CGPoint(x: rect.minX + 4, y: y), CGPoint(x: rect.maxX - 2, y: y - 1), text.count + 70)
-                    return [ChalkStroke(path: line, color: BoardHeading.color(text).opacity(0.75), width: rect.height * 0.42)]
+                    return [ChalkStroke(path: line, color: color, width: rect.height * 0.42)]
                 }
             }
-    }
-
-    private static func color(_ text: String) -> Color {
-        let names = ["deep", "deep", "deep"]
-        return Paper.named(names[text.count % names.count])
     }
 }
 

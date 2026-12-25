@@ -1,1 +1,1 @@
-board:cat:3:2 board:sun:3:2 board:plane:1,6:2 board:riceball:0.4:2
+board:cat:3:2 board:plane:1,6:2 note:opening:0.35,0.95,1.5,2.4:1 note:logo:0.6,3:1 note:stamper:0.18,0.34,0.7:2 note:flipbook:0.6,1.4,2.4:2 note:ladybugFly:0.2:2 note:empty.homework:0.4,2:1

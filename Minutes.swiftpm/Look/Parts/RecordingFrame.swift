@@ -52,6 +52,11 @@ public struct RecordingFrame<Header: View, Clock: View, Note: View, Live: View, 
                 arranged.padding(.horizontal, 32).padding(.top, 14).padding(.bottom, 22)
                 BoardTray(left: 1 - (progress ?? 0) * 0.9)
             }
+            case .note: VStack(spacing: 0) {
+                arranged.padding(.leading, 104).padding(.trailing, 34).padding(.top, 14).padding(.bottom, 32)
+                NoteRuler(progress: progress).padding(.horizontal, 30).padding(.bottom, 12)
+            }
+            .background { NoteBinding() }
             default: arranged.padding(24)
             }
         }
@@ -67,13 +72,13 @@ public struct RecordingFrame<Header: View, Clock: View, Note: View, Live: View, 
                         note
                         live
                     }
-                    controls.frame(width: max(400, size.width * 0.42))
+                    controls.frame(width: max(400, (size.width * 0.42).rounded()))
                 }
             } else {
                 clock
                 note
                 live
-                controls.frame(height: size.height * 0.45)
+                controls.frame(height: (size.height * 0.45).rounded())
             }
         }
     }

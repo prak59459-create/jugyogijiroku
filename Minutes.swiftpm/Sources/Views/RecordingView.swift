@@ -7,30 +7,29 @@ import SwiftUI
 /// 録音中の画面。授業中はほとんど触らないので、見ないでも押せる大きさのボタンを並べる。
 struct RecordingView: View {
     @Environment(AppModel.self) private var model
-    @State private var size = CGSize.zero
 
     var body: some View {
-        TimelineView(.everyMinute) { context in
-            RecordingFrame(size: size, progress: progress(context.date)) {
-                RecordingHeader()
-            } clock: {
-                RecordingClock()
-            } note: {
-                RecordingNote()
-            } live: {
-                LiveTranscript()
-            } marks: {
-                MarkButtons()
-            } tools: {
-                SpeakerPicker()
-                MicrophoneMenu()
-                BoardCameraButton()
-            } stops: {
-                StopButtons()
+        SizeReader { size in
+            TimelineView(.everyMinute) { context in
+                RecordingFrame(size: size, progress: progress(context.date)) {
+                    RecordingHeader()
+                } clock: {
+                    RecordingClock()
+                } note: {
+                    RecordingNote()
+                } live: {
+                    LiveTranscript()
+                } marks: {
+                    MarkButtons()
+                } tools: {
+                    SpeakerPicker()
+                    MicrophoneMenu()
+                    BoardCameraButton()
+                } stops: {
+                    StopButtons()
+                }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .onBackdrop()
         .wearsLook()
     }

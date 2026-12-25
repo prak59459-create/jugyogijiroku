@@ -13,7 +13,8 @@ public struct LookClock: View {
     public var body: some View {
         Group {
             switch Look.shared.design {
-            case .board: BoardClock(text: text)
+            case .board: ArtDigits(text: text)
+            case .note: ArtDigits(text: text, size: CGSize(width: 70, height: 122), colon: 42, spacing: 5)
             default: Text(text).font(.system(size: 64, weight: .medium, design: .rounded)).monospacedDigit()
             }
         }
@@ -36,6 +37,7 @@ public struct LookWave: View {
     public var body: some View {
         switch Look.shared.design {
         case .board: BoardWave(level: level, isRunning: isRunning)
+        case .note: NoteWave(level: level, isRunning: isRunning)
         default:
             Capsule().fill(Paper.rule).frame(width: 280, height: 8)
                 .overlay(alignment: .leading) { Capsule().fill(isRunning ? Paper.record : Paper.faint).frame(width: 280 * level) }
@@ -55,7 +57,7 @@ public struct LookLamp: View {
 
     public var body: some View {
         switch Look.shared.design {
-        case .board: BoardLamp(text: text, isRunning: isRunning)
+        case .board, .note: ArtLamp(text: text, isRunning: isRunning)
         default: Text(text).foregroundStyle(isRunning ? Paper.record : Paper.faint)
         }
     }
@@ -87,6 +89,7 @@ struct MarkTile: View {
     var body: some View {
         switch Look.shared.design {
         case .board: BoardMark(name: name, label: label, count: count, isPressed: isPressed)
+        case .note: NoteMark(name: name, label: label, count: count, isPressed: isPressed)
         default:
             VStack(spacing: 8) {
                 Text(label).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.5)

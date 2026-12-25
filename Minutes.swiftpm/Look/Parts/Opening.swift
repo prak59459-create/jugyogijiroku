@@ -20,11 +20,14 @@ public struct LookOpening: View {
             .opacity(step == .leaving ? 0 : 1)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+            .onAppear { Look.shared.isOpening = true }
+            .onDisappear { Look.shared.isOpening = false }
             .task {
                 try? await Task.sleep(for: .seconds(2.7))
                 withAnimation(.easeIn(duration: 0.35)) { step = .leaving }
                 try? await Task.sleep(for: .seconds(0.4))
                 step = .done
+                Look.shared.isOpening = false
             }
         }
     }

@@ -1,116 +1,29 @@
 import SwiftUI
 
-/// チョークで書く時計。変わった数字だけを書き直す。
-struct BoardClock: View {
-    var text: String
-
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 2) {
-            ForEach(Array(text.enumerated()), id: \.offset) { item in
-                BoardDigit(letter: String(item.element))
-            }
-        }
-    }
-}
-
-private struct BoardDigit: View {
-    var letter: String
-    @State private var turn = 0
-
-    var body: some View {
-        let isColon = letter == ":"
-        ArtView(isColon ? "digit.colon" : "digit." + letter, turn: turn)
-            .frame(width: isColon ? 46 : 74, height: 128)
-            .onChange(of: letter) { turn += 1 }
-    }
-}
-
-/// 赤いチョークで塗った丸と、「録音中」
-struct BoardLamp: View {
-    var text: String
-    var isRunning: Bool
-
-    var body: some View {
-        HStack(spacing: 6) {
-            if isRunning { ArtView("recDot").frame(width: 38, height: 38) }
-            Text(text).font(Look.shared.font(22, relativeTo: .title3)).foregroundStyle(isRunning ? Paper.record : Paper.faint)
-        }
-    }
-}
-
 /// 声の波を、左から右へ書いていく。端まで来たら、拭いて書き直す。
 struct BoardWave: View {
     var level: Double
     var isRunning: Bool
-    @State private var writer = WaveWriter()
-
-    var body: some View {
-        let moves = Look.shared.moves
-        GeometryReader { place in
-            let width = place.size.width
-            Chalk { rect in writer.strokes(rect) }
-                .overlay(alignment: .topLeading) { if moves { stick(place.size) } }
-                .task(id: isRunning && moves) {
-                    guard isRunning, moves else { return }
-                    while !Task.isCancelled {
-                        try? await Task.sleep(for: .milliseconds(110))
-                        writer.add(width: width)
-                    }
-                }
-        }
-        .frame(height: 116)
-        .onChange(of: level, initial: true) { writer.level = level }
-        .onChange(of: moves, initial: true) { if !moves { writer.rest() } }
-    }
-
-    private func stick(_ size: CGSize) -> some View {
-        let tip = writer.tip(CGRect(origin: .zero, size: size))
-        return ArtImage("chalkTip").frame(width: 48, height: 48).position(x: tip.x + 21, y: tip.y - 21)
-    }
-}
-
-/// 書いている波
-@MainActor @Observable
-private final class WaveWriter {
-    @ObservationIgnored var level: Double = 0
-    private var samples: [Double] = []
-    /// 拭いている途中の、前の波
-    private var past: [Double] = []
-    private var fade: Double = 0
     private static let step: CGFloat = 9
 
-    func add(width: CGFloat) {
-        // 小さい声でも、少しは動いて見えるようにする
-        samples.append(0.06 + 0.94 * min(max(level, 0), 1) * Double.random(in: 0.72...1))
-        if fade > 0 { fade = max(0, fade - 0.12) }
-        if CGFloat(samples.count) * WaveWriter.step > width - 60 {
-            past = samples
-            fade = 1
-            samples = []
+    var body: some View {
+        VoiceView(level: level, isRunning: isRunning, step: BoardWave.step, spare: 60) { trail, size in
+            Chalk { rect in BoardWave.strokes(trail, rect) }
+                .overlay(alignment: .topLeading) { if Look.shared.moves { stick(trail.samples.count, size) } }
         }
+        .frame(height: 116)
     }
 
-    /// 動きを止めている時は、形だけを見せる
-    func rest() { if samples.isEmpty { samples = (0..<24).map { 0.25 + 0.2 * sin(Double($0)) } } }
+    private func stick(_ count: Int, _ size: CGSize) -> some View {
+        ArtImage("chalkTip").frame(width: 48, height: 48).position(x: 4 + CGFloat(count) * BoardWave.step + 21, y: size.height / 2 - 21)
+    }
 
-    func tip(_ rect: CGRect) -> CGPoint { CGPoint(x: rect.minX + 4 + CGFloat(samples.count) * WaveWriter.step, y: rect.midY) }
-
-    func strokes(_ rect: CGRect) -> [ChalkStroke] {
+    private static func strokes(_ trail: VoiceTrail, _ rect: CGRect) -> [ChalkStroke] {
+        let place = rect.offsetBy(dx: 4, dy: 0)
         var lines: [ChalkStroke] = []
-        if fade > 0 { lines.append(ChalkStroke(path: wave(past, rect), color: Paper.ink.opacity(fade * 0.5), width: 3.8)) }
-        lines.append(ChalkStroke(path: wave(samples, rect), color: Paper.ink, width: 3.8))
+        if trail.fade > 0 { lines.append(ChalkStroke(path: VoiceTrail.wave(trail.past, place, step: step), color: Paper.ink.opacity(trail.fade * 0.5), width: 3.8)) }
+        lines.append(ChalkStroke(path: VoiceTrail.wave(trail.samples, place, step: step), color: Paper.ink, width: 3.8))
         return lines
-    }
-
-    private func wave(_ samples: [Double], _ rect: CGRect) -> Path {
-        var path = Path(), x = rect.minX + 4
-        path.move(to: CGPoint(x: x, y: rect.midY))
-        for (index, sample) in samples.enumerated() {
-            let height = rect.height * 0.92 * sample * (index % 2 == 0 ? 1 : -1)
-            path.addQuadCurve(to: CGPoint(x: x + WaveWriter.step, y: rect.midY), control: CGPoint(x: x + WaveWriter.step / 2, y: rect.midY - height))
-            x += WaveWriter.step
-        }
-        return path
     }
 }
 

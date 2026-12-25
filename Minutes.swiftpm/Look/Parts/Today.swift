@@ -121,6 +121,7 @@ public struct TodayFrame<Badge: View, Notices: View, Lessons: View, Tools: View,
     public var body: some View {
         switch Look.shared.design {
         case .board: BoardToday(frame: self)
+        case .note: NoteToday(frame: self)
         default: plain
         }
     }
@@ -190,6 +191,7 @@ public struct LessonTable: View {
     public var body: some View {
         switch Look.shared.design {
         case .board: BoardLessons(table: self)
+        case .note: NoteLessons(table: self)
         default:
             VStack(spacing: 0) {
                 ForEach(items) { item in

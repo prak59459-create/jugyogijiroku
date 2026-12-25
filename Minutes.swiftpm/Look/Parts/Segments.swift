@@ -29,7 +29,7 @@ public struct LookSegments<Value: Hashable>: View {
 
     @ViewBuilder private var shelf: some View {
         switch Look.shared.design {
-        case .board: EmptyView()
+        case .board, .note: EmptyView()
         default: Capsule().fill(Paper.rule.opacity(0.5))
         }
     }
@@ -45,6 +45,11 @@ private struct Segment: View {
             Text(title).font(Look.shared.font(18)).foregroundStyle(isOn ? Paper.accent : Paper.faint)
                 .padding(.horizontal, 16).frame(minHeight: 40)
                 .background { if isOn { ChalkWriting(seconds: 0.25) { [ChalkStroke(path: Rough.loop($0.insetBy(dx: 1, dy: 2), 15), color: Paper.accent, width: 2.6)] } } }
+                .contentShape(.rect)
+        case .note:
+            Text(title).font(Look.shared.font(18)).foregroundStyle(isOn ? Paper.ink : Paper.faint)
+                .padding(.horizontal, 18).frame(minHeight: 40)
+                .background { if isOn { PenBox(seed: 4) } }
                 .contentShape(.rect)
         default:
             Text(title).fontWeight(isOn ? .semibold : .regular).foregroundStyle(isOn ? Paper.onAccent : Paper.ink)

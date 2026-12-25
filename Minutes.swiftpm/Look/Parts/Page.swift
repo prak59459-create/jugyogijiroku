@@ -10,6 +10,7 @@ public struct LookHeading: View {
         Group {
             switch Look.shared.design {
             case .board: BoardHeading(text: text)
+            case .note: NoteHeading(text: text)
             default: Text(text).font(Look.shared.font(20, relativeTo: .title3))
             }
         }
@@ -29,6 +30,7 @@ public struct LookMargin: View {
             case .board:
                 Chalk { rect in [ChalkStroke(path: Rough.line(CGPoint(x: rect.midX, y: rect.minY), CGPoint(x: rect.midX, y: rect.maxY), 61), color: Paper.margin, width: 2.4)] }
                     .frame(width: 2)
+            case .note: NoteMarginLine()
             default: Rectangle().fill(Paper.margin).frame(width: 1.5)
             }
         }
@@ -49,6 +51,12 @@ public struct LookStreak: View {
                 Text("続けて").font(Look.shared.font(17)).foregroundStyle(Paper.faint)
                 BoardTally(count: days).frame(height: 30)
                 if days <= 20 { Text("\(days)日").font(Look.shared.font(17)).foregroundStyle(Paper.faint) } else { Text("日").font(Look.shared.font(17)).foregroundStyle(Paper.faint) }
+            }
+            .contentShape(.rect)
+        case .note:
+            HStack(spacing: 6) {
+                ArtImage("icon.flame.fill").frame(width: 28, height: 28)
+                Text("\(days)日続けて録音").font(Look.shared.font(17)).foregroundStyle(Paper.faint)
             }
             .contentShape(.rect)
         default:

@@ -46,3 +46,17 @@ cloud = blur(noise(n, 5), 34, 26)
 save(0.16 * w + 0.05 * smooth(cloud, -1.2, 1.8) + 0.012 * blur(noise(n, 6), 0.8), 'smear', None)
 im = np.array(Image.open('tiles/smear.png'))[:, :, 3]; q = 40; a8 = (np.round(im / 255 * q) / q * 255).astype(np.uint8); z = np.zeros_like(a8)
 Image.fromarray(np.dstack([z, z, z, a8]), 'RGBA').save('tiles/smear.png', optimize=True); print(os.path.getsize('tiles/smear.png'), a8.max())
+
+# 紙: 細かい目と、ところどころに見える繊維
+def fibres(n, count, seed):
+    from PIL import ImageDraw, ImageFilter
+    r = np.random.default_rng(seed); k = 4; im = Image.new('L', (n * k, n * k), 0); d = ImageDraw.Draw(im)
+    for _ in range(count):
+        x, y, a, l, bend, v = r.uniform(0, n), r.uniform(0, n), r.uniform(0, 2 * np.pi), r.uniform(8, 30), r.uniform(-0.06, 0.06), int(r.uniform(70, 230)); pts = []
+        for _ in range(12): pts.append((x, y)); x += np.cos(a) * l / 12; y += np.sin(a) * l / 12; a += bend * l / 12
+        for dx in (-n, 0, n):
+            for dy in (-n, 0, n): d.line([((px + dx) * k, (py + dy) * k) for px, py in pts], fill=v, width=int(r.integers(2, 4)))
+    return np.asarray(im.resize((n, n), Image.LANCZOS)).astype(float) / 255
+paper = 0.032 * smooth(blur(noise(n, 21), 0.8), -0.8, 2.6) + 0.006 * smooth(blur(noise(n, 22), 22), -1, 2.4) + 0.085 * fibres(n, 70, 23)
+a8 = (np.round(np.clip(paper, 0, 1) * 160) / 160 * 255).astype(np.uint8); z = np.zeros_like(a8)
+Image.fromarray(np.dstack([z, z, z, a8]), 'RGBA').save('tiles/paper.png', optimize=True); print('paper', os.path.getsize('tiles/paper.png'), a8.max())

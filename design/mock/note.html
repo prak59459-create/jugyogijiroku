@@ -1,0 +1,109 @@
+<!doctype html><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:17px/1.35 "IPAPGothic",sans-serif;height:100vh;overflow:hidden;position:relative}
+.klee{font-family:klee;line-height:1.25}.faint{color:var(--faint)}
+</style><body><script type="module">
+import { setup, el, lessons, homework, tabs, mark, q } from './mock.js';
+import { nib } from '../nib.js';
+const { d, art, palette } = await setup('note', ['chalk', 'chalk-light', 'paper'], { klee: 'KleeOne-600.ttf' });
+const W = innerWidth, H = innerHeight, page = q.get('page') ?? 'today', wide = W > H, night = q.get('tone') === 'night';
+const say = (t, css) => Object.assign(el('div', css, t), { className: 'klee' }), icon = (n, s) => art('icon.' + n, s), at = (e, css) => { e.style.cssText += ';position:absolute;' + css; document.body.append(e); return e; };
+const svg = (w, h, inner, css = '') => { const s = el('div', css); s.innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;overflow:visible">${inner}</svg>`; return s; };
+// 机
+const topH = 80, shelfPad = 9;
+at(el('div', `background:linear-gradient(var(--deskDark),var(--desk) 60%)`), `left:0;right:0;top:0;height:${topH + 30}px`);
+at(svg(W, topH + 20, Array.from({ length: 9 }, (_, i) => `<path d="M-10 ${6 + i * 11 + (i % 3) * 2}C${W * 0.3} ${2 + i * 11 - (i % 4) * 3} ${W * 0.6} ${12 + i * 11 + (i % 2) * 4} ${W + 10} ${5 + i * 11}" stroke="#0001" fill="none" stroke-width="${1 + (i % 3)}"/>`).join('')), 'left:0;top:0');
+at(el('div', 'display:flex;justify-content:space-between;font-size:13px;opacity:.85', '10:52', '100%'), 'left:20px;right:20px;top:6px');
+// ノートのページ
+const pageTop = page === 'today' ? topH - shelfPad : 14;
+at(el('div', `background:var(--page);border-radius:16px 16px 0 0;box-shadow:0 -1px 0 #fff8,0 -3px 10px #0003`), `left:0;right:0;top:${pageTop}px;bottom:0`);
+at(el('div', `background:url(../tiles/paper.png);background-size:256px;opacity:${night ? 0.9 : 0.8};${night ? 'filter:invert(1)' : 'filter:sepia(1) saturate(1.5)'}`), `left:0;right:0;top:${pageTop}px;bottom:0`);
+const marginX = 86;
+function holes(y0, y1) { for (let y = y0; y < y1; y += 74) at(el('div', `width:22px;height:22px;border-radius:50%;background:var(--desk);box-shadow:inset 0 3px 4px #0005,inset 0 -1px 1px #fff5,0 1px 0 #fff8`), `left:17px;top:${y}px`); }
+function strip() {
+  const c = ['hlY', 'hlB', 'hlP', 'hlG', 'hlV'], s = at(el('div', 'display:flex;justify-content:center;align-items:flex-end;gap:7px'), `left:0;right:0;top:24px;height:${topH - 24}px;padding-bottom:${shelfPad}px`);
+  tabs.forEach(([k, name], i) => { const on = k === page, h = on ? 47 : 39, w = 150;
+    const b = el('div', `position:relative;width:${w}px;height:${h}px;display:flex;align-items:center;justify-content:center;gap:7px;${on ? 'z-index:2' : ''}`);
+    const shape = (H2) => `M0 ${H2}C6 ${H2} 7 ${H2 - 4} 8 ${H2 - 9}L11 12Q12.500 1 24 1H${w - 24}Q${w - 12.500} 1 ${w - 11} 12L${w - 8} ${H2 - 9}C${w - 7} ${H2 - 4} ${w - 6} ${H2} ${w} ${H2}Z`;
+    b.append(svg(w, h + (on ? shelfPad : 0), `<defs><linearGradient id="t${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--${on ? 'page' : c[i]})"/><stop offset=".7" stop-color="var(--${on ? 'page' : c[i]})"/><stop offset="1" stop-color="var(--${on ? 'page' : c[i]})"/></linearGradient><linearGradient id="s${i}" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#0000"/><stop offset="1" stop-color="#0003"/></linearGradient></defs><path d="${shape(h + (on ? shelfPad : 0))}" fill="url(#t${i})" style="filter:drop-shadow(0 -1px 2px #0003)"/>${on ? '' : `<path d="${shape(h)}" fill="url(#s${i})"/>`}<path d="M24 2H${w - 24}" stroke="#fff${night ? '3' : 'b'}" stroke-width="1.500"/>`, 'position:absolute;left:0;top:0'), Object.assign(icon(k, on ? 31 : 27), { style: `position:relative;width:${on ? 31 : 27}px;height:${on ? 31 : 27}px` }), say(name, `position:relative;font-size:${on ? 20 : 17.5}px;${on ? 'color:var(--accent)' : ''}`));
+    s.append(b); });
+}
+const marker = (w, h, c = 'hlY') => svg(w, h, `<path d="${nib(`M4 ${h * 0.55}Q${w * 0.5} ${h * 0.4} ${w - 5} ${h * 0.5}`, [[0, h * 0.62], [0.06, h * 0.82], [0.94, h * 0.78], [1, h * 0.55]], { gap: Math.max(18, w / 8), round: false })}" fill="var(--${c})"/>`);
+/// 見出し。蛍光ペンを引いた上に書く。
+const title = (t, size, c = 'hlY') => { const b = el('div', 'position:relative;display:inline-block;padding:0 6px'), w = size * t.length + 26; const m = marker(w, size * 0.62, c); m.style.cssText += `;position:absolute;left:-6px;bottom:${-size * 0.04}px`; b.append(m, say(t, `position:relative;font-size:${size}px`)); return b; };
+/// 手で引いたような、角の丸い枠
+const slip = (w, h, r = 14, seed = 1) => { const j = (n) => Math.sin(seed * 12.9 + n * 78.2) * 0.9, k = r * 0.45, a = 1, b = w - 1, c = h - 1; r = Math.min(r, h / 2 - 1);
+  return `M${r + 4} ${a + j(1)}Q${w / 2} ${a - 0.7 + j(2)} ${b - r} ${a + j(3)}C${b - k} ${a + j(3)} ${b + j(4)} ${a + k} ${b + j(4)} ${a + r}Q${b + 0.6 + j(5)} ${h / 2} ${b + j(6)} ${c - r}C${b + j(6)} ${c - k} ${b - k} ${c + j(7)} ${b - r} ${c + j(7)}Q${w / 2} ${c + 0.8 + j(8)} ${a + r} ${c + j(9)}C${a + k} ${c + j(9)} ${a + j(10)} ${c - k} ${a + j(10)} ${c - r}Q${a - 0.6 + j(11)} ${h / 2} ${a + j(12)} ${a + r}C${a + j(12)} ${a + k} ${a + k} ${a + 1.2 + j(13)} ${r + 10} ${a + 0.8 + j(13)}`; };
+const penButton = (t, ic, w = 98, h = 40, seed = 1) => { const b = el('div', `position:relative;width:${w}px;height:${h}px;display:flex;align-items:center;justify-content:center;gap:5px`, svg(w, h, `<path d="${slip(w, h, 15, seed)}" fill="var(--card)" stroke="var(--ink)" stroke-width="1.7" stroke-linecap="round"/>`, 'position:absolute;left:0;top:0')); if (ic) { const i = icon(ic, 24); i.style.position = 'relative'; b.append(i); } b.append(say(t, 'position:relative;font-size:17px')); return b; };
+const label = (t, ic, w, h, c = 'accent', on = 'onAccent', size = 20) => { const b = el('div', `position:relative;width:${w}px;height:${h}px;border-radius:9px;background:linear-gradient(#fff2,#0000 40%,#0002),var(--${c});color:var(--${on});display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 1px 1px #0004,0 4px 8px #0003`, el('div', `position:absolute;inset:4px;border:1.4px dashed color-mix(in srgb,var(--${on}) 45%,transparent);border-radius:6px`)); if (ic === 'rec') b.append(el('div', `position:relative;width:14px;height:14px;border-radius:50%;background:var(--${on})`)); if (ic === 'stop') b.append(el('div', `position:relative;width:15px;height:15px;border-radius:3px;background:var(--${on})`)); b.append(say(t, `position:relative;font-size:${size}px`)); return b; };
+const tape = (w, h, c, kind = 0) => { const pat = ['repeating-linear-gradient(45deg,#fff6 0 5px,#0000 5px 11px)', 'radial-gradient(circle,#fffb 2px,#0000 2.3px) 0 0/12px 12px', 'linear-gradient(90deg,#fff7 50%,#0000 0) 0 0/12px 100%'][kind]; const teeth = Array.from({ length: 6 }, (_, i) => [i % 2 ? 0 : 2.5, (i / 5) * 100]), clip = `polygon(${teeth.map(([x, y]) => `${x}px ${y}%`).join(',')},${teeth.slice().reverse().map(([x, y]) => `calc(100% - ${x}px) ${y}%`).join(',')})`; return el('div', `width:${w}px;height:${h}px;background:${pat},var(--${c});opacity:.86;clip-path:${clip}`); };
+const sticky = (w, h, c, rot = 0) => { const f = 22; return el('div', `position:relative;width:${w}px;height:${h}px;transform:rotate(${rot}deg)`, svg(w, h, `<defs><linearGradient id="k${c}${w | 0}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0002"/><stop offset=".12" stop-color="#0000"/><stop offset="1" stop-color="#fff2"/></linearGradient></defs><path d="M0 0H${w}V${h - f}Q${w - f * 0.5} ${h - f * 0.4} ${w - f} ${h}H0Z" fill="var(--${c})" style="filter:drop-shadow(0 5px 7px #0003) drop-shadow(0 1px 1px #0002)"/><path d="M0 0H${w}V${h - f}Q${w - f * 0.5} ${h - f * 0.4} ${w - f} ${h}H0Z" fill="url(#k${c}${w | 0})"/><path d="M${w} ${h - f}Q${w - f * 0.9} ${h - f * 1.02} ${w - f * 0.96} ${h - f * 0.86}Q${w - f * 0.78} ${h - f * 0.4} ${w - f} ${h}Q${w - f * 0.42} ${h - f * 0.5} ${w} ${h - f}Z" fill="color-mix(in srgb,var(--${c}) 70%,#000 12%)"/>`, 'position:absolute;left:0;top:0')); };
+function stampDate(x, y, s = 1) {
+  const b = at(el('div', `width:150px;height:150px;transform:rotate(-9deg) scale(${s})`), `left:${x}px;top:${y}px`), ink = 'var(--record)';
+  b.append(svg(150, 150, `<g fill="none" stroke="${ink}" opacity=".9"><circle cx="75" cy="75" r="70" stroke-width="4.500"/><circle cx="75" cy="75" r="63" stroke-width="1.600"/><path d="M15 53H135M15 98H135" stroke-width="3"/></g>`, 'position:absolute;left:0;top:0;-webkit-mask:url(../tiles/chalk.png) 0 0/150px,linear-gradient(#0009,#0009)'));
+  b.append(say('金曜日', `position:absolute;left:0;right:0;top:19px;text-align:center;font-size:22px;color:${ink}`), say('のこり4', `position:absolute;left:0;right:0;top:104px;text-align:center;font-size:18px;color:${ink}`));
+  const n = el('div', 'position:absolute;left:0;right:0;top:58px;display:flex;justify-content:center;gap:3px'); for (const c of ['1', '2', 'dot', '2', '5']) { const e = art('stamp.' + c, 21); if (c === 'dot') e.style.margin = '0 -6px'; n.append(e); } b.append(n);
+}
+function today() {
+  strip();
+  const top = topH + 14, L = 104, rightW = wide ? 330 : 0, tableW = W - L - 34 - (wide ? rightW + 40 : 0), listTop = top + (wide ? 74 : 86);
+  // 赤い縦線と、上の二重線
+  at(svg(4, H, `<path d="M2 0V${H}" stroke="var(--margin)" stroke-width="1.800"/>`), `left:${marginX}px;top:${pageTop + 1}px`); at(svg(4, H, `<path d="M2 0V${H}" stroke="var(--margin)" stroke-width="1" opacity=".5"/>`), `left:${marginX + 4}px;top:${pageTop + 1}px`); holes(pageTop + 44, H - 10);
+  const lineW = wide ? L + tableW + 14 : W;
+  at(svg(lineW, 6, `<path d="M0 1H${lineW}M0 5H${lineW}" stroke="var(--rule)" stroke-width="1.500"/>`), `left:0;top:${listTop - 6}px`);
+  at(title('今日の授業', 33), `left:${L}px;top:${top + (wide ? 14 : 22)}px`);
+  at(el('div', 'display:flex;align-items:center;gap:6px;font-size:17px', icon('flame.fill', 28), say('12日続けて録音', 'font-size:17px;color:var(--faint)')), `left:${L + 230}px;top:${top + (wide ? 26 : 34)}px`);
+  const rowH = wide ? Math.min(94, (H - listTop - 74) / 6) : 104;
+  lessons.forEach((l, i) => {
+    const y = listTop + i * rowH; at(svg(lineW, 2, `<path d="M0 1H${lineW}" stroke="var(--rule)" stroke-width="1.500"/>`), `left:0;top:${y + rowH - 1}px`); at(svg(lineW, 2, `<path d="M0 1H${lineW}" stroke="var(--rule)" stroke-width="1" opacity=".6"/>`), `left:0;top:${y + rowH / 2 - 1}px`);
+    const subject = { flask: 'hlB', 'character.book.closed.ja': 'hlP', function: 'hlY', 'textformat.abc': 'hlO', 'globe.asia.australia': 'hlG', desktopcomputer: 'hlV' }[l.icon];
+    if (l.now) { const s = at(sticky(tableW + 26, rowH - 6, 'hlY', -0.35), `left:${L - 12}px;top:${y + 3}px`); }
+    const n = at(el('div', 'width:46px;display:flex;justify-content:center', art('digit.' + l.n, 25)), `left:${marginX - 50}px;top:${y + rowH / 2 - 22}px`);
+    const r = at(el('div', `width:${tableW}px;height:${rowH}px;display:flex;align-items:center;gap:14px`), `left:${L}px;top:${y}px`);
+    const name = l.now ? say(l.subject, 'font-size:29px') : title(l.subject, 28, subject); if (l.now) name.style.color = night ? 'var(--ink)' : '';
+    r.append(icon(l.icon, 46), el('div', 'flex:1;min-width:0', name, l.now ? el('div', 'display:flex;align-items:center;gap:10px;font-size:14.5px;margin-top:3px', '10:45', svg(150, 14, `<path d="M2 8H148" stroke="var(--ink)" opacity=".3" stroke-width="2"/><path d="M2 8Q14 6 26 8" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/><g transform="translate(26 8) rotate(-38)"><path d="M0 0L7 -3H40V3H7Z" fill="#F2B632"/><path d="M0 0L7 -3V3Z" fill="#F7E3C0"/><path d="M0 0L2.600 -1.100V1.100Z" fill="var(--ink)"/><path d="M40 -3H45V3H40Z" fill="#E98C93"/></g>`), '11:35　あと43分') : el('div', 'font-size:14.5px;color:var(--faint);margin-top:4px', `${l.time}　${l.place}`)));
+    if (l.done) { const t = say(l.done, 'font-size:17px;color:var(--pen);max-width:42%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1.500px solid color-mix(in srgb,var(--pen) 40%,transparent)'); r.append(t, art('stampDone', 62)); }
+    else r.append(l.now ? label('録音', 'rec', 116, 50, 'record', 'onRecord', 21) : penButton('録音', 'mic.fill', 98, 40, i + 1));
+  });
+  at(el('div', 'display:flex;gap:14px', penButton('時間割にない授業を録音', null, 226, 42, 11), penButton('録音を取り込む', 'tray', 176, 42, 12)), `left:${L}px;top:${listTop + lessons.length * rowH + 16}px`);
+  // 右の、はんこ・付せん・切り取り式のメモ
+  const x = wide ? W - rightW - 30 : L, dateX = wide ? W - 190 : W - 178;
+  stampDate(dateX, top - (wide ? 6 : 12), wide ? 1 : 0.86);
+  const hy = wide ? top + 160 : listTop + 6 * rowH + 86, hw = wide ? rightW : W - L - 34, hh = 236;
+  const memo = at(el('div', `width:${hw}px;height:${hh}px`), `left:${x}px;top:${hy}px`);
+  const teeth = Array.from({ length: Math.round(hw / 11) }, (_, i) => `a3.200 3.200 0 0 0 6.400 0h${(hw / Math.round(hw / 11) - 6.4).toFixed(2)}`).join('');
+  memo.append(svg(hw, hh, `<path d="M0 6h2.300${teeth.replace(/h[\d.]+$/, '')}H${hw}V${hh}H0Z" fill="var(--card)" style="filter:drop-shadow(0 5px 8px #0002) drop-shadow(0 1px 1px #0002)"/><path d="M0 50H${hw}" stroke="var(--margin)" stroke-width="1.600"/>`, 'position:absolute;left:0;top:0'));
+  const tp = tape(112, 26, 'hlB', 0); tp.style.cssText += ';position:absolute;left:50%;top:-12px;margin-left:-56px;transform:rotate(-2deg)'; memo.append(tp);
+  memo.append(say('もうすぐ締切の宿題', 'position:absolute;left:20px;top:17px;font-size:20px'));
+  homework.forEach((k, i) => memo.append(el('div', `position:absolute;left:20px;top:${62 + i * 57}px;display:flex;gap:12px;align-items:flex-start`, svg(26, 26, `<path d="${slip(22, 22, 4, i + 3)}" fill="none" stroke="var(--ink)" stroke-width="1.900" transform="translate(2 2)"/>${i === 2 ? '' : ''}`), el('div', '', say(k.text, 'font-size:17.5px'), el('div', `font-size:13.5px;margin-top:1px;color:var(--${k.near ? 'record' : 'faint'})`, `${k.subject}　${k.due}`)))));
+  if (wide) { const n = at(sticky(rightW - 22, 132, 'hlP', 1.1), `left:${x + 12}px;top:${hy + hh + 26}px`); n.append(el('div', 'position:absolute;left:18px;top:18px;right:18px', say('今週のまとめを作れます', 'font-size:18.5px'), el('div', 'font-size:14px;margin-top:3px;opacity:.8', '今週の議事録を、科目ごとに短くまとめます。'), el('div', 'margin-top:10px', penButton('作る', null, 78, 36, 21)))); }
+}
+function rec() {
+  const L = 104, R = 34, top = 34, rulerH = 58, bottom = rulerH + 20, leftW = wide ? Math.round((W - L - R - 40) * 0.55) : W - L - R;
+  at(svg(4, H, `<path d="M2 0V${H}" stroke="var(--margin)" stroke-width="1.800"/>`), `left:${marginX}px;top:${pageTop + 1}px`); at(svg(4, H, `<path d="M2 0V${H}" stroke="var(--margin)" stroke-width="1" opacity=".5"/>`), `left:${marginX + 4}px;top:${pageTop + 1}px`); holes(pageTop + 44, H - rulerH - 20);
+  at(el('div', 'display:flex;align-items:center;gap:12px', icon('function', 50), title('数学', 36), say('3時間目', 'font-size:18px;color:var(--faint);margin-top:12px'), el('div', 'display:flex;align-items:center;gap:4px;color:var(--record);margin-left:12px;margin-top:4px', art('recDot', 40), say('録音中', 'font-size:22px'))), `left:${L}px;top:${top}px`);
+  at(el('div', 'font-size:15px;color:var(--faint)', '11:36 に自動で終わります'), `right:${R + 60}px;top:${top + 16}px`); at(penButton('', 'tray', 46, 42, 5), `right:${R}px;top:${top + 4}px`);
+  const clockY = top + 74, k = wide ? 74 : 92;
+  const clock = at(el('div', `width:${leftW}px;display:flex;justify-content:center;align-items:flex-end;gap:5px`), `left:${L}px;top:${clockY}px`); for (const c of '23:47') { const e = art('digit.' + (c === ':' ? 'colon' : c), k); if (c === ':') e.style.margin = '0 -14px'; clock.append(e); }
+  const waveY = clockY + k * 1.74 + 16, waveH = 104; let p = `M0 ${waveH / 2}`, px = 0, s = 7; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  while (px < leftW * 0.7) { const a = (0.12 + 0.88 * Math.abs(Math.sin(px / 63)) * (0.5 + rnd() * 0.5)) * waveH * 0.46, w = 8; p += `Q${px + w / 2} ${waveH / 2 - a * 1.6} ${px + w} ${waveH / 2}Q${px + w * 1.5} ${waveH / 2 + a * 1.6} ${px + 2 * w} ${waveH / 2}`; px += 2 * w; }
+  for (const y of [0, 26, 52, 78, 104]) at(svg(leftW, 2, `<path d="M0 1H${leftW}" stroke="var(--rule)" stroke-width="1.300" opacity="${y === 52 ? 1 : 0.7}"/>`), `left:${L}px;top:${waveY + y - 1}px`);
+  at(svg(leftW, waveH, `<path d="${p}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`), `left:${L}px;top:${waveY}px`); const penLater = () => at(art('penTip', 175), `left:${L + px - 4}px;top:${waveY + waveH / 2 - 4}px`);
+  const textY = waveY + waveH + 22, textH = (wide ? H - bottom : H * 0.53) - textY;
+  const text = at(el('div', `width:${leftW}px;height:${textH}px;overflow:hidden;background:var(--card);border-radius:6px;box-shadow:0 1px 1px #0002,0 4px 10px #0002;padding:16px 20px`), `left:${L}px;top:${textY}px`);
+  const tp = tape(92, 24, 'hlG', 1); at(tp, `left:${L + leftW - 120}px;top:${textY - 12}px`); tp.style.transform = 'rotate(3deg)';
+  [['23:12', '先生', 'じゃあ、二次関数のグラフのかき方に入ります。'], ['23:20', '先生', 'まず頂点を求めます。ここ、テストに出すので線を引いておいてください。'], ['23:38', '生徒', '先生、a がマイナスの時はどうなりますか。']].forEach(([t, w, x]) => text.append(el('div', 'display:flex;gap:14px;margin-bottom:12px;font-size:17px;line-height:1.5', el('div', `color:var(--${w === '先生' ? 'faint' : 'green'});white-space:nowrap;font-size:15px;padding-top:2px`, `${t} ${w}`), el('div', '', x)))); text.append(el('div', 'color:var(--faint);font-size:17px;padding-left:92px', 'いい質問ですね。a がマイナスだと…'));
+  penLater(); const gx = wide ? L + leftW + 40 : L, gy = wide ? top + 76 : H * 0.53 + 26, gw = W - gx - R, foot = 132, gh = (H - gy - bottom - foot - 18) / 2;
+  mark.forEach(([key, name, n], i) => { const w = (gw - 20) / 2, b = at(sticky(w, gh, ['hlY', 'hlP', 'hlB', 'hlV'][i], [-0.8, 0.6, 0.5, -0.6][i]), `left:${gx + (i % 2) * (w + 20)}px;top:${gy + (i >> 1) * (gh + 18)}px`); b.style.position = 'absolute';
+    b.append(el('div', 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px', art('mark.' + key, 82), say(name, 'font-size:27px')));
+    for (let j = 0; j < n; j++) b.append(svg(17, 44, `<path d="M0 0H15V36L7.500 30L0 36Z" fill="var(--${['yellow', 'red', 'blue', 'purple'][i]})" style="filter:drop-shadow(0 1px 1px #0003)"/>`, `position:absolute;left:${16 + j * 21}px;top:-9px`)); });
+  const fy = H - bottom - foot + 6;
+  at(el('div', 'display:flex;gap:6px;align-items:center', penButton('先生', null, 92, 42, 3), say('生徒', 'font-size:18px;color:var(--faint);width:80px;text-align:center')), `left:${gx}px;top:${fy}px`); at(penButton('iPad のマイク', 'mic.fill', gw * 0.5, 42, 9), `left:${gx + gw * 0.5}px;top:${fy}px`);
+  const by = fy + 58, bw = (gw - 16) / 2; at(penButton('一時停止', 'pause.fill', bw, 58, 14), `left:${gx}px;top:${by}px`); at(label('終える', 'stop', bw, 58, 'record', 'onRecord', 22), `left:${gx + bw + 16}px;top:${by}px`);
+  // 50 分の定規と、てんとう虫
+  const rw = W - 60, ticks = Array.from({ length: 101 }, (_, i) => { const x = 22 + (i * (rw - 44)) / 100, h = i % 10 === 0 ? 20 : i % 2 ? 8 : 13; return `M${x.toFixed(1)} 0V${h}`; }).join(''), nums = Array.from({ length: 11 }, (_, i) => `<text x="${22 + (i * (rw - 44)) / 10}" y="36" text-anchor="middle" font-size="13" font-family="klee" fill="${night ? '#E9DCB8' : '#5B4520'}">${i * 5}</text>`).join('');
+  at(svg(rw, 46, `<defs><linearGradient id="ru" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${night ? '#6E5832' : '#F8E3B4'}"/><stop offset=".5" stop-color="${night ? '#5C4828' : '#EFD193'}"/><stop offset="1" stop-color="${night ? '#46361D' : '#D9B26C'}"/></linearGradient></defs><rect width="${rw}" height="46" rx="4" fill="url(#ru)" style="filter:drop-shadow(0 3px 5px #0004)"/><path d="${ticks}" stroke="${night ? '#E9DCB8' : '#5B4520'}" stroke-width="1.200"/>${nums}<circle cx="${rw - 9}" cy="34" r="4" fill="${night ? '#0006' : '#8A6A35'}"/>`), `left:30px;top:${H - rulerH}px`);
+  at(art('ladybug', 40), `left:${30 + 22 + (rw - 44) * 0.24 - 20}px;top:${H - rulerH - 26}px`);
+}
+if (page === 'today') today(); else rec();
+setTimeout(() => { window.ready = true; }, 500);
+</script>

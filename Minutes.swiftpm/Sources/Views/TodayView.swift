@@ -9,16 +9,14 @@ import UniformTypeIdentifiers
 /// 最初の画面。今日の時間割から録音を始める。
 struct TodayView: View {
     @Environment(AppModel.self) private var model
-    @State private var size = CGSize.zero
     /// 議事録に書かれたテストの日
     @State private var exams: [ExamDates.Exam] = []
 
     var body: some View {
         @Bindable var model = model
         NavigationStack {
-            TimelineView(.everyMinute) { context in page(context.date) }
+            SizeReader { size in TimelineView(.everyMinute) { context in page(context.date, size) } }
                 .onBackdrop()
-                .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
                 .task(id: model.library.minutes) {
                     let found = await model.index.exams(in: Array(model.library.minutes.values))
                     if !Task.isCancelled { exams = found }
@@ -29,7 +27,7 @@ struct TodayView: View {
         .sheet(isPresented: $model.isImporting, onDismiss: model.discardImports) { ImportView() }
     }
 
-    private func page(_ now: Date) -> some View {
+    private func page(_ now: Date, _ size: CGSize) -> some View {
         let today = Day(now)
         return TodayFrame(day: day(now), size: size) {
             StreakButton()

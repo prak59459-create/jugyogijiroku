@@ -27,6 +27,8 @@ public final class Look {
     public var isResting = false
     /// 設定で、動きを止めている
     public var isStill = false
+    /// 開いた時のロゴを見せている間
+    public internal(set) var isOpening = false
     /// 試験で、画面を画像にしている
     @ObservationIgnored var isPicture = false
     /// 絵や画面の切り替えを動かしてよい
