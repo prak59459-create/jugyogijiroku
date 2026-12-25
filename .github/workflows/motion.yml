@@ -1,0 +1,43 @@
+# デザインを作っている間だけ使う。動く絵は GPU のある Mac でしか画像にできず、空くまで長く待つので、新しい push でも取り消さない。
+name: 動きの試し見
+on:
+  push:
+    branches: [claude/keen-noether-qm78co]
+permissions:
+  contents: read
+concurrency:
+  group: motion-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  motion:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      # 着せかえの部分だけを組み立てる
+      - run: |
+          mkdir lab && cd lab
+          ln -s ../Minutes.swiftpm/Look Look && ln -s ../Tests/LookTests LookTests
+          cat > Package.swift <<'END'
+          // swift-tools-version: 6.0
+          import PackageDescription
+          let settings: [SwiftSetting] = [.enableUpcomingFeature("MemberImportVisibility")]
+          let package = Package(
+              name: "Lab", defaultLocalization: "ja", platforms: [.macOS("26.0")],
+              targets: [
+                  .target(name: "MinutesLook", path: "Look", swiftSettings: settings),
+                  .testTarget(name: "LookTests", dependencies: ["MinutesLook"], path: "LookTests"),
+              ],
+              swiftLanguageModes: [.v5])
+          END
+          set -o pipefail
+          swift build --build-tests 2>&1 | grep -vE "^\[[0-9]+/[0-9]+\]" | tail -80
+      - run: |
+          export ART_OUT="$PWD/art" ART_SHOTS="$(cat design/shots.txt)" ART_PAGES="$(cat design/pages.txt)"
+          cd lab && swift test --skip-build 2>&1 | tail -60
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: motion
+          path: art
+          if-no-files-found: ignore

@@ -118,6 +118,11 @@ private struct PageContent: View {
     var screen: AppModel.Screen
 
     var body: some View {
+        // 外の画面の字や色は、UIKit をはさむと届かない
+        page.wearsLook()
+    }
+
+    @ViewBuilder private var page: some View {
         switch screen {
         case .today: TodayView()
         case .minutes: MinutesListView()

@@ -112,6 +112,12 @@ struct ArtCamera {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { return nil }
         self.device = device
         self.queue = queue
+        // 仮想の GPU では、真っ黒な絵しかできない
+        let probe = CALayer()
+        probe.bounds = CGRect(x: 0, y: 0, width: 16, height: 16)
+        probe.anchorPoint = .zero
+        probe.backgroundColor = CGColor(gray: 1, alpha: 1)
+        guard let picture = try? develop(probe, 16, 16), let bytes = picture.dataProvider?.data as Data?, bytes[bytes.count / 2] > 200 else { return nil }
     }
 
     func shoot(_ art: Art, _ supplies: ArtSupplies, at time: Double, scale: Double) throws -> CGImage {
@@ -123,6 +129,10 @@ struct ArtCamera {
         stage.root.transform = CATransform3DMakeScale(scale, scale, 1)
         holder.addSublayer(stage.root)
         stage.seek(to: time)
+        return try develop(holder, width, height)
+    }
+
+    private func develop(_ holder: CALayer, _ width: Int, _ height: Int) throws -> CGImage {
         let layout = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
         layout.usage = [.renderTarget, .shaderRead]
         layout.storageMode = .shared

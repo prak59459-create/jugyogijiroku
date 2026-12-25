@@ -107,6 +107,40 @@ public enum PageTurn {
         eraser.layer.add(moving, forKey: "move")
         eraser.layer.position = CGPoint(x: forward ? size.width * 1.4 : -size.width * 0.4, y: size.height)
         CATransaction.commit()
+        page.superview.map { dust(path, thick, on: $0, seconds, curve) }
+    }
+
+    /// 拭いたばかりの所に残る、粉の筋。すぐ消える。
+    private static func dust(_ path: UIBezierPath, _ thick: CGFloat, on place: UIView, _ seconds: Double, _ curve: CAMediaTimingFunction) {
+        let palette = Look.shared.palette, view = UIView(frame: place.bounds), trail = CAShapeLayer(), grain = CALayer()
+        view.isUserInteractionEnabled = false
+        trail.path = path.cgPath
+        trail.fillColor = nil
+        trail.strokeColor = palette.cg("dust").copy(alpha: 0.6)
+        trail.lineWidth = thick * 0.94
+        trail.lineCap = .round
+        trail.lineJoin = .round
+        grain.frame = view.bounds
+        grain.contents = Tiles.image("smear")
+        grain.contentsGravity = .resizeAspectFill
+        view.layer.addSublayer(trail)
+        view.layer.mask = grain
+        place.addSubview(view)
+
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { view.removeFromSuperview() }
+        let wiping = CABasicAnimation(keyPath: "strokeEnd"), fading = CAKeyframeAnimation(keyPath: "opacity")
+        wiping.fromValue = 0
+        wiping.toValue = 1
+        wiping.duration = seconds
+        wiping.timingFunction = curve
+        fading.values = [1, 1, 0]
+        fading.keyTimes = [0, 0.42, 1]
+        fading.duration = seconds * 2.3
+        view.layer.opacity = 0
+        trail.add(wiping, forKey: "wipe")
+        view.layer.add(fading, forKey: "fade")
+        CATransaction.commit()
     }
 }
 #endif

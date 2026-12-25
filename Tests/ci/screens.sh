@@ -111,6 +111,12 @@ afconvert -f m4af -d aac "$RUNNER_TEMP/memo.aiff" "$shared/memo-recording.m4a"
 
 mkdir -p screens
 export TEST_RUNNER_SCREENS="$PWD/screens"
+if [ -n "${RECORD:-}" ]; then
+  # 動きを見られるように、画面を録画する
+  date -u +"録画を始めた %T"
+  xcrun simctl io "$UDID" recordVideo --codec=h264 --force screens/look.mp4 &
+  recorder=$!
+fi
 watch_trouble &
 watcher=$!
 failed=0
@@ -157,6 +163,7 @@ case $part in
     screens test-without-building -only-testing:Screens/UpdateScreens || failed=1
     ;;
 esac
+if [ -n "${RECORD:-}" ]; then kill -INT $recorder && wait $recorder || true; fi
 crashes || true
 touches || true
 kill $watcher 2> /dev/null || true

@@ -40,10 +40,13 @@ struct BoardToday<Badge: View, Notices: View, Lessons: View, Tools: View, Homewo
         VStack(alignment: .leading, spacing: 24) {
             frame.notices
             lessonPart
-            frame.homework
             HStack(alignment: .bottom, spacing: 24) {
-                frame.tools
-                BoardDoodle(day: frame.day).frame(maxWidth: 150)
+                VStack(alignment: .leading, spacing: 24) {
+                    frame.homework
+                    frame.tools
+                }
+                Spacer(minLength: 0)
+                BoardDoodle(day: frame.day).frame(width: 180)
             }
         }
         .padding(.leading, 28).padding(.trailing, 20).padding(.top, 14).padding(.bottom, 24)
@@ -79,6 +82,7 @@ struct BoardDate: View {
         .chalked()
         .padding(.leading, 20).padding(.top, 20)
         .frame(maxHeight: .infinity, alignment: .top)
+        .overlay(alignment: .bottomTrailing) { duty }
         .background(alignment: .leading) {
             Chalk { rect in [ChalkStroke(path: Rough.line(CGPoint(x: rect.midX, y: rect.minY + 10), CGPoint(x: rect.midX, y: rect.maxY - 4), 17), color: Paper.faint, width: 2.4)] }
                 .frame(width: 4)
@@ -86,19 +90,70 @@ struct BoardDate: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(day.label)
     }
+
+    /// 日付の下の、日直。狭い時は書かない。
+    private var duty: some View {
+        ViewThatFits(in: .vertical) {
+            VStack(spacing: 14) {
+                Color.clear.frame(width: 1, height: 440)
+                VerticalText(text: "日直　ねこ", size: 20)
+            }
+            Color.clear.frame(width: 1, height: 1)
+        }
+        .foregroundStyle(Paper.faint).chalked()
+        .padding(.bottom, 14).padding(.trailing, 4)
+    }
 }
 
-/// 時間帯で変わる、らくがき
+/// 時間帯で変わる、らくがき。さわると、黒板消しで拭いて、別の絵を描く。
 struct BoardDoodle: View {
     var day: TodayDay
+    @State private var count = 0
+    /// 拭いた所まで（0 から 1）
+    @State private var wiped = 0.0
+    @State private var isWiping = false
 
     var body: some View {
-        ArtView(name).accessibilityHidden(true)
+        let names = [now, season, "heno", "whale", "ufo"]
+        ArtView(names[count % names.count], turn: count)
+            .mask { Color.black.scaleEffect(x: 1 - wiped, anchor: .trailing) }
+            .overlay { if isWiping { eraser } }
+            .contentShape(.rect)
+            .onTapGesture { change() }
+            .accessibilityHidden(true)
     }
 
-    private var name: String {
+    private var eraser: some View {
+        GeometryReader { place in
+            let size = place.size
+            ArtImage("eraser").frame(width: size.height * 0.95).rotationEffect(.degrees(90))
+                .position(x: size.width * wiped, y: size.height * (0.5 + 0.08 * sin(wiped * 9)))
+        }
+    }
+
+    private func change() {
+        guard !isWiping else { return }
+        guard Look.shared.moves else { return count += 1 }
+        isWiping = true
+        withAnimation(.easeInOut(duration: 0.55)) { wiped = 1 } completion: {
+            count += 1
+            wiped = 0
+            isWiping = false
+        }
+    }
+
+    private var now: String {
         if day.left == 0 { return day.isOver ? "plane" : "catSleep" }
         return day.minutes < 10 * 60 ? "sun" : (12 * 60..<13 * 60 + 30).contains(day.minutes) ? "riceball" : "cat"
+    }
+
+    private var season: String {
+        switch day.month {
+        case 3...5: "sakura"
+        case 6...8: "chime"
+        case 9...11: "moon"
+        default: "snowman"
+        }
     }
 }
 
@@ -181,7 +236,7 @@ private struct BoardLesson: View {
             if let progress = item.progress, let left = item.left {
                 BoardProgress(time: item.time, progress: progress, left: left)
             } else {
-                Text(place).font(.subheadline).foregroundStyle(Paper.faint)
+                Text(place).font(.look(.subheadline)).foregroundStyle(Paper.faint)
             }
         }
     }
@@ -214,7 +269,7 @@ private struct BoardProgress: View {
             .frame(minWidth: 60, maxWidth: 150).frame(height: 8)
             Text("あと\(left)分")
         }
-        .font(.subheadline).monospacedDigit().foregroundStyle(Paper.ink)
+        .font(.look(.subheadline)).monospacedDigit().foregroundStyle(Paper.ink)
         .lineLimit(1)
     }
 }

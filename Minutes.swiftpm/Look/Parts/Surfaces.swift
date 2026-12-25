@@ -37,6 +37,7 @@ private struct LookWearer: ViewModifier {
     func body(content: Content) -> some View {
         let look = Look.shared
         content
+            .font(.look(.body))
             .foregroundStyle(Paper.ink, Paper.faint)
             .tint(Paper.accent)
             .progressViewStyle(LookProgressStyle())

@@ -80,10 +80,10 @@ public struct RecordingFrame<Header: View, Clock: View, Note: View, Live: View, 
     /// 時計と波と、文字になった所
     @ViewBuilder private var sound: some View {
         let isBelow = Look.shared.design == .note
-        // 波を書くペンは、下の紙の上にかぶさる
-        clock.zIndex(1)
+        clock
         if !isBelow { note }
-        live
+        // 波を書くペンが、文字にかぶらないようにする
+        live.zIndex(1)
         if isBelow { note }
     }
 

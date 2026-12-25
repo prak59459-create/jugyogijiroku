@@ -16,8 +16,8 @@ public struct LockCover: View {
             Button("開く", systemImage: "touchid") { Task { await lock.unlock() } }
                 .buttonStyle(.lookMain).controlSize(.large)
         }
-        .foregroundStyle(Paper.ink)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onBackdrop()
+        .wearsLook()
     }
 }

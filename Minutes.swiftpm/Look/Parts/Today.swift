@@ -238,7 +238,7 @@ private struct PlainLesson: View {
             Text(item.number.map { String($0) } ?? "–").font(.title2.bold()).frame(width: 44)
             VStack(alignment: .leading, spacing: 6) {
                 Text(item.subject).font(.title3.bold())
-                Text(item.time + "　" + item.place).font(.subheadline).foregroundStyle(Paper.faint)
+                Text(item.time + "　" + item.place).font(.look(.subheadline)).foregroundStyle(Paper.faint)
                 table.recordLinks(item, font: .subheadline)
             }
             Spacer()

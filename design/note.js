@@ -375,10 +375,11 @@ scenes.locked = { size: [200, 220], still: 0.2, nodes: [
 // 議事録を書いている間。入力の row0〜row3 で書いた所、penX と penY でペン先が決まる。
 scenes.writing = (() => {
   const rows = [38, 78, 118, 158], ends = [250, 392, 360, 378];
-  return { size: [460, 220], still: 0, nodes: [F('M8 6H452V206H8Z', 'card'), L('M8 6H452V206H8Z', 1.2, 'rule'), ...rows.map((y) => L(`M8 ${y + 8}H452`, 1.6, 'rule', { cap: 'b' })), L('M38 6V206', 1.8, 'margin', { cap: 'b' }),
+  const sheet = [F('M8 6H452V206H8Z', 'card'), L('M8 6H452V206H8Z', 1.2, 'rule'), ...rows.map((y) => L(`M8 ${y + 8}H452`, 1.6, 'rule', { cap: 'b' })), L('M38 6V206', 1.8, 'margin', { cap: 'b' }), ...rows.map((y) => F(disc(24, y - 2, 3), 'rule'))];
+  // 書き終わった紙は、左上へめくれて、下から新しい紙が出る
+  return { size: [460, 220], still: 0, nodes: [...sheet, g([soft('M8 6H452V206H8Z', { size: 14, k: 0.12, y: 4, n: 3 }), ...sheet,
     { d: nib(`M50 ${rows[0] + 1}Q150 ${rows[0] - 3} 262 ${rows[0]}`, [[0, 14], [0.06, 18], [0.94, 17], [1, 12]], { gap: 26, round: false }), f: 'hlY', bind: { o: ['row0', 0, 1] } },
-    ...rows.map((y, i) => L(loops(54, ends[i], y, i ? 13 : 17), i ? 2.8 : 3.8, i ? 'pen' : 'ink', { bind: { d1: ['row' + i, 0, 1] } })),
-    ...rows.map((y) => F(disc(24, y - 2, 3), 'rule')), g([penAt(0, 0, 38, 0.72)], { bind: { x: ['penX', 54, 392], y: ['penY', rows[0], rows[3]] } })] };
+    ...rows.map((y, i) => L(loops(54, ends[i], y, i ? 13 : 17), i ? 2.8 : 3.8, i ? 'pen' : 'ink', { bind: { d1: ['row' + i, 0, 1] } }))], { px: 8, py: 6, bind: { x: ['wipe', 0, -90], y: ['wipe', 0, -70], r: ['wipe', 0, -13], o: ['wipe', 1, 0] } }), g([penAt(0, 0, 38, 0.72)], { bind: { x: ['penX', 54, 392], y: ['penY', rows[0], rows[3]] } })] };
 })();
 
 // ---- 着せかえの見本。机に置いたノートに、題字を書く。 ----

@@ -44,7 +44,7 @@ struct BoardTray: View {
     }
 
     private func stick(_ color: String, _ width: CGFloat) -> some View {
-        let light = LinearGradient(colors: [.white.opacity(0.55), .clear, .black.opacity(0.14)], startPoint: .top, endPoint: .bottom)
+        let light = LinearGradient(stops: [.init(color: .white.opacity(0.55), location: 0), .init(color: .white.opacity(0), location: 0.5), .init(color: .black.opacity(0), location: 0.5), .init(color: .black.opacity(0.14), location: 1)], startPoint: .top, endPoint: .bottom)
         return UnevenRoundedRectangle(topLeadingRadius: 5, bottomLeadingRadius: 5, bottomTrailingRadius: 2, topTrailingRadius: 4)
             .fill(Paper.named(color)).overlay { light.clipShape(.rect(cornerRadius: 4)) }
             .frame(width: width, height: 11)
@@ -74,7 +74,7 @@ struct BoardPaper: ViewModifier {
 
     private var sheet: some View {
         Rectangle().fill(Color(red: 0.984, green: 0.973, blue: 0.925))
-            .overlay { LinearGradient(colors: [.white.opacity(0.5), .clear, .black.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing) }
+            .overlay { LinearGradient(colors: [.black.opacity(0), .black.opacity(0.05)], startPoint: UnitPoint(x: 0.3, y: 0), endPoint: .bottomTrailing) }
             .shadow(color: .black.opacity(0.18), radius: 1, y: 1)
             .shadow(color: .black.opacity(0.28), radius: 7, y: 6)
     }
@@ -181,9 +181,9 @@ struct BoardCheck: View {
 
     var body: some View {
         ZStack {
-            // 花丸の下では、四角をうすくする
-            Chalk { rect in Rough.box(rect, 51).map { ChalkStroke(path: $0, color: Paper.ink, width: 2) } }.padding(3).opacity(isOn ? 0.3 : 1)
-            if isOn { ArtView("stampDone").scaleEffect(1.7) }
+            Chalk { rect in Rough.box(rect, 51, over: 1.6).map { ChalkStroke(path: $0, color: Paper.ink, width: 2.2) } }.padding(3).opacity(isOn ? 0.55 : 1)
+            // 赤いチョークの印は、四角からはみ出す
+            if isOn { ArtView("check").frame(width: 46, height: 46).offset(x: 3, y: -4) }
         }
         .frame(width: 28, height: 28)
     }

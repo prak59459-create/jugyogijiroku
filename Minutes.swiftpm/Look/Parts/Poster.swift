@@ -25,7 +25,7 @@ public struct DesignPoster: View {
                 Text(design.name).font(Look.shared.font(21, relativeTo: .title3, of: design))
                 if isSelected { Image(systemName: "checkmark.circle.fill").foregroundStyle(Paper.accent) }
             }
-            Text(design.phrase).font(.footnote).foregroundStyle(Paper.faint)
+            Text(design.phrase).font(.look(.footnote)).foregroundStyle(Paper.faint)
         }
         .foregroundStyle(Paper.ink)
         .contentShape(.rect)

@@ -176,7 +176,7 @@ private struct NoteLesson: View {
             if let progress = item.progress, let left = item.left {
                 NoteProgress(time: item.time, progress: progress, left: left)
             } else if !place.isEmpty {
-                Text(place).font(.subheadline).foregroundStyle(Paper.faint)
+                Text(place).font(.look(.subheadline)).foregroundStyle(Paper.faint)
             }
         }
     }
@@ -202,7 +202,7 @@ private struct NoteProgress: View {
             .frame(minWidth: 60, maxWidth: 150).frame(height: 10)
             Text("あと\(left)分")
         }
-        .font(.subheadline).monospacedDigit().foregroundStyle(Paper.ink)
+        .font(.look(.subheadline)).monospacedDigit().foregroundStyle(Paper.ink)
         .lineLimit(1)
     }
 }

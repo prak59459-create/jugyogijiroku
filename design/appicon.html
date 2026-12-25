@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0}canvas{display:block}</style><script type="module">
+import { mount, design } from './lab.js';
+const d = await design('appicon'), c = document.createElement('canvas');
+c.style.width = c.style.height = innerWidth + 'px'; document.body.append(c);
+mount(c, d.scenes.app, d.colors.day, { tiles: {}, fonts: {}, time: 9 });
+window.ready = true;
+</script>

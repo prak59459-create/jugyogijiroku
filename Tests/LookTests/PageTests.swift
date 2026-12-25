@@ -86,7 +86,7 @@ enum Sample {
             } notices: {
                 VStack(alignment: .leading, spacing: 10) {
                     LookLabel("今週のまとめを作れます", icon: "calendar.badge.checkmark").font(Look.shared.font(18, relativeTo: .headline))
-                    Text("今週の議事録を、科目ごとに短くまとめます。").font(.subheadline).lookFaint()
+                    Text("今週の議事録を、科目ごとに短くまとめます。").font(.look(.subheadline)).lookFaint()
                     Button("作る") {}.buttonStyle(.lookMain)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -110,7 +110,7 @@ enum Sample {
                         LookCheck(isOn: item[0] == "実験レポート")
                         VStack(alignment: .leading, spacing: 3) {
                             Text(item[0]).font(Look.shared.font(18))
-                            Text(item[1]).font(.subheadline).lookFaint()
+                            Text(item[1]).font(.look(.subheadline)).lookFaint()
                         }
                     }
                 }
@@ -124,7 +124,7 @@ enum Sample {
         var body: some View {
             RecordingFrame(size: size, progress: 0.47) {
                 HStack(spacing: 14) {
-                    LookIcon("function").font(.largeTitle)
+                    LookIcon("function").font(.look(.largeTitle))
                     LookTitle("数学", .page)
                     Text("3時間目").lookFaint()
                     LookLamp(text: "録音中", isRunning: true)
@@ -137,7 +137,7 @@ enum Sample {
                     LookWave(level: 0.5, isRunning: true)
                 }
             } note: {
-                Text("画面が暗くなっても、録音は続きます。").font(.subheadline).lookFaint()
+                Text("画面が暗くなっても、録音は続きます。").font(.look(.subheadline)).lookFaint()
             } live: {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(["23:12 先生　じゃあ、二次関数のグラフのかき方に入ります。", "23:20 先生　まず頂点を求めます。ここ、テストに出すので線を引いておいてください。", "23:38 生徒　先生、a がマイナスの時はどうなりますか。"], id: \.self) { Text($0) }

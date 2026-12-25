@@ -112,11 +112,13 @@ struct NotePencilBar: View {
                 Hatch().stroke(Paper.accent, style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round))
                     .mask(alignment: .leading) { Rectangle().frame(width: here).padding(.vertical, -4) }
                 PenSlip(radius: 6, seed: 12, isOpen: true).stroke(Paper.ink, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
-                ArtImage("pencil").frame(width: 46, height: 37).offset(x: here - 2, y: -13)
             }
+            .frame(height: 15)
+            // 鉛筆の先は、絵の左下の角にある
+            .overlay(alignment: .bottomLeading) { ArtImage("pencil").frame(width: 46, height: 37).offset(x: here - 2, y: -5) }
         }
-        .frame(height: 13)
-        .padding(.top, 14)
+        .frame(height: 15)
+        .padding(.top, 20)
     }
 }
 
