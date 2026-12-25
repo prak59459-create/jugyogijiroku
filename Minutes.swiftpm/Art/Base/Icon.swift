@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 部品を置く所。黒板に貼った紙の上では、字と絵を濃い色にする。sticky は、色の付いた紙。plate は、昼でも濃い色の看板。
-enum LookSurface {
+public enum LookSurface: Sendable {
     case page, paper, sticky, plate
 }
 
@@ -14,13 +14,13 @@ private struct IconColorKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    var lookSurface: LookSurface {
+    public var lookSurface: LookSurface {
         get { self[SurfaceKey.self] }
         set { self[SurfaceKey.self] = newValue }
     }
 
     /// 塗りつぶしたボタンの上などで、絵を 1 色で描く時の色
-    var lookIconColor: Color? {
+    public var lookIconColor: Color? {
         get { self[IconColorKey.self] }
         set { self[IconColorKey.self] = newValue }
     }

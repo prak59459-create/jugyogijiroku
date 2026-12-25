@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// アプリを開いた時に、ロゴと題字を見せる。その間も、下の画面は触れる。

@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 駅の録音の画面。上に行き先の看板、左に反転フラップの時計と車窓、右に光る看板のボタン、下に路線。

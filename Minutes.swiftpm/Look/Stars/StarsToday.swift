@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 星図の「今日」。左に、今の空の早見盤。右に、授業の一覧。終わった授業は星になって、つながっていく。

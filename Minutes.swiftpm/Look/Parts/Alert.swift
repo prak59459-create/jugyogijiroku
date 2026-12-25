@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 授業中でも気付くように、大きく出す注意。録音の画面で使う。

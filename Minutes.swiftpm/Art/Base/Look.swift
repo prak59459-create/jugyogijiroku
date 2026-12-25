@@ -15,9 +15,9 @@ public final class Look {
     public private(set) var design = Design.note
     public private(set) var isNight = false
     /// 今の色
-    private(set) var palette: Palette
+    public private(set) var palette: Palette
     /// 字体を受け取るたびに増える。字を描き直すために見る。
-    private(set) var fontCount = 0
+    public private(set) var fontCount = 0
 
     // MARK: 動き
 
@@ -30,9 +30,9 @@ public final class Look {
     /// 本文も、デザインの字体で書く
     public var writesText = true
     /// 開いた時のロゴを見せている間
-    public internal(set) var isOpening = false
+    public var isOpening = false
     /// 試験で、画面を画像にしている
-    @ObservationIgnored var isPicture = false
+    @ObservationIgnored public internal(set) var isPicture = false
     /// 絵や画面の切り替えを動かしてよい
     public var moves: Bool { !reducesMotion && !isResting && !isStill }
 
@@ -97,7 +97,7 @@ public final class Look {
     /// 調べ終わった字体
     private static var known: [String: Bool] = [:]
 
-    static func has(_ font: String) -> Bool {
+    public static func has(_ font: String) -> Bool {
         if let answer = known[font] { return answer }
         let answer = CTFontCopyPostScriptName(CTFontCreateWithName(font as CFString, 12, nil)) as String == font
         known[font] = answer
@@ -120,7 +120,7 @@ public final class Look {
 }
 
 /// デザイン 1 つ分の色。昼か夜の片方。
-struct Palette: Sendable {
+public struct Palette: Sendable {
     @MainActor private static var made: [String: Palette] = [:]
 
     @MainActor static func of(_ design: Design, isNight: Bool) -> Palette {
@@ -132,7 +132,7 @@ struct Palette: Sendable {
     }
 
     let design: Design
-    let isNight: Bool
+    public let isNight: Bool
     private let colors: [String: CGColor]
 
     init(_ design: Design, isNight: Bool) {
@@ -142,7 +142,7 @@ struct Palette: Sendable {
         colors = names.mapValues { ArtBook.color(hex: $0) }
     }
 
-    func cg(_ name: String) -> CGColor {
+    public func cg(_ name: String) -> CGColor {
         if name.hasPrefix("#") { return ArtBook.color(hex: name) }
         return colors[name] ?? CGColor(srgbRed: 1, green: 0, blue: 1, alpha: 1)
     }

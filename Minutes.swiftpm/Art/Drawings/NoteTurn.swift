@@ -4,7 +4,7 @@ import UIKit
 
 /// ノートのページをめくる。ページの写真を縦の短冊に分け、外側から順に曲げて裏返す。形は design/mock/turn.html で決めた。
 @MainActor
-enum NoteTurn {
+public enum NoteTurn {
     private static let count = 14
     private static let seconds = 0.74
     /// 0 から 1 までの、形を決めておく時刻
@@ -27,7 +27,7 @@ enum NoteTurn {
     }
 
     /// picture を view の上でめくる。isLeaving なら左へめくって消え、そうでなければ左から戻ってきて重なる。
-    static func run(_ picture: CGImage, on view: UIView, isLeaving: Bool, completion: @escaping () -> Void) -> UIView {
+    public static func run(_ picture: CGImage, on view: UIView, isLeaving: Bool, completion: @escaping () -> Void) -> UIView {
         let stage = UIView(frame: view.bounds)
         stage.isUserInteractionEnabled = false
         stage.clipsToBounds = true

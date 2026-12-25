@@ -4,7 +4,7 @@ import UIKit
 
 /// ページの切り替え。墨のしずくが落ちて、にじんで広がった所から、次のページが見えてくる。
 @MainActor
-enum InkTurn {
+public enum InkTurn {
     private static let seconds = 0.75
 
     /// 落ちる所（画面に対する割合）、落ちるまでの時間、広がる大きさの割合
@@ -22,7 +22,7 @@ enum InkTurn {
     ]
 
     /// 上に重ねた墨を返す
-    static func run(_ page: UIView, _ old: UIView, on place: UIView, forward: Bool) -> UIView {
+    public static func run(_ page: UIView, _ old: UIView, on place: UIView, forward: Bool) -> UIView {
         let size = place.bounds.size, long = hypot(size.width, size.height), sheet = UIView(frame: place.bounds), mask = CALayer()
         sheet.isUserInteractionEnabled = false
         sheet.clipsToBounds = true

@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 今日の授業 1 つ

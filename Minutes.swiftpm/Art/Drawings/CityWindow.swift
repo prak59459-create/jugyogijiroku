@@ -4,11 +4,16 @@ import UIKit
 #endif
 
 /// 声の大きさを、車窓を流れる町の高さで見せる。声が大きいほど、高い建物が建つ。
-struct CityWindow: View {
+public struct CityWindow: View {
     var level: Double
     var isRunning: Bool
 
-    var body: some View {
+    public init(level: Double, isRunning: Bool) {
+        self.level = level
+        self.isRunning = isRunning
+    }
+
+    public var body: some View {
         view
             .clipShape(.rect(cornerRadius: 17))
             .overlay {

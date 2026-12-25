@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 押しこめるボタンの形。厚みがあり、isDown の間は沈む。

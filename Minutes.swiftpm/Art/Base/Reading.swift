@@ -64,3 +64,19 @@ extension Design {
         }
     }
 }
+
+extension Look {
+    /// 丸くて太い字体。題より小さい字は、いつもこれになる。題くらい大きい字にも使う時は、これを呼ぶ。
+    public func pop(_ size: CGFloat, relativeTo style: Font.TextStyle = .body) -> Font {
+        _ = fontCount
+        guard Look.has("MochiyPopOne-Regular") else { return font(size, relativeTo: style) }
+        return Font.custom("MochiyPopOne-Regular", size: size, relativeTo: style)
+    }
+
+    /// 横に広い字体。小さくしても読める、英字と数字に使う。
+    public func wide(_ size: CGFloat) -> Font {
+        _ = fontCount
+        guard Look.has("DelaGothicOne-Regular") else { return font(size) }
+        return Font.custom("DelaGothicOne-Regular", size: size, relativeTo: .body)
+    }
+}

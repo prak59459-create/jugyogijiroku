@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// ノートの「今日」。左に時間割、右に日付のはんこと、付せんと、切り取ったメモ。

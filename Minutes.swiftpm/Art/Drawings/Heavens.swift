@@ -2,39 +2,39 @@ import CoreGraphics
 import Foundation
 
 /// その時の、本物の空。太陽と月と惑星の場所を、日付と時刻から計算する。
-struct Heavens {
+public struct Heavens: Sendable {
     /// 空の中の場所。赤経と赤緯（度）。
-    struct Spot {
-        var ra: Double
-        var dec: Double
+    public struct Spot: Sendable {
+        public var ra: Double
+        public var dec: Double
     }
 
-    struct Planet: Identifiable {
+    public struct Planet: Identifiable, Sendable {
         /// 色の名前
-        var color: String
-        var spot: Spot
-        var id: String { color }
+        public var color: String
+        public var spot: Spot
+        public var id: String { color }
     }
 
     /// 空を見る所の緯度。日本のまん中あたり。
-    static let latitude = 35.0
+    public static let latitude = 35.0
 
     /// 今、真南にある赤経（度）
-    let turn: Double
+    public let turn: Double
     /// 時計の時刻（0 から 24）
-    let hour: Double
-    let sun: Spot
-    let moon: Spot
-    let planets: [Planet]
+    public let hour: Double
+    public let sun: Spot
+    public let moon: Spot
+    public let planets: [Planet]
     /// 月齢
-    let age: Double
+    public let age: Double
     /// 太陽の黄経（度）。春分が 0。
-    let sunPlace: Double
+    public let sunPlace: Double
     /// 太陽と月がある星座
-    let sunSign: String
-    let moonSign: String
+    public let sunSign: String
+    public let moonSign: String
 
-    init(_ date: Date, zone: TimeZone = .current) {
+    public init(_ date: Date, zone: TimeZone = .current) {
         // 2000 年 1 月 1 日の正午（世界時）からの日数
         let days = date.timeIntervalSince1970 / 86400 - 10957.5, shift = Double(zone.secondsFromGMT(for: date))
         turn = Heavens.wrap(280.46061837 + 360.98564736629 * days + shift / 240)
@@ -52,21 +52,21 @@ struct Heavens {
     }
 
     /// 日付と、0 時からの分から。年は今年。
-    init(month: Int, day: Int, minutes: Int) {
+    public init(month: Int, day: Int, minutes: Int) {
         let calendar = Calendar(identifier: .gregorian), year = calendar.component(.year, from: Date())
         let parts = DateComponents(year: year, month: month, day: day, hour: minutes / 60, minute: minutes % 60)
         self.init(calendar.date(from: parts) ?? Date())
     }
 
     /// 時計を hours 時間進めた時の、太陽の高さ（度）
-    func sunHeight(after hours: Double = 0) -> Double {
+    public func sunHeight(after hours: Double = 0) -> Double {
         let angle = (hour + hours - 12) * 15
         let up = Heavens.sin(Heavens.latitude) * Heavens.sin(sun.dec) + Heavens.cos(Heavens.latitude) * Heavens.cos(sun.dec) * Heavens.cos(angle)
         return asin(up) * 180 / .pi
     }
 
     /// 時計を hours 時間進めた時に、南に見える星座
-    func southern(after hours: Double = 0) -> String {
+    public func southern(after hours: Double = 0) -> String {
         let here = Heavens.wrap(turn + hours * 15.041)
         func gap(_ ra: Double) -> Double {
             let away = Heavens.wrap(ra - here)
@@ -76,13 +76,13 @@ struct Heavens {
     }
 
     /// 地図の中の場所。まん中が北極星で、赤緯 -52° が端。赤経 0 が下。
-    static func place(_ spot: Spot, radius: CGFloat) -> CGSize {
+    public static func place(_ spot: Spot, radius: CGFloat) -> CGSize {
         let far = distance(spot.dec) * Double(radius)
         return CGSize(width: -far * sin(spot.ra), height: far * cos(spot.ra))
     }
 
     /// まん中からの遠さ。端が 1。
-    static func distance(_ dec: Double) -> Double { min((90 - dec) / 142, 1) }
+    public static func distance(_ dec: Double) -> Double { min((90 - dec) / 142, 1) }
 
     // MARK: 計算
 

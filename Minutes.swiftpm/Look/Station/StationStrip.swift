@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 上の路線図の、駅 1 つの場所

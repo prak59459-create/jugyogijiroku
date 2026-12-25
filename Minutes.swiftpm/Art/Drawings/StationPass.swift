@@ -4,13 +4,13 @@ import UIKit
 
 /// ページの切り替え。目の前を電車が通りすぎると、次のページになっている。
 @MainActor
-enum StationPass {
+public enum StationPass {
     private static let seconds = 0.84
     /// 電車の絵の大きさ。前と次のページの境目は、いつも電車のまん中の後ろに隠れる。
     private static let art = CGSize(width: 1580, height: 520)
 
     /// old の上に置いた page を、電車が通った所から見せる。電車の絵がなければ nil。
-    static func run(_ page: UIView, _ old: UIView, on place: UIView, forward: Bool) -> UIView? {
+    public static func run(_ page: UIView, _ old: UIView, on place: UIView, forward: Bool) -> UIView? {
         guard let picture = ArtShelf.image("express", Look.shared.palette, scale: 1.5) else { return nil }
         let size = place.bounds.size, zoom = size.height * 1.09 / art.height, width = art.width * zoom, height = art.height * zoom
         let train = UIView(frame: CGRect(x: size.width * 2 + width, y: size.height * -0.07, width: width, height: height))

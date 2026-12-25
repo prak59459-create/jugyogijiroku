@@ -22,8 +22,9 @@ let targets: [Target] = common
 let targets: [Target] = common + [
     .target(name: "MinutesCore", dependencies: ["MinutesEngine"], path: "\(app)/Core", swiftSettings: settings),
     // 着せかえ。画面の部品も、画像にして確かめる。
-    .target(name: "MinutesLook", path: "\(app)/Look", swiftSettings: settings),
-    .testTarget(name: "LookTests", dependencies: ["MinutesLook"], path: "Tests/LookTests"),
+    .target(name: "MinutesArt", path: "\(app)/Art", swiftSettings: settings),
+    .target(name: "MinutesLook", dependencies: ["MinutesArt"], path: "\(app)/Look", swiftSettings: settings),
+    .testTarget(name: "LookTests", dependencies: ["MinutesArt", "MinutesLook"], path: "Tests/LookTests"),
     .testTarget(
         name: "MinutesCoreTests", dependencies: ["MinutesCore", "MinutesEngine"], path: "Tests/MinutesCoreTests", exclude: ["Samples"]),
 ]

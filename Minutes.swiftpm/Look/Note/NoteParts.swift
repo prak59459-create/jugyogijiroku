@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// ノートの紙。目を近づけると、繊維が見える。

@@ -2,14 +2,14 @@ import CoreGraphics
 import Foundation
 
 /// デザインごとの絵と色。元は design フォルダの *.js で、node design/export.mjs で作る。
-enum ArtBook {
+public enum ArtBook {
     /// 昼（day）と夜（night）の、色の名前と「#RRGGBB」
     static func colors(_ design: String) -> [String: [String: String]] {
         guard let text = all[design]?.colors else { return [:] }
         return (try? JSONDecoder().decode([String: [String: String]].self, from: Data(text.utf8))) ?? [:]
     }
 
-    static func has(_ design: String, _ name: String) -> Bool { all[design]?.scenes[name] != nil }
+    public static func has(_ design: String, _ name: String) -> Bool { all[design]?.scenes[name] != nil }
 
     static func art(_ design: String, _ name: String) throws -> Art? {
         guard let text = all[design]?.scenes[name] else { return nil }

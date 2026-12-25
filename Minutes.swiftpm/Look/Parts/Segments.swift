@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 2 つか 3 つから 1 つを選ぶ

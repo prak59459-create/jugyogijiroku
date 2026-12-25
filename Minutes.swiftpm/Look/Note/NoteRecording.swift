@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 声の波を、万年筆が五線の上に書いていく

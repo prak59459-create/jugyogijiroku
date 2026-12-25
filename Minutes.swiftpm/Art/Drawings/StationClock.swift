@@ -4,11 +4,15 @@ import UIKit
 #endif
 
 /// ホームの丸い時計。秒針は 1 周を少し早く回り、上で止まって、分針が進むのを待つ。
-struct StationClock: View {
+public struct StationClock: View {
     /// 0 時からの分。動かしている時は、iPad の時計を使う。
     var minutes: Int
 
-    var body: some View {
+    public init(minutes: Int) {
+        self.minutes = minutes
+    }
+
+    public var body: some View {
         #if canImport(UIKit)
         if Look.shared.moves {
             LiveClock(palette: Look.shared.palette).aspectRatio(1, contentMode: .fit).accessibilityHidden(true)

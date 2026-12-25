@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 extension Look {
@@ -6,17 +7,6 @@ extension Look {
         _ = fontCount
         let name = "DotGothic16-Regular"
         return Look.has(name) ? Font.custom(name, size: size, relativeTo: style) : Font.system(size: size, weight: .medium, design: .monospaced)
-    }
-}
-
-/// 絵を、すき間なく敷きつめる
-struct ArtTiling: View {
-    var name: String
-
-    var body: some View {
-        if let image = ArtShelf.image(name, Look.shared.palette, scale: 2) {
-            Image(decorative: image, scale: 2).resizable(resizingMode: .tile)
-        }
     }
 }
 

@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 議事録の中の、項目の見出し

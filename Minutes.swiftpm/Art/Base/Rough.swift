@@ -2,25 +2,25 @@ import CoreGraphics
 import SwiftUI
 
 /// 同じ番号なら、いつも同じ目が出るさいころ
-struct Dice {
+public struct Dice: Sendable {
     private var state: Int
 
-    init(_ seed: Int) { state = (seed * 7919 + 104_729) % 2_147_483_647 }
+    public init(_ seed: Int) { state = (seed * 7919 + 104_729) % 2_147_483_647 }
 
     /// 0 から 1
-    mutating func roll() -> Double {
+    public mutating func roll() -> Double {
         state = (state * 16807) % 2_147_483_647
         return Double(state) / 2_147_483_647
     }
 
     /// -size から size
-    mutating func shake(_ size: Double) -> Double { (roll() * 2 - 1) * size }
+    public mutating func shake(_ size: Double) -> Double { (roll() * 2 - 1) * size }
 }
 
 /// 手で引いたような線。design/rough.js と同じ計算。
-enum Rough {
+public enum Rough {
     /// まっすぐな線。少しだけたわむ。
-    static func line(_ from: CGPoint, _ to: CGPoint, _ seed: Int) -> Path {
+    public static func line(_ from: CGPoint, _ to: CGPoint, _ seed: Int) -> Path {
         var dice = Dice(seed)
         let dx = Double(to.x - from.x), dy = Double(to.y - from.y), length = max(hypot(dx, dy), 1)
         let nx = -dy / length, ny = dx / length, bow = min(2.4, length * 0.006)
@@ -36,7 +36,7 @@ enum Rough {
     }
 
     /// 四角。1 辺ずつ、角を少し行きすぎて引く。
-    static func box(_ rect: CGRect, _ seed: Int, over: Double = 3) -> [Path] {
+    public static func box(_ rect: CGRect, _ seed: Int, over: Double = 3) -> [Path] {
         var dice = Dice(seed)
         func side(_ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double) -> Path {
             let dx = x1 - x0, dy = y1 - y0, length = max(hypot(dx, dy), 1), ux = dx / length, uy = dy / length
@@ -54,7 +54,7 @@ enum Rough {
     }
 
     /// 丸で囲む線。1 周と少し。横に長い時は、角の丸い四角に近づける。
-    static func loop(_ rect: CGRect, _ seed: Int) -> Path {
+    public static func loop(_ rect: CGRect, _ seed: Int) -> Path {
         var dice = Dice(seed)
         let w = Double(rect.width), h = Double(rect.height), cx = w / 2, cy = h / 2, count = 16
         let start = -2.45 + dice.roll() * 0.25, power = 2 / min(2 + max(w / max(h, 1), h / max(w, 1)) * 0.42, 5.5)

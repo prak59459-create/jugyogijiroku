@@ -1,13 +1,19 @@
 import SwiftUI
 
 /// ペンで引いた、角の丸い枠。少しだけ、ゆがんでいる。
-struct PenSlip: Shape {
-    var radius: CGFloat = 15
-    var seed = 1
+public struct PenSlip: Shape {
+    var radius: CGFloat
+    var seed: Int
     /// 書き終わりを、書き始めの先まで延ばす（塗る時は延ばさない）
-    var isOpen = false
+    var isOpen: Bool
 
-    func path(in rect: CGRect) -> Path {
+    public init(radius: CGFloat = 15, seed: Int = 1, isOpen: Bool = false) {
+        self.radius = radius
+        self.seed = seed
+        self.isOpen = isOpen
+    }
+
+    public func path(in rect: CGRect) -> Path {
         func shake(_ index: Int) -> CGFloat { CGFloat(sin(Double(seed) * 12.9 + Double(index) * 78.2)) * 0.9 }
         func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x, y: rect.minY + y) }
         let w = rect.width, h = rect.height, r = max(2, min(radius, min(w, h) / 2 - 1)), k = r * 0.45
@@ -33,14 +39,22 @@ struct PenSlip: Shape {
 }
 
 /// 紙の色で塗り、ペンで囲んだ枠
-struct PenBox: View {
-    var color: Color = Paper.ink
-    var fill: Color = Paper.card
-    var width: CGFloat = 1.7
-    var radius: CGFloat = 15
-    var seed = 1
+public struct PenBox: View {
+    var color: Color
+    var fill: Color
+    var width: CGFloat
+    var radius: CGFloat
+    var seed: Int
 
-    var body: some View {
+    public init(color: Color? = nil, fill: Color? = nil, width: CGFloat = 1.7, radius: CGFloat = 15, seed: Int = 1) {
+        self.color = color ?? Paper.ink
+        self.fill = fill ?? Paper.card
+        self.width = width
+        self.radius = radius
+        self.seed = seed
+    }
+
+    public var body: some View {
         PenSlip(radius: radius, seed: seed).fill(fill)
             .overlay { PenSlip(radius: radius, seed: seed, isOpen: true).stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)) }
     }
@@ -66,12 +80,17 @@ struct MarkerLine: Shape {
 }
 
 /// 出てきた時に、左から右へ引く蛍光ペン
-struct Marker: View {
+public struct Marker: View {
     var color: Color
-    var delay: Double = 0
+    var delay: Double
     @State private var isDrawn = false
 
-    var body: some View {
+    public init(color: Color, delay: Double = 0) {
+        self.color = color
+        self.delay = delay
+    }
+
+    public var body: some View {
         let moves = Look.shared.moves
         MarkerLine(progress: isDrawn || !moves ? 1 : 0).fill(color)
             .onAppear {
@@ -116,11 +135,16 @@ struct StickyCurl: Shape {
 }
 
 /// 付せん 1 枚
-struct Sticky: View {
+public struct Sticky: View {
     var color: Color
-    var curl: CGFloat = 22
+    var curl: CGFloat
 
-    var body: some View {
+    public init(color: Color, curl: CGFloat = 22) {
+        self.color = color
+        self.curl = curl
+    }
+
+    public var body: some View {
         let light = LinearGradient(stops: [.init(color: .black.opacity(0.12), location: 0), .init(color: .black.opacity(0), location: 0.13), .init(color: .white.opacity(0.12), location: 1)], startPoint: .top, endPoint: .bottom)
         StickySheet(curl: curl).fill(color)
             .overlay { StickySheet(curl: curl).fill(light) }
@@ -133,15 +157,20 @@ struct Sticky: View {
 }
 
 /// マスキングテープ。両端は、手でちぎった形。
-struct WashiTape: View {
-    enum Pattern: Int {
+public struct WashiTape: View {
+    public enum Pattern: Int {
         case slant, dots, bars, plain
     }
 
     var color: Color
-    var pattern = Pattern.slant
+    var pattern: Pattern
 
-    var body: some View {
+    public init(color: Color, pattern: Pattern = Pattern.slant) {
+        self.color = color
+        self.pattern = pattern
+    }
+
+    public var body: some View {
         let light = Color.white.opacity(0.45)
         TapeEdge().fill(color)
             .overlay {
@@ -190,8 +219,10 @@ private struct TapeEdge: Shape {
 }
 
 /// メモ帳から切り取った紙。上の辺に、ミシン目の跡が残る。
-struct MemoSheet: Shape {
-    func path(in rect: CGRect) -> Path {
+public struct MemoSheet: Shape {
+    public init() {}
+
+    public func path(in rect: CGRect) -> Path {
         let count = max(Int(rect.width / 11), 1), step = rect.width / CGFloat(count), top = rect.minY + 4
         var path = Path()
         path.move(to: CGPoint(x: rect.minX, y: top))
@@ -209,12 +240,17 @@ struct MemoSheet: Shape {
 }
 
 /// 右の端が、燕尾に切れた札
-struct RibbonFlag: Shape {
-    var notch: CGFloat = 9
+public struct RibbonFlag: Shape {
+    var notch: CGFloat
     /// 下が切れている時は true
-    var isHanging = false
+    var isHanging: Bool
 
-    func path(in rect: CGRect) -> Path {
+    public init(notch: CGFloat = 9, isHanging: Bool = false) {
+        self.notch = notch
+        self.isHanging = isHanging
+    }
+
+    public func path(in rect: CGRect) -> Path {
         var path = Path()
         path.move(to: CGPoint(x: rect.minX, y: rect.minY))
         path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))

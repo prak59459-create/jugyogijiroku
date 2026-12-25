@@ -4,7 +4,7 @@ import SwiftUI
 
 /// 描いた絵を画像にして、使い回す
 @MainActor
-enum ArtShelf {
+public enum ArtShelf {
     private static var images: [String: CGImage] = [:]
     private static var tiles: [String: CGImage] = [:]
     private static var arts: [String: Art] = [:]
@@ -24,7 +24,7 @@ enum ArtShelf {
     }
 
     /// 動きのない 1 枚。scale は、絵の 1 が何ピクセルになるか。isStencil は、1 色で塗る時の型紙。
-    static func image(_ name: String, _ palette: Palette, scale: Double, isStencil: Bool = false) -> CGImage? {
+    public static func image(_ name: String, _ palette: Palette, scale: Double, isStencil: Bool = false) -> CGImage? {
         let key = "\(palette.design.rawValue)/\(palette.isNight)/\(name)/\(scale)/\(isStencil)"
         if let image = images[key] { return image }
         guard let art = art(name, palette.design) else { return nil }
@@ -46,13 +46,19 @@ enum ArtShelf {
         return image
     }
 
+    /// 敷きつめる 1 枚。今のデザインの絵を、横が across ピクセルになる大きさで描く。
+    public static func image(_ name: String, across: Double) -> CGImage? {
+        let look = Look.shared
+        return art(name, look.design).flatMap { image(name, look.palette, scale: across / $0.size[0]) }
+    }
+
     /// 線は濃く、マーカーは薄く、紙は抜く。カセットの 3 本のしまは、下へ行くほど薄くする。
     private static func stencil(_ name: String) -> CGColor {
         let bands: [String: CGFloat] = ["hlA": 0.76, "hlB": 0.54, "hlC": 0.34, "card": 0, "page": 0]
         return CGColor(gray: 0, alpha: bands[name] ?? (name.hasPrefix("hl") ? 0.26 : 1))
     }
 
-    static func tile(_ name: String, _ tint: CGColor?) -> CGImage? {
+    public static func tile(_ name: String, _ tint: CGColor?) -> CGImage? {
         guard let tint else { return Tiles.image(name) }
         let key = "\(name) \(tint.components ?? [])"
         if let tile = tiles[key] { return tile }
@@ -76,7 +82,7 @@ public struct ArtImage: View {
     }
 
     /// 1 色で塗る時の型紙
-    init(stencil name: String) {
+    public init(stencil name: String) {
         self.name = name
         isStencil = true
     }

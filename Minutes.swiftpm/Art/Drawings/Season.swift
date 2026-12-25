@@ -1,16 +1,16 @@
 import Foundation
 
 /// 二十四節気と、七十二候。太陽の場所で決まる、昔からの季節の名前。
-struct Season {
+public struct Season: Sendable {
     /// 「冬至」など
-    let name: String
+    public let name: String
     /// その頃のようす
-    let phrase: String
+    public let phrase: String
     /// 1 年を 72 に分けた、何番目か。立春から数える。
     let index: Int
 
     /// 太陽の黄経（度）から
-    init(sun longitude: Double) {
+    public init(sun longitude: Double) {
         let turned = (longitude - 315 + 720).truncatingRemainder(dividingBy: 360)
         index = min(max(Int(turned / 5), 0), 71)
         name = Season.names[index / 3]
@@ -50,7 +50,7 @@ struct Season {
     ]
 
     /// 昔の月の名前
-    static func month(_ number: Int) -> String {
+    public static func month(_ number: Int) -> String {
         let names = ["睦月", "如月", "弥生", "卯月", "皐月", "水無月", "文月", "葉月", "長月", "神無月", "霜月", "師走"]
         return names[(number + 11) % 12]
     }

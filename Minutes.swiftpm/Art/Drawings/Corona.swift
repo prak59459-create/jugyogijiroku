@@ -4,11 +4,16 @@ import UIKit
 #endif
 
 /// 声の大きさを、太陽のまわりの光のすじで見せる。ほうき星が 1 周する間に、すじを 1 本ずつ書きかえていく。
-struct Corona: View {
+public struct Corona: View {
     var level: Double
     var isRunning: Bool
 
-    var body: some View {
+    public init(level: Double, isRunning: Bool) {
+        self.level = level
+        self.isRunning = isRunning
+    }
+
+    public var body: some View {
         #if canImport(UIKit)
         if Look.shared.moves { LiveCorona(level: level, isRunning: isRunning, palette: Look.shared.palette) } else { CoronaPicture() }
         #else

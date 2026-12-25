@@ -72,6 +72,22 @@ AI から読み書きする時は、[server](server/README.md) を Cloudflare �
 
 「録音の後の議事録を … で作る」をオンにすると、いつもその AI が書く。オフのままでも、議事録の「その他」の「議事録を作り直す」で選べる。
 
+### 着せかえ
+
+設定 > 着せかえ で、アプリ全体の見た目を 6 つから選べる。ロゴ、アイコン、数字、背景、ページの切り替わり方まで、1 つずつ別に描いてある。
+
+| 着せかえ | 「今日」 | 録音 |
+|---|---|---|
+| ノート | バインダーに書いた時間割と、付せんのお知らせ | 万年筆が、声の波を書く |
+| 黒板 | チョークの時間割と、留めたプリント | チョークが、声の波を書く |
+| 駅 | 駅名標と発車標と、1 日の路線図 | 窓の景色が流れ、電車が終点へ進む |
+| 星図 | 今の時刻の空が分かる星座早見 | 声の大きさで、太陽の光が伸びる |
+| カセット | 今日のラベルを貼ったカセット | メーターの針が振れ、テープが回る |
+| 墨 | 今月の絵の掛け軸と、短冊の時間割 | 声が山なみになって、絵巻に残る |
+
+- どれにも昼の色と夜の色がある。iPad の設定に合わせるか、どちらかに決められる。
+- iPad の「視差効果を減らす」がオンの時や、電池が少ない時は、絵が動かない。同じ画面で、いつも止めておくこともできる。
+
 ### 画面と電池
 
 録音や処理の間は、自動ロックの時間が過ぎても画面が消えないようにしている。代わりに、録音中は 1 分、処理中は 3 分触らないと、画面を真っ暗にして電池を節約する。暗い間は録音だけを続け、文字起こしは授業の後にまとめて行う。触ると戻る。
@@ -114,7 +130,9 @@ AI から読み書きする時は、[server](server/README.md) を Cloudflare �
 | `Minutes.swiftpm/Typing` | かな漢字変換 |
 | `Minutes.swiftpm/Model` | 録音と再生、処理の順番、設定、アプリの中のキーボード |
 | `Minutes.swiftpm/Notebook`、`Sources` | 画面。`Notebook` は授業のノートと勉強、`Sources` はそのほかとアプリの始まり |
-| `Parts` | アプリが初めて開いた時に受け取るファイル（変換の辞書と、声のモデル） |
+| `Minutes.swiftpm/Art`、`Look` | 着せかえ。`Art` は色、字体、手描きの絵とその動き、`Look` は画面の部品 |
+| `Parts` | アプリが初めて開いた時に受け取るファイル（変換の辞書、声のモデル、字体） |
+| `design` | 着せかえの絵の元（JavaScript で 1 つずつ描いたもの）。`node design/export.mjs` で `Art/Book` の Swift に直す |
 | `Tools` | 変換の辞書と、声のモデルを作るスクリプト |
 | `server` | MCP サーバー (Cloudflare Workers) |
 | `Tests` | 試験。GitHub Actions で動く |
@@ -134,4 +152,6 @@ AI から読み書きする時は、[server](server/README.md) を Cloudflare �
 - [ReDimNet2](https://github.com/PalabraAI/redimnet2)（Palabra.ai。MIT License。[全文](Parts/focus-license.txt)）: 先生の声だけを追って聞き直すための、声紋を作るモデル。Haas-ja-v1.5 に入っているものを Swift で動く形に直し、アプリが初めて開いた時に受け取る
 - [Common Voice](https://commonvoice.mozilla.org)（CC0）: 声を見分ける時に引く、平均の声を作るのに使った
 - [Mozc](https://github.com/google/mozc) の辞書（BSD 3-Clause ほか。[全文](Parts/kana-license.txt)）: キーボードの変換に使う形に作り直したもの
+- 着せかえの字体（SIL Open Font License 1.1。[全文と作った人](Parts/font-license.txt)）: Klee One、Yusei Magic、Zen Kaku Gothic New、DotGothic16、Zen Antique、Dela Gothic One、Mochiy Pop One、Yuji Syuku から、要る字だけを取り出した
+- [d3-celestial](https://github.com/ofrohn/d3-celestial)（BSD 3-Clause。[全文](design/skynotice.js)）: 星図の星の場所と、星座の線
 - [FLEURS](https://huggingface.co/datasets/google/fleurs)（CC BY 4.0）: 試験に使う音声

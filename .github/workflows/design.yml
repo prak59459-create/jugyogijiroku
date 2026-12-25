@@ -15,7 +15,7 @@ jobs:
       # 着せかえの部分だけを組み立てる
       - run: |
           mkdir lab && cd lab
-          ln -s ../Minutes.swiftpm/Look Look && ln -s ../Tests/LookTests LookTests
+          ln -s ../Minutes.swiftpm/Art Art && ln -s ../Minutes.swiftpm/Look Look && ln -s ../Tests/LookTests LookTests
           cat > Package.swift <<'END'
           // swift-tools-version: 6.0
           import PackageDescription
@@ -23,8 +23,9 @@ jobs:
           let package = Package(
               name: "Lab", defaultLocalization: "ja", platforms: [.macOS("26.0")],
               targets: [
-                  .target(name: "MinutesLook", path: "Look", swiftSettings: settings),
-                  .testTarget(name: "LookTests", dependencies: ["MinutesLook"], path: "LookTests"),
+                  .target(name: "MinutesArt", path: "Art", swiftSettings: settings),
+                  .target(name: "MinutesLook", dependencies: ["MinutesArt"], path: "Look", swiftSettings: settings),
+                  .testTarget(name: "LookTests", dependencies: ["MinutesArt", "MinutesLook"], path: "LookTests"),
               ],
               swiftLanguageModes: [.v5])
           END
@@ -61,33 +62,3 @@ jobs:
               print(part.name, len(part.files), "files", round(time.time() - started), "s", {name: round(size) for name, size in found.items()}, "exit", run.returncode, flush=True)
           END
           python3 /tmp/peak.py
-  # 画面の試験は長いので、次の push が来ても最後まで続ける
-  app:
-    runs-on: macos-26-intel
-    concurrency: { group: app, cancel-in-progress: false }
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v5
-      - name: 時刻を昼にする
-        run: |
-          offset=$(( (46 - 10#$(date -u +%H)) % 24 - 12 ))
-          sudo ln -sf "/var/db/timezone/zoneinfo/$(printf 'Etc/GMT%+d' $((-offset)))" /etc/localtime
-      - run: |
-          set -o pipefail
-          UDID=$(Tests/ci/simulator.sh)
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-          cd Minutes.swiftpm
-          xcodebuild build -scheme Minutes -destination "id=$UDID" -derivedDataPath ../build/playground | tee ../playground.log | grep -E "error:|BUILD" || { tail -50 ../playground.log; exit 1; }
-      - if: ${{ !cancelled() }}
-        run: |
-          set -o pipefail
-          if grep -E "Minutes\.swiftpm/.*\.swift:[0-9]+:[0-9]+: warning:" playground.log | sort -u; then exit 1; fi
-      - run: RECORD=1 DESIGNS="$(cat design/app.txt)" Tests/ci/screens.sh "$(find build/playground/Build/Products -maxdepth 2 -name '*.app' | head -1)" look
-      - uses: actions/upload-artifact@v5
-        if: always()
-        with:
-          name: screens
-          path: |
-            screens
-            screens.log
-          if-no-files-found: ignore

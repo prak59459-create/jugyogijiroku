@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 再生の位置を選ぶ線。Slider と同じように使う。

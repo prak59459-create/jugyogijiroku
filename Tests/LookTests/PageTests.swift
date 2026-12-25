@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import SwiftUI
 import Testing
+@testable import MinutesArt
 @testable import MinutesLook
 
 /// 画面を、見本の授業で組んで画像にする。ART_PAGES に「board」のように書いたデザインだけ。

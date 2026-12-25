@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 議事録の 1 行。太字にした言葉を、デザインごとの筆記具で目立たせる。

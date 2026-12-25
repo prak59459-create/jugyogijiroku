@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 何もない時の画面。ContentUnavailableView と同じように使う。

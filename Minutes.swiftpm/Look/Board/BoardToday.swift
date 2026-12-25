@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 黒板の「今日」。右の端に日付を縦に書き、下にチョークを置く。

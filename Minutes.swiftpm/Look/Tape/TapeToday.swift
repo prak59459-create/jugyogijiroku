@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// カセットの「今日」。左のデッキに、1 日分のカセット。右に、曲の一覧のような時間割。午前が A 面、午後が B 面。

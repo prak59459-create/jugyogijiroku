@@ -8,12 +8,12 @@ import UIKit
 
 /// 並べても継ぎ目が出ない模様。黒に、濃さだけが付いている。
 @MainActor
-enum Tiles {
+public enum Tiles {
     /// 試験では、模様のファイルを置いた所から読む
     static var folder: URL?
     private static var images: [String: CGImage] = [:]
 
-    static func image(_ name: String) -> CGImage? {
+    public static func image(_ name: String) -> CGImage? {
         if let image = images[name] { return image }
         let image = load(name)
         images[name] = image
@@ -34,18 +34,39 @@ enum Tiles {
 }
 
 /// 模様を敷きつめる。tint がなければ、切り抜きに使う。
-struct Grain: View {
+public struct Grain: View {
     var name: String
     var tint: String?
     /// 1 ピクセルの大きさ（pt）
-    var scale: CGFloat = 0.5
+    var scale: CGFloat
 
-    var body: some View {
+    public init(name: String, tint: String? = nil, scale: CGFloat = 0.5) {
+        self.name = name
+        self.tint = tint
+        self.scale = scale
+    }
+
+    public var body: some View {
         let color: CGColor? = tint.map { Look.shared.palette.cg($0) }
         if let image = ArtShelf.tile(name, color) {
             Image(decorative: image, scale: 1 / scale).resizable(resizingMode: .tile)
         } else {
             Color.black
+        }
+    }
+}
+
+/// 絵を、すき間なく敷きつめる
+public struct ArtTiling: View {
+    var name: String
+
+    public init(name: String) {
+        self.name = name
+    }
+
+    public var body: some View {
+        if let image = ArtShelf.image(name, Look.shared.palette, scale: 2) {
+            Image(decorative: image, scale: 2).resizable(resizingMode: .tile)
         }
     }
 }

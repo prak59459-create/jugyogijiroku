@@ -21,18 +21,18 @@ struct Wobble {
 }
 
 /// 筆の力の入れ方。線の上の場所（0 から 1）と、太さの割合。
-struct Press: Sendable {
+public struct Press: Sendable {
     var at: Double
     var wide: Double
 
-    init(_ at: Double, _ wide: Double) {
+    public init(_ at: Double, _ wide: Double) {
         self.at = at
         self.wide = wide
     }
 }
 
 /// 毛筆の線を、墨の形にする。design/brush.js と同じ考え方。同じ番号なら、いつも同じ形になる。
-enum Fude {
+public enum Fude {
     /// 点の輪を、角のない閉じた形にする
     static func ring(_ points: [CGPoint]) -> Path {
         var path = Path()
@@ -82,7 +82,7 @@ enum Fude {
     }
 
     /// まっすぐな線。bow は、まん中のふくらみ。
-    static func line(_ from: CGPoint, _ to: CGPoint, width: Double, _ press: [Press], bow: Double = 0, seed: Int, rag: Double = 0.1, gap: Double = 10) -> Path {
+    public static func line(_ from: CGPoint, _ to: CGPoint, width: Double, _ press: [Press], bow: Double = 0, seed: Int, rag: Double = 0.1, gap: Double = 10) -> Path {
         let dx = Double(to.x - from.x), dy = Double(to.y - from.y), length = max(hypot(dx, dy), 1), nx = -dy / length, ny = dx / length
         func place(_ t: Double) -> CGPoint {
             let push = sin(t * .pi) * bow
@@ -92,7 +92,7 @@ enum Fude {
     }
 
     /// でこぼこの丸
-    static func blot(_ rect: CGRect, seed: Int, rag: Double, count: Int = 18) -> Path {
+    public static func blot(_ rect: CGRect, seed: Int, rag: Double, count: Int = 18) -> Path {
         let big = Wobble(seed, every: 1.1), small = Wobble(seed + 9, every: 0.6)
         var points: [CGPoint] = []
         for index in 0..<count {
@@ -106,11 +106,16 @@ enum Fude {
 // MARK: 形
 
 /// 筆で引いた 1 本の線。太さは、囲みの短い方の辺。
-struct InkRule: Shape {
-    var seed = 3
-    var isVertical = false
+public struct InkRule: Shape {
+    var seed: Int
+    var isVertical: Bool
 
-    func path(in rect: CGRect) -> Path {
+    public init(seed: Int = 3, isVertical: Bool = false) {
+        self.seed = seed
+        self.isVertical = isVertical
+    }
+
+    public func path(in rect: CGRect) -> Path {
         let thick = Double(isVertical ? rect.width : rect.height) * 0.72
         let from = isVertical ? CGPoint(x: rect.midX, y: rect.minY) : CGPoint(x: rect.minX, y: rect.midY)
         let to = isVertical ? CGPoint(x: rect.midX, y: rect.maxY) : CGPoint(x: rect.maxX, y: rect.midY)
@@ -122,19 +127,25 @@ struct InkRule: Shape {
 }
 
 /// 4 本の線で囲む。角で、線が少し行きすぎる。
-struct InkFrame: Shape {
-    var seed = 5
+public struct InkFrame: Shape {
+    var seed: Int
     /// 線の太さ
-    var line: CGFloat = 2.4
+    var line: CGFloat
     /// 角で、行きすぎる長さ
-    var over: CGFloat = 4
+    var over: CGFloat
 
-    var animatableData: CGFloat {
+    public init(seed: Int = 5, line: CGFloat = 2.4, over: CGFloat = 4) {
+        self.seed = seed
+        self.line = line
+        self.over = over
+    }
+
+    public var animatableData: CGFloat {
         get { line }
         set { line = newValue }
     }
 
-    func path(in rect: CGRect) -> Path {
+    public func path(in rect: CGRect) -> Path {
         let left = rect.minX + over + 1, right = rect.maxX - over - 1, top = rect.minY + over + 1, bottom = rect.maxY - over - 1, thick = Double(line)
         guard right > left, bottom > top else { return Path() }
         var path = Fude.line(CGPoint(x: rect.minX + 1, y: top), CGPoint(x: rect.maxX - 1, y: top), width: thick, InkFrame.first, bow: -1.2, seed: seed, gap: 12)
@@ -149,12 +160,17 @@ struct InkFrame: Shape {
 }
 
 /// 太い筆で、一気に引いた帯。左は筆を入れた角、右は毛が分かれて、かすれる。
-struct InkSwath: Shape {
-    var seed = 2
+public struct InkSwath: Shape {
+    var seed: Int
     /// かすれる所の長さ。高さの何倍か。
-    var tail: Double = 0.5
+    var tail: Double
 
-    func path(in rect: CGRect) -> Path {
+    public init(seed: Int = 2, tail: Double = 0.5) {
+        self.seed = seed
+        self.tail = tail
+    }
+
+    public func path(in rect: CGRect) -> Path {
         let w = Double(rect.width), h = Double(rect.height), hairs = 8
         guard h > 4, w > h * 1.3 else { return Fude.blot(rect, seed: seed, rag: 0.08) }
         var dice = Dice(seed), points: [CGPoint] = []
@@ -196,11 +212,17 @@ struct InkSwath: Shape {
 }
 
 /// 石の判を、紙に押した形。ふちはまっすぐで、所々が欠け、角が少しつぶれている。
-struct SealShape: Shape {
-    var seed = 4
-    var inset: CGFloat = 0
+public struct SealShape: Shape {
+    var seed: Int
+    var inset: CGFloat
     /// 欠けた所の数
-    var chips = 7
+    var chips: Int
+
+    public init(seed: Int = 4, inset: CGFloat = 0, chips: Int = 7) {
+        self.seed = seed
+        self.inset = inset
+        self.chips = chips
+    }
 
     private struct Chip {
         var at: Double
@@ -208,7 +230,7 @@ struct SealShape: Shape {
         var wide: Double
     }
 
-    func path(in rect: CGRect) -> Path {
+    public func path(in rect: CGRect) -> Path {
         let box = rect.insetBy(dx: inset, dy: inset)
         guard box.width > 6, box.height > 6 else { return Path(box) }
         var dice = Dice(seed), chips: [Chip] = [], radii: [Double] = [], points: [CGPoint] = []
@@ -243,11 +265,16 @@ struct SealShape: Shape {
 }
 
 /// 手ですいた紙。ふちが、少しでこぼこしている。
-struct Deckle: Shape {
-    var seed = 2
-    var rag: Double = 1.4
+public struct Deckle: Shape {
+    var seed: Int
+    var rag: Double
 
-    func path(in rect: CGRect) -> Path {
+    public init(seed: Int = 2, rag: Double = 1.4) {
+        self.seed = seed
+        self.rag = rag
+    }
+
+    public func path(in rect: CGRect) -> Path {
         let box = rect.insetBy(dx: 2, dy: 2)
         guard box.width > 12, box.height > 12 else { return Path(rect) }
         let wobble = Wobble(seed), corners = [CGPoint(x: box.minX, y: box.minY), CGPoint(x: box.maxX, y: box.minY), CGPoint(x: box.maxX, y: box.maxY), CGPoint(x: box.minX, y: box.maxY)]
@@ -265,19 +292,29 @@ struct Deckle: Shape {
 }
 
 /// 墨のしみや、判の丸
-struct InkBlot: Shape {
-    var seed = 3
-    var rag: Double = 0.05
+public struct InkBlot: Shape {
+    var seed: Int
+    var rag: Double
 
-    func path(in rect: CGRect) -> Path { Fude.blot(rect, seed: seed, rag: rag) }
+    public init(seed: Int = 3, rag: Double = 0.05) {
+        self.seed = seed
+        self.rag = rag
+    }
+
+    public func path(in rect: CGRect) -> Path { Fude.blot(rect, seed: seed, rag: rag) }
 }
 
 /// かすれた線の、終わりの所。筆の毛が 1 本ずつ残した線が、だんだん切れていく。
-struct DryTail: Shape {
-    var seed = 5
-    var hairs = 6
+public struct DryTail: Shape {
+    var seed: Int
+    var hairs: Int
 
-    func path(in rect: CGRect) -> Path {
+    public init(seed: Int = 5, hairs: Int = 6) {
+        self.seed = seed
+        self.hairs = hairs
+    }
+
+    public func path(in rect: CGRect) -> Path {
         var dice = Dice(seed), path = Path()
         let width = Double(rect.width), height = Double(rect.height)
         guard width > 20 else { return path }

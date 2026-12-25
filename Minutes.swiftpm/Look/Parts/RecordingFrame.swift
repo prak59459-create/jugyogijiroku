@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 録音の画面の並べ方。中身は、アプリの側で作って渡す。

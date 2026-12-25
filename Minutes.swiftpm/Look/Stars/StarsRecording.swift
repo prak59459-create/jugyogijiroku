@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 星図の録音の画面。左に、声で光がのびる太陽の時計。まわりの輪が、授業の時間。右に印の札。

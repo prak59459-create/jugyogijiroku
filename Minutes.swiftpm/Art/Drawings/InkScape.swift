@@ -128,7 +128,7 @@ struct Ridge {
 }
 
 /// 声で描く山水。かえるの舟が左へ進み、通った後に、声の大きさの山が残っていく。
-struct InkScape: View {
+public struct InkScape: View {
     var level: Double
     var isRunning: Bool
     @Environment(\.lookCourse) private var course
@@ -136,10 +136,15 @@ struct InkScape: View {
     @State private var leaps = 0
     @State private var leapPlace = CGPoint.zero
 
+    public init(level: Double, isRunning: Bool) {
+        self.level = level
+        self.isRunning = isRunning
+    }
+
     /// 水面の高さと、舟の場所の割合
     static let sea = 0.8, front = 0.25
 
-    var body: some View {
+    public var body: some View {
         GeometryReader { place in
             let size = place.size, sea = size.height * InkScape.sea, front = size.width * InkScape.front
             ZStack(alignment: .topLeading) {

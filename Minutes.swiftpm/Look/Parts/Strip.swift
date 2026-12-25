@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 上に並ぶ、ページの札

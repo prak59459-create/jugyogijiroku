@@ -4,11 +4,11 @@ import UIKit
 
 /// ページの切り替え。カセットを裏返すように、画面を 1 枚の板として回す。
 @MainActor
-enum TapeFlip {
+public enum TapeFlip {
     private static let seconds = 0.66
 
     /// old の上に置いた page を、裏側から回して見せる
-    static func run(_ page: UIView, _ old: UIView, on place: UIView, forward: Bool) {
+    public static func run(_ page: UIView, _ old: UIView, on place: UIView, forward: Bool) {
         let size = place.bounds.size, before = (contents: place.layer.contents, gravity: place.layer.contentsGravity, lens: place.layer.sublayerTransform, clips: place.clipsToBounds)
         // 回っている間、後ろに見える地
         place.layer.contents = ArtShelf.image("flip", Look.shared.palette, scale: 1.5)

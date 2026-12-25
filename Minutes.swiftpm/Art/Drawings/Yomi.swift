@@ -2,20 +2,20 @@ import CoreFoundation
 import Foundation
 
 /// 駅名標に書く、科目の名前の読み
-struct Yomi: Equatable {
-    var kana: String
+public struct Yomi: Equatable, Sendable {
+    public var kana: String
     /// 頭が大文字のローマ字。のばす音は「ō」のように書く。
-    var roman: String
+    public var roman: String
 
     /// 駅番号の、2 文字の記号
-    var code: String {
+    public var code: String {
         let letters = roman.folding(options: .diacriticInsensitive, locale: nil).uppercased().filter { $0.isASCII && $0.isLetter }
         return letters.isEmpty ? "ST" : String(letters.prefix(2))
     }
 
     @MainActor private static var known: [String: Yomi] = [:]
 
-    @MainActor static func of(_ name: String) -> Yomi {
+    @MainActor public static func of(_ name: String) -> Yomi {
         if let yomi = known[name] { return yomi }
         let kana = table[name] ?? spell(name), yomi = Yomi(kana: kana, roman: romanize(kana))
         known[name] = yomi

@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 墨の録音の画面。左に、声が山水になっていく巻物。右に、大きな石の判。

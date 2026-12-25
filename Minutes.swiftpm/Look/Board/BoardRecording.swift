@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 声の波を、左から右へ書いていく。端まで来たら、拭いて書き直す。

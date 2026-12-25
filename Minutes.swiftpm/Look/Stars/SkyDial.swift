@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 空を手で回した角度。回している間に描き直すのは、早見盤と、その説明だけにする。

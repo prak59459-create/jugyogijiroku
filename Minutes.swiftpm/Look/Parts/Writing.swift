@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 議事録を書いている間の絵。4 行を順に書き、書き終わると新しい紙に替わる。

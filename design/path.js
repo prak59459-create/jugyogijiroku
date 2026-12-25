@@ -1,4 +1,4 @@
-// アプリに入れる形の、短い書き方。Look/Art/ArtPath.swift が読む。
+// アプリに入れる形の、短い書き方。Art/Stage/ArtPath.swift が読む。
 /// 形の文字列か。色の名前（milky/0.15 など）と間違えないように、M の次が数かを見る。
 export const isPath = (v) => /^[Mm]\s*[-.\d]/.test(v);
 /// 数を、続けて短く書く。初めの 0 や、いらない間は書かない。

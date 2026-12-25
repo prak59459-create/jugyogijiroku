@@ -2,12 +2,12 @@ import SwiftUI
 
 /// 声の大きさを、左から右へためていく。端まで来たら、初めから書き直す。
 @MainActor @Observable
-final class VoiceTrail {
+public final class VoiceTrail {
     @ObservationIgnored var level: Double = 0
-    private(set) var samples: [Double] = []
+    public private(set) var samples: [Double] = []
     /// 消えていく途中の、前の波
-    private(set) var past: [Double] = []
-    private(set) var fade: Double = 0
+    public private(set) var past: [Double] = []
+    public private(set) var fade: Double = 0
 
     func add(limit: Int) {
         // 小さい声でも、少しは動いて見えるようにする
@@ -24,7 +24,7 @@ final class VoiceTrail {
     func rest() { if samples.isEmpty { samples = (0..<24).map { 0.25 + 0.2 * sin(Double($0)) } } }
 
     /// 上と下へ順にふれる波。rect の左の端から、step ずつ進む。
-    static func wave(_ samples: [Double], _ rect: CGRect, step: CGFloat) -> Path {
+    public static func wave(_ samples: [Double], _ rect: CGRect, step: CGFloat) -> Path {
         var path = Path(), x = rect.minX
         path.move(to: CGPoint(x: x, y: rect.midY))
         for (index, sample) in samples.enumerated() {
@@ -37,15 +37,23 @@ final class VoiceTrail {
 }
 
 /// 録音している間、声の大きさをためて、中身に渡す。step は波 1 つの幅、spare は右に空ける幅。
-struct VoiceView<Content: View>: View {
+public struct VoiceView<Content: View>: View {
     var level: Double
     var isRunning: Bool
     var step: CGFloat
     var spare: CGFloat
-    @ViewBuilder var content: (VoiceTrail, CGSize) -> Content
+    var content: (VoiceTrail, CGSize) -> Content
     @State private var trail = VoiceTrail()
 
-    var body: some View {
+    public init(level: Double, isRunning: Bool, step: CGFloat, spare: CGFloat, @ViewBuilder content: @escaping (VoiceTrail, CGSize) -> Content) {
+        self.level = level
+        self.isRunning = isRunning
+        self.step = step
+        self.spare = spare
+        self.content = content
+    }
+
+    public var body: some View {
         let moves = Look.shared.moves
         GeometryReader { place in
             let limit = max(Int((place.size.width - spare) / step), 4)

@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 一覧の見出し。色のチョークで点を打ってから書く。

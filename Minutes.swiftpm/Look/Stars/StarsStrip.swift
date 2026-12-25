@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 上の星座の、星 1 つの場所

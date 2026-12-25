@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 角をえぐった札のボタン。押すと、縁の星が光る。

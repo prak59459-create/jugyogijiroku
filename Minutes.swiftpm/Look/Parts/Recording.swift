@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 録音している時間。1 文字ずつ、デザインの数字で描く。

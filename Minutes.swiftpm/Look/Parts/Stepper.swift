@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 数を少しずつ変える行

@@ -1,28 +1,39 @@
 import SwiftUI
 
 /// チョークの線 1 本
-struct ChalkStroke {
+public struct ChalkStroke: Sendable {
     var path: Path
     var color: Color
-    var width: CGFloat = 2.4
+    var width: CGFloat
+
+    public init(path: Path, color: Color, width: CGFloat = 2.4) {
+        self.path = path
+        self.color = color
+        self.width = width
+    }
 }
 
 /// チョークの線をまとめて描く。まわりに散る粉と、しっかり乗った所の 2 回に分けて描く。
 /// 描いた後は 1 枚の絵になるので、送って見ている間も重くならない。
-struct Chalk: View, Animatable {
+public struct Chalk: View, Animatable {
     /// どこまで書いたか（0 から 1）
-    var progress: Double = 1
+    var progress: Double
     var strokes: (CGRect) -> [ChalkStroke]
+
+    public init(progress: Double = 1, strokes: @escaping (CGRect) -> [ChalkStroke]) {
+        self.progress = progress
+        self.strokes = strokes
+    }
 
     /// 線が枠から少しはみ出してもよい幅
     static let margin: CGFloat = 12
 
-    var animatableData: Double {
+    public var animatableData: Double {
         get { progress }
         set { progress = newValue }
     }
 
-    var body: some View {
+    public var body: some View {
         let light = Tiles.image("chalk-light").map { Image(decorative: $0, scale: 2) }
         let dense = Tiles.image("chalk").map { Image(decorative: $0, scale: 2) }
         let progress = self.progress, strokes = self.strokes
@@ -61,13 +72,19 @@ struct Chalk: View, Animatable {
 }
 
 /// 出てきた時に、チョークで書いていく
-struct ChalkWriting: View {
-    var seconds: Double = 0.45
-    var delay: Double = 0
+public struct ChalkWriting: View {
+    var seconds: Double
+    var delay: Double
     var strokes: (CGRect) -> [ChalkStroke]
     @State private var isWritten = false
 
-    var body: some View {
+    public init(seconds: Double = 0.45, delay: Double = 0, strokes: @escaping (CGRect) -> [ChalkStroke]) {
+        self.seconds = seconds
+        self.delay = delay
+        self.strokes = strokes
+    }
+
+    public var body: some View {
         let moves = Look.shared.moves
         Chalk(progress: isWritten || !moves ? 1 : 0, strokes: strokes)
             .onAppear {
@@ -79,28 +96,29 @@ struct ChalkWriting: View {
 
 extension View {
     /// 字に、チョークのかすれを付ける。読めなくならないように、かすれた所もうすく残す。
-    func chalked() -> some View {
+    public func chalked() -> some View {
         padding(4).mask { Grain(name: "chalk").overlay(Color.black.opacity(0.5)) }.padding(-4)
     }
 
     /// チョークで引いた四角で囲む
-    func chalkBox(_ color: Color, width: CGFloat = 2.2, seed: Int) -> some View {
+    public func chalkBox(_ color: Color, width: CGFloat = 2.2, seed: Int) -> some View {
         background { Chalk { rect in Rough.box(rect, seed).map { ChalkStroke(path: $0, color: color, width: width) } } }
-    }
-
-    /// チョークの丸で囲む。出てきた時に書く。
-    func chalkLoop(_ color: Color, width: CGFloat = 3, seed: Int, seconds: Double = 0.4) -> some View {
-        background { ChalkWriting(seconds: seconds) { [ChalkStroke(path: Rough.loop($0, seed), color: color, width: width)] } }
     }
 }
 
 /// 縦書きの字。漢字の数字と、かなだけを書く。
-struct VerticalText: View {
+public struct VerticalText: View {
     var text: String
     var size: CGFloat
-    var spacing: CGFloat = 2
+    var spacing: CGFloat
 
-    var body: some View {
+    public init(text: String, size: CGFloat, spacing: CGFloat = 2) {
+        self.text = text
+        self.size = size
+        self.spacing = spacing
+    }
+
+    public var body: some View {
         VStack(spacing: spacing) {
             ForEach(Array(text.enumerated()), id: \.offset) { item in
                 Text(String(item.element)).font(Look.shared.font(size)).fixedSize()

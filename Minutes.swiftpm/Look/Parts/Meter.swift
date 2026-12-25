@@ -1,40 +1,5 @@
+import MinutesArt
 import SwiftUI
-
-/// 授業の中の、印を付けた所
-public struct LessonPoint: Identifiable, Equatable {
-    public var id: Int
-    /// Mark.Kind の名前
-    public var name: String
-    /// 授業のどこか（0 から 1）
-    public var place: Double
-
-    public init(id: Int, name: String, place: Double) {
-        self.id = id
-        self.name = name
-        self.place = place
-    }
-}
-
-/// 授業のどこまで来たかと、付けた印。時計や路線に描く。
-struct LessonCourse: Equatable {
-    /// 時間割にない時は nil
-    var progress: Double?
-    var points: [LessonPoint] = []
-    /// 科目の名前と、授業の長さ（分）
-    var title = ""
-    var minutes = 50
-}
-
-private struct CourseKey: EnvironmentKey {
-    static let defaultValue = LessonCourse()
-}
-
-extension EnvironmentValues {
-    var lookCourse: LessonCourse {
-        get { self[CourseKey.self] }
-        set { self[CourseKey.self] = newValue }
-    }
-}
 
 /// 録音している時間と、声の大きさ。デザインごとに組み合わせる。
 public struct LookMeter: View {

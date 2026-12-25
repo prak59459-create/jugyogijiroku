@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 一覧の 1 行。選んだ行は、左の端に、しまが立つ。

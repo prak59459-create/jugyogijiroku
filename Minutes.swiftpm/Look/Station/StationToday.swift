@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 駅の「今日」。次の授業の駅名標と、発車の案内板。下には、1 日の路線とホーム。

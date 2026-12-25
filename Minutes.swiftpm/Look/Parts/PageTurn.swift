@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import MinutesArt
 import SwiftUI
 import UIKit
 

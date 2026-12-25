@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 着せかえを選ぶ所に並べる、デザインの見本。選んでいるものは動く。

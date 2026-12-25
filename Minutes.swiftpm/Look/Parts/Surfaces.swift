@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 画面の地

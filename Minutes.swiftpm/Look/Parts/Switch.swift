@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 入れるか切るかのスイッチ。行のどこを押しても切り替わる。

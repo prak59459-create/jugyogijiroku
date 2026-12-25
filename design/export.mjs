@@ -1,6 +1,6 @@
 // design/*.js の絵と色を、アプリが読む Swift の文字列にする。使い方: node design/export.mjs
 import fs from 'fs'; import path from 'path'; import { pathToFileURL } from 'url'; import { isPath, shorter } from './path.js';
-const here = path.dirname(new URL(import.meta.url).pathname), out = path.join(here, '../Minutes.swiftpm/Look/Art');
+const here = path.dirname(new URL(import.meta.url).pathname), out = path.join(here, '../Minutes.swiftpm/Art/Book');
 const designs = ['note', 'board', 'station', 'stars', 'tape', 'ink'].filter((n) => fs.existsSync(path.join(here, n + '.js')));
 const tidy = (v) => typeof v === 'number' ? +v.toFixed(3) : typeof v === 'string' && isPath(v) ? shorter(v) : Array.isArray(v) ? v.map(tidy) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => [k, tidy(x)])) : v;
 for (const name of [...designs]) {

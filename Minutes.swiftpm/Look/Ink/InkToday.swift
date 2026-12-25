@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 墨の「今日」。左に、今月の絵の掛け軸。右に、竹の竿につるした短冊の時間割。1 時間目が、いちばん右。

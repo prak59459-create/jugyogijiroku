@@ -4,18 +4,18 @@ import UIKit
 #endif
 
 /// 巻いたテープの計算。長さの単位は、320×204 で描いたカセットの絵の 1。
-enum Reel {
+public enum Reel {
     /// 何も巻いていない時と、全部巻いた時の半径
     static let empty = 24.0, full = 60.0
     /// テープの速さは、1 秒に 4.76 cm
     static let speed = 129.8
 
     /// 全体の share だけ巻いた時の半径。巻いた所の広さは、テープの長さに比例する。
-    static func radius(_ share: Double) -> Double { (empty * empty + (full * full - empty * empty) * min(max(share, 0), 1)).squareRoot() }
+    public static func radius(_ share: Double) -> Double { (empty * empty + (full * full - empty * empty) * min(max(share, 0), 1)).squareRoot() }
 }
 
 /// カセット。左から右へテープが送られて、巻きの太さが変わる。
-struct Cassette: View {
+public struct Cassette: View {
     /// ラベルに書く題
     var title: String
     /// 「A」か「B」
@@ -26,9 +26,17 @@ struct Cassette: View {
     var done: Double
     var isRunning: Bool
 
-    static let size = CGSize(width: 320, height: 204)
+    public init(title: String, side: String, length: String, done: Double, isRunning: Bool) {
+        self.title = title
+        self.side = side
+        self.length = length
+        self.done = done
+        self.isRunning = isRunning
+    }
 
-    var body: some View {
+    public static let size = CGSize(width: 320, height: 204)
+
+    public var body: some View {
         GeometryReader { place in
             let zoom = place.size.width / Cassette.size.width
             ZStack(alignment: .topLeading) {

@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// カセットの録音の画面。左に、メーターとカセットの入ったデッキ。右に、色の付いた大きなボタン。

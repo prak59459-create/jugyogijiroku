@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 字を打つ所の地

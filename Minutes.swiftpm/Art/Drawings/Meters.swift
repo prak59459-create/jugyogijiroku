@@ -6,8 +6,8 @@ import UIKit
 // MARK: 針のメーター
 
 /// 針のふれるメーター。針の動きは、本物の VU メーターと同じばねで計算する。
-struct NeedleMeter: View {
-    enum Kind {
+public struct NeedleMeter: View {
+    public enum Kind {
         /// ふつうの大きさ。0.3 秒で針が届く。
         case average
         /// いちばん大きい所。すぐ上がり、ゆっくり下がる。
@@ -18,7 +18,13 @@ struct NeedleMeter: View {
     var level: Double
     var isRunning: Bool
 
-    var body: some View {
+    public init(kind: Kind, level: Double, isRunning: Bool) {
+        self.kind = kind
+        self.level = level
+        self.isRunning = isRunning
+    }
+
+    public var body: some View {
         GeometryReader { place in
             let zoom = place.size.width / 240, isHot = isRunning && level > 0.92, name: String = kind == .average ? "VU" : "PEAK"
             ZStack {
@@ -182,18 +188,22 @@ private struct CounterDrumKey: EnvironmentKey {
 
 extension EnvironmentValues {
     /// カウンターの、数字の輪 1 つの大きさ
-    var counterDrum: CGSize {
+    public var counterDrum: CGSize {
         get { self[CounterDrumKey.self] }
         set { self[CounterDrumKey.self] = newValue }
     }
 }
 
 /// 数字の輪が回って、くり上がる時計
-struct TapeCounter: View {
+public struct TapeCounter: View {
     var text: String
     @Environment(\.counterDrum) private var drum
 
-    var body: some View {
+    public init(text: String) {
+        self.text = text
+    }
+
+    public var body: some View {
         HStack(spacing: 3) {
             ForEach(Array(text.enumerated()), id: \.offset) { item in
                 if item.element == Character(":") { colon } else { CounterDrum(name: "digit.\(item.element)", size: drum) }
@@ -242,13 +252,19 @@ private struct CounterDrum: View {
 // MARK: 授業の長さのテープ
 
 /// 授業の始まりから終わりまでのテープ。付けた印は、色の付いたつぎ目になる。
-struct TapeCourse: View {
+public struct TapeCourse: View {
     var progress: Double?
     var points: [LessonPoint]
     /// 授業の長さ（分）
     var minutes: Int
 
-    var body: some View {
+    public init(progress: Double? = nil, points: [LessonPoint], minutes: Int) {
+        self.progress = progress
+        self.points = points
+        self.minutes = minutes
+    }
+
+    public var body: some View {
         GeometryReader { place in
             let left: CGFloat = 22, width = max(place.size.width - 44, 1), y: CGFloat = 15
             ZStack(alignment: .topLeading) {

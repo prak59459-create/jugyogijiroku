@@ -67,9 +67,18 @@ let package = Package(
                 .enableUpcomingFeature("MemberImportVisibility")
             ]
         ),
-        // 着せかえのデザイン。色、絵、動き、ボタンなど
+        // 着せかえの色、字体、手描きの絵と、その動き
+        .target(
+            name: "MinutesArt",
+            path: "Art",
+            swiftSettings: [
+                .enableUpcomingFeature("MemberImportVisibility")
+            ]
+        ),
+        // 着せかえの画面の部品
         .target(
             name: "MinutesLook",
+            dependencies: ["MinutesArt"],
             path: "Look",
             swiftSettings: [
                 .enableUpcomingFeature("MemberImportVisibility")

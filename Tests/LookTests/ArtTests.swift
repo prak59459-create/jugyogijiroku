@@ -3,7 +3,7 @@ import Foundation
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
-@testable import MinutesLook
+@testable import MinutesArt
 #if os(macOS)
 import AppKit
 #endif

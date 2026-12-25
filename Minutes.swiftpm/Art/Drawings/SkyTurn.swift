@@ -4,13 +4,13 @@ import UIKit
 
 /// ページの切り替え。地面の下の遠い軸のまわりを、星空ごと回して、次の図を運んでくる。
 @MainActor
-enum SkyTurn {
+public enum SkyTurn {
     private static let seconds = 0.8
     /// 2 枚の図の間の角度
     private static let gap = 58.0
 
     /// old と page の後ろに置いた星空を返す
-    static func run(_ page: UIView, _ old: UIView, on place: UIView, forward: Bool) -> UIView {
+    public static func run(_ page: UIView, _ old: UIView, on place: UIView, forward: Bool) -> UIView {
         let size = place.bounds.size, far = size.height * 1.05 + size.width * 0.32
         let sky = UIView(frame: place.bounds), trails = CALayer()
         sky.isUserInteractionEnabled = false

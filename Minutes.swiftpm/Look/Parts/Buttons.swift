@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// デザインごとのボタン

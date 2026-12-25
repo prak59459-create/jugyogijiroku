@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 掛け軸。今月の絵に、今日の日付を書く。さわると巻き上がり、次の月の絵に掛けかわる。
@@ -133,8 +134,7 @@ struct ScrollCloth: View {
     var unit: CGFloat
 
     var body: some View {
-        let look = Look.shared
-        if let art = ArtShelf.art(name, look.design), let image = ArtShelf.image(name, look.palette, scale: Double(unit) * 3 / art.size[0]) {
+        if let image = ArtShelf.image(name, across: Double(unit) * 3) {
             Image(decorative: image, scale: 3).resizable(resizingMode: .tile)
         } else {
             Paper.named("cloth")

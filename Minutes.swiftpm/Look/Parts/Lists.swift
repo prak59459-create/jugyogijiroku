@@ -1,3 +1,4 @@
+import MinutesArt
 import SwiftUI
 
 /// 項目が並ぶ画面。Form と同じように使う。
