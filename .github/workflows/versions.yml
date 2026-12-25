@@ -1,4 +1,4 @@
-name: ファイルごとの重さ
+name: 段ごとの重さ
 
 on:
   pull_request:
@@ -7,14 +7,14 @@ permissions:
   contents: read
 
 jobs:
-  files:
+  phases:
     name: ${{ matrix.part }}
     runs-on: macos-26-intel
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        part: ["Views", "all App Core"]
+        part: [now, llm]
     steps:
       - uses: actions/checkout@v5
-      - run: Tests/ci/build_files.sh ${{ matrix.part }}
+      - run: Tests/ci/build_phases.sh ${{ matrix.part }}
