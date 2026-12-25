@@ -7,8 +7,8 @@ import QuartzCore
 struct ArtSupplies {
     /// 色の名前から、その時のデザインの色
     var color: (String) -> CGColor
-    /// 模様の名前と色から、並べて塗る色
-    var tile: (_ name: String, _ tint: CGColor, _ scale: Double) -> CGColor?
+    /// 模様の名前と色から、並べて使う 1 枚
+    var tile: (_ name: String, _ tint: CGColor) -> CGImage?
     var font: (_ name: String, _ size: Double) -> CTFont
 
     /// 「ink/0.5」のように、名前の後に濃さを書ける
@@ -163,34 +163,36 @@ final class ArtStage {
     }
 
     private func draw(_ node: Art.Node, path: CGPath) -> CALayer {
-        let (fillFlat, fillGradient) = split(node.f), (strokeFlat, strokeGradient) = split(node.st)
-        if fillGradient == nil, strokeGradient == nil {
+        let fill = split(node.f), stroke = split(node.st)
+        if fill.layer == nil, stroke.layer == nil {
             let shape = CAShapeLayer()
             shape.path = path
-            shape.fillColor = fillFlat
-            shape.strokeColor = strokeFlat
+            shape.fillColor = fill.flat
+            shape.strokeColor = stroke.flat
             line(shape, node)
             animateShape(shape, node, fills: node.f != nil, strokes: node.st != nil)
             return shape
         }
         var layers: [CALayer] = []
-        if node.f != nil { layers.append(paint(node, path: path, flat: fillFlat, gradient: fillGradient, strokes: false)) }
-        if node.st != nil { layers.append(paint(node, path: path, flat: strokeFlat, gradient: strokeGradient, strokes: true)) }
+        if node.f != nil { layers.append(paint(node, path: path, with: fill, strokes: false)) }
+        if node.st != nil { layers.append(paint(node, path: path, with: stroke, strokes: true)) }
         return wrap(layers)
     }
 
-    /// 塗りか線の片方だけを、移り変わる色で描く
-    private func paint(_ node: Art.Node, path: CGPath, flat: CGColor?, gradient: CAGradientLayer?, strokes: Bool) -> CALayer {
+    /// 塗りか線の片方だけを、移り変わる色や模様で描く
+    private func paint(_ node: Art.Node, path: CGPath, with paint: (flat: CGColor?, layer: CALayer?), strokes: Bool) -> CALayer {
+        // 模様を全体に敷くだけなら、切り抜かなくてよい
+        if let sheet = paint.layer, !strokes, path.boundingBoxOfPath.contains(art.bounds), path.isRect(nil) { return sheet }
         let shape = CAShapeLayer(), black = CGColor(gray: 0, alpha: 1)
         fill(shape)
         shape.path = path
-        shape.fillColor = strokes ? nil : flat ?? black
-        shape.strokeColor = strokes ? flat ?? black : nil
+        shape.fillColor = strokes ? nil : paint.flat ?? black
+        shape.strokeColor = strokes ? paint.flat ?? black : nil
         line(shape, node)
-        animateShape(shape, node, fills: !strokes && gradient == nil, strokes: strokes && gradient == nil)
-        guard let gradient else { return shape }
-        gradient.mask = shape
-        return gradient
+        animateShape(shape, node, fills: !strokes && paint.layer == nil, strokes: strokes && paint.layer == nil)
+        guard let sheet = paint.layer else { return shape }
+        sheet.mask = shape
+        return sheet
     }
 
     private func line(_ shape: CAShapeLayer, _ node: Art.Node) {
@@ -206,11 +208,11 @@ final class ArtStage {
         }
     }
 
-    private func split(_ paint: Art.Paint?) -> (CGColor?, CAGradientLayer?) {
+    private func split(_ paint: Art.Paint?) -> (flat: CGColor?, layer: CALayer?) {
         switch paint {
         case nil: return (nil, nil)
         case .color(let name): return (supplies.paint(name), nil)
-        case .tile(let name, let tint, let scale): return (supplies.tile(name, supplies.paint(tint), scale), nil)
+        case .tile(let name, let tint, let scale): return (nil, sheet(name, tint, scale))
         case .linear(let line, let stops):
             let gradient = square(stops, from: 0)
             gradient.startPoint = unit(line[0], line[1])
@@ -223,6 +225,17 @@ final class ArtStage {
             gradient.endPoint = unit(circle[0] + circle[2], circle[1] + circle[2])
             return (nil, gradient)
         }
+    }
+
+    /// 模様を敷きつめた layer。大きな 1 枚を作っておいて、要る所だけ見せる。
+    private func sheet(_ name: String, _ tint: String, _ scale: Double) -> CALayer {
+        let layer = CALayer()
+        fill(layer)
+        guard let wall = ArtTile.wall(name, tint, supplies) else { return layer }
+        let width = Double(wall.width) * scale, height = Double(wall.height) * scale
+        layer.contents = wall
+        layer.contentsRect = CGRect(x: 0, y: 0, width: min(art.size[0] / width, 1), height: min(art.size[1] / height, 1))
+        return layer
     }
 
     /// 移り変わる色は、縦と横の長さが違うと斜めにゆがむので、正方形にして使う

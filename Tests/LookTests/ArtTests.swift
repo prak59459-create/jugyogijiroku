@@ -30,7 +30,7 @@ struct ArtRoom {
                 }
                 return ArtBook.color(hex: hex)
             },
-            tile: { name, tint, scale in image(name).flatMap { ArtTile.color($0, tint: tint, scale: scale) } },
+            tile: { name, tint in image(name).flatMap { ArtTile.tinted($0, tint) } },
             font: { name, size in CTFontCreateWithName((name.isEmpty ? "HiraginoSans-W6" : name) as CFString, size, nil) })
     }
 
@@ -90,7 +90,6 @@ struct ArtMotionTests {
                 holder.backgroundColor = supplies.paint("page")
                 stage.root.transform = CATransform3DMakeScale(scale, scale, 1)
                 holder.addSublayer(stage.root)
-                holder.isGeometryFlipped = true
                 stage.seek(to: time)
                 let layout = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
                 layout.usage = [.renderTarget, .shaderRead]

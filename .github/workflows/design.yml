@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - run: swift build --build-tests --target LookTests 2>&1 | tail -40
+      - run: swift build --build-tests 2>&1 | tail -40
       - run: |
           export ART_OUT="$PWD/art" ART_SHOTS="$(cat design/shots.txt)"
           swift test --filter LookTests 2>&1 | tail -60

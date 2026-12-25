@@ -85,10 +85,12 @@ struct ArtPainter {
             context.addPath(path)
             return context.fillPath(using: rule)
         case .tile(let name, let tint, let scale):
-            guard let color = supplies.tile(name, supplies.paint(tint), scale) else { return }
-            context.setFillColor(color)
+            guard let image = supplies.tile(name, supplies.paint(tint)) else { return }
+            context.saveGState()
             context.addPath(path)
-            return context.fillPath(using: rule)
+            context.clip(using: rule)
+            context.draw(image, in: CGRect(x: 0, y: 0, width: Double(image.width) * scale, height: Double(image.height) * scale), byTiling: true)
+            return context.restoreGState()
         case .linear(_, let list), .radial(_, let list): stops = list
         }
         let colors = stops.map { supplies.paint($0.color) } as CFArray
