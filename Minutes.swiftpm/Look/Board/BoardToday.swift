@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// 黒板の「今日」。右の端に日付を縦に書き、下にチョークを置く。
-struct BoardToday<Notices: View, Lessons: View, Tools: View, Homework: View>: View {
-    var frame: TodayFrame<Notices, Lessons, Tools, Homework>
+struct BoardToday<Badge: View, Notices: View, Lessons: View, Tools: View, Homework: View>: View {
+    var frame: TodayFrame<Badge, Notices, Lessons, Tools, Homework>
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -27,8 +27,8 @@ struct BoardToday<Notices: View, Lessons: View, Tools: View, Homework: View>: Vi
                 frame.tools
             }
             VStack(alignment: .leading, spacing: 22) {
-                frame.homework
                 frame.notices
+                frame.homework
                 BoardDoodle(day: frame.day).frame(maxWidth: 150).frame(maxWidth: .infinity, alignment: .trailing)
             }
             .frame(width: 330)
@@ -52,7 +52,11 @@ struct BoardToday<Notices: View, Lessons: View, Tools: View, Homework: View>: Vi
     private var lessonPart: some View {
         VStack(alignment: .leading, spacing: 14) {
             if typeSize.isAccessibilitySize { LookTitle(frame.day.label, .page) }
-            LookTitle("今日の授業", .page)
+            HStack(alignment: .firstTextBaseline, spacing: 20) {
+                LookTitle("今日の授業", .page)
+                Spacer(minLength: 0)
+                frame.badge
+            }
             frame.lessons
         }
     }
@@ -63,7 +67,7 @@ struct BoardDate: View {
     var day: TodayDay
 
     var body: some View {
-        let rest: String = day.left > 0 ? "のこり" + kanji(day.left) + "時間" : "おつかれさま"
+        let rest: String = day.left > 0 ? "のこり" + kanji(day.left) + "時間" : day.isOver ? "おつかれさま" : "おやすみ"
         HStack(alignment: .top, spacing: 12) {
             VStack(spacing: 20) {
                 VerticalText(text: day.weekday + "曜日", size: 22)
@@ -93,7 +97,7 @@ struct BoardDoodle: View {
     }
 
     private var name: String {
-        if day.left == 0 { return day.minutes < 12 * 60 ? "catSleep" : "plane" }
+        if day.left == 0 { return day.isOver ? "plane" : "catSleep" }
         return day.minutes < 10 * 60 ? "sun" : (12 * 60..<13 * 60 + 30).contains(day.minutes) ? "riceball" : "cat"
     }
 }

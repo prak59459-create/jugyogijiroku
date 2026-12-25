@@ -4,7 +4,7 @@ const require = createRequire(import.meta.url); const { chromium } = require('/o
 const [, , page, out, w = 1180, h = 820, k = 1, wait = 300] = process.argv;
 const root = process.env.ROOT ?? path.dirname(new URL(import.meta.url).pathname);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.png': 'image/png', '.ttf': 'font/ttf', '.css': 'text/css', '.json': 'application/json' };
-const server = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split('?')[0]), f = u.startsWith('/fonts/') ? path.join(process.env.FONTS ?? root, path.basename(u)) : path.join(root, u); fs.readFile(f, (e, b) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' }); r.end(b); }); }).listen(0);
+const server = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split('?')[0]), f = u.startsWith('/fonts/') ? path.join(process.env.FONTS ?? root, path.basename(u)) : u.startsWith('/try/') ? path.join(process.env.TRY ?? root, path.basename(u)) : path.join(root, u); fs.readFile(f, (e, b) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' }); r.end(b); }); }).listen(0);
 await new Promise((d) => server.on('listening', d));
 const browser = await chromium.launch(); const tab = await browser.newPage({ viewport: { width: +w, height: +h }, deviceScaleFactor: +k });
 tab.on('console', (m) => console.log(m.text())); let broken = null; const fail = new Promise((d) => (broken = d));
