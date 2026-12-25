@@ -114,7 +114,8 @@ struct NoteButton: View {
         let isLarge = controlSize == .large || controlSize == .extraLarge
         configuration.label
             .font(Look.shared.font(isLarge ? 20 : 17))
-            .foregroundStyle(isMain ? Paper.onAccent : color ?? Paper.ink)
+            .foregroundStyle(isMain ? Paper.on(color) : color ?? Paper.ink)
+            .environment(\.lookIconColor, isMain ? Paper.on(color) : nil)
             .padding(.horizontal, isLarge ? 22 : 16)
             .frame(minHeight: isLarge ? 52 : 40)
             .background { back }
@@ -142,7 +143,7 @@ struct StitchedLabel: View {
         let light = LinearGradient(stops: [.init(color: .white.opacity(0.14), location: 0), .init(color: .white.opacity(0), location: 0.4), .init(color: .black.opacity(0.14), location: 1)], startPoint: .top, endPoint: .bottom)
         RoundedRectangle(cornerRadius: 9).fill(color)
             .overlay { RoundedRectangle(cornerRadius: 9).fill(light) }
-            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Paper.onAccent.opacity(0.45), style: StrokeStyle(lineWidth: 1.3, lineCap: .round, dash: [5, 4])).padding(4) }
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Paper.on(color).opacity(0.45), style: StrokeStyle(lineWidth: 1.3, lineCap: .round, dash: [5, 4])).padding(4) }
             .shadow(color: .black.opacity(isPressed ? 0.1 : 0.22), radius: isPressed ? 1 : 4, y: isPressed ? 1 : 3)
     }
 }
@@ -162,7 +163,7 @@ struct NoteTitle: View {
             }
     }
 
-    private static func color(_ text: String) -> String {
+    static func color(_ text: String) -> String {
         let names = ["hlB", "hlP", "hlG", "hlO", "hlV"]
         return names[text.unicodeScalars.reduce(0) { $0 + Int($1.value) } % names.count]
     }
@@ -210,7 +211,7 @@ struct NoteCheck: View {
     }
 }
 
-private struct CheckMark: Shape {
+struct CheckMark: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.move(to: CGPoint(x: rect.minX + rect.width * 0.18, y: rect.minY + rect.height * 0.46))
@@ -248,22 +249,25 @@ struct NoteNotice: ViewModifier {
         let turn = dice.shake(0.7), colors = ["hlP", "hlB", "hlG", "hlO", "hlV"]
         return content
             .padding(.bottom, 6)
+            .environment(\.lookSurface, .sticky)
             .background { Sticky(color: Paper.named(colors[abs(seed) % colors.count]), curl: 20) }
             .rotationEffect(.degrees(turn))
     }
 }
 
-/// 画面の下の帯。紙の端に、二重の罫線。
+/// 画面の上か下の帯。ページの側の端に、二重の罫線。
 struct NoteBar: View {
+    var edge: VerticalEdge
+
     var body: some View {
         Paper.card
-            .overlay(alignment: .top) {
+            .overlay(alignment: edge == .bottom ? .top : .bottom) {
                 VStack(spacing: 3) {
-                    Paper.rule.frame(height: 1.5)
-                    Paper.rule.frame(height: 1)
+                    Paper.rule.frame(height: edge == .bottom ? 1.5 : 1)
+                    Paper.rule.frame(height: edge == .bottom ? 1 : 1.5)
                 }
             }
-            .shadow(color: .black.opacity(0.12), radius: 5, y: -2)
+            .shadow(color: .black.opacity(0.12), radius: 5, y: edge == .bottom ? -2 : 2)
     }
 }
 

@@ -67,20 +67,24 @@ public struct RecordingFrame<Header: View, Clock: View, Note: View, Live: View, 
             header
             if isWide {
                 HStack(spacing: 34) {
-                    VStack(spacing: 14) {
-                        clock
-                        note
-                        live
-                    }
+                    VStack(spacing: 14) { sound }
                     controls.frame(width: max(400, (size.width * 0.42).rounded()))
                 }
             } else {
-                clock
-                note
-                live
+                sound
                 controls.frame(height: (size.height * 0.45).rounded())
             }
         }
+    }
+
+    /// 時計と波と、文字になった所
+    @ViewBuilder private var sound: some View {
+        let isBelow = Look.shared.design == .note
+        // 波を書くペンは、下の紙の上にかぶさる
+        clock.zIndex(1)
+        if !isBelow { note }
+        live
+        if isBelow { note }
     }
 
     private var controls: some View {

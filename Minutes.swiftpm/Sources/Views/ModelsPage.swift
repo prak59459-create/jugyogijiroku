@@ -20,9 +20,9 @@ struct ModelsPage: View {
                 }
             } header: {
                 // モデルの名前は、VoiceOver では 1 文字ずつ読まれて分かりにくい
-                Text("文字起こし（\(model.transcriber.model.name)）").accessibilityLabel("文字起こしのモデル")
+                LookCaption("文字起こし（\(model.transcriber.model.name)）").accessibilityLabel("文字起こしのモデル")
             } footer: {
-                Text("モデルを入れると、授業の後の文字起こしが、iPadOS のものからこのモデルに変わります。音声は iPad の外に出ません。前の授業は、「その他」の「文字起こしをやり直す」で作り直せます。もう一度聞く時は、短く区切って聞き、はっきり聞こえた方の文を使います。時間は2倍近くかかります。")
+                Text("モデルを入れると、授業の後の文字起こしが、iPadOS のものからこのモデルに変わります。音声は iPad の外に出ません。前の授業は、「その他」の「文字起こしをやり直す」で作り直せます。もう一度聞く時は、短く区切って聞き、はっきり聞こえた方の文を使います。時間は2倍近くかかります。").lookFoot()
             }
             Section {
                 Picker("モデル", selection: $model.settings.writer) {
@@ -32,20 +32,23 @@ struct ModelsPage: View {
                 ModelTrial(store: model.writer)
                 if model.settings.writer == .lfm3 { Toggle("考えてから書く", isOn: $model.settings.thinks) }
             } header: {
-                Text("議事録")
+                LookCaption("議事録")
             } footer: {
-                switch model.settings.writer {
-                case .bonsai: Text("いちばん正確に書けるモデルです。その分、時間がかかります。")
-                case .lfm3: Text("軽いモデルです。「考えてから書く」と、時間はかかりますが、聞き間違いや締切の日付に強くなります。")
+                Group {
+                    switch model.settings.writer {
+                    case .bonsai: Text("いちばん正確に書けるモデルです。その分、時間がかかります。")
+                    case .lfm3: Text("軽いモデルです。「考えてから書く」と、時間はかかりますが、聞き間違いや締切の日付に強くなります。")
+                    }
                 }
+                .lookFoot()
             }
-            Section("キーボードの辞書と、声を見分けるモデル") { PartsStatus(parts: model.parts) }
+            LookSection("キーボードの辞書と、声を見分けるモデル") { PartsStatus(parts: model.parts) }
         }
         .navigationTitle("端末内の AI のモデル")
     }
 }
 
-/// アプリを初めて開いた時に受け取るファイル（42 MB）の状態
+/// アプリを初めて開いた時に受け取るファイル（53 MB）の状態
 private struct PartsStatus: View {
     var parts: PartStore
 
@@ -56,10 +59,10 @@ private struct PartsStatus: View {
                 Text("受け取っています")
             }
         } else if AppPart.all.allSatisfy({ parts[$0] != nil }) {
-            Label("入っています", systemImage: "checkmark.circle.fill")
+            LookLabel("入っています", icon: "checkmark.circle.fill")
         } else {
             if let problem = parts.problem { Text(problem).foregroundStyle(Paper.record) }
-            Button("受け取る（42 MB）") { parts.fetch() }
+            Button("受け取る（53 MB）") { parts.fetch() }
         }
     }
 }
@@ -71,12 +74,12 @@ private struct ModelCheck: View {
 
     var body: some View {
         if !store.isSuitable {
-            Label(advice, systemImage: "exclamationmark.triangle").foregroundStyle(Paper.named("orange"))
+            LookLabel(advice, icon: "exclamationmark.triangle").foregroundStyle(Paper.named("orange"))
         } else if store.lack > 0 {
-            Label("空き容量が、あと \(DeviceStore.size(store.lack)) 足りません。", systemImage: "exclamationmark.triangle").foregroundStyle(Paper.named("orange"))
+            LookLabel("空き容量が、あと \(DeviceStore.size(store.lack)) 足りません。", icon: "exclamationmark.triangle").foregroundStyle(Paper.named("orange"))
             StepButton(step: .storage)
         } else {
-            Label("この iPad の空き容量、メモリ、GPU で動く見込みです。", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+            LookLabel("この iPad の空き容量、メモリ、GPU で動く見込みです。", icon: "checkmark.circle").lookFaint()
         }
     }
 
@@ -95,10 +98,10 @@ private struct ModelTrial: View {
     var body: some View {
         if store.state == .ready {
             if model.isTired(store) {
-                Label("この iPad では最後まで動かなかったので、使っていません。", systemImage: "exclamationmark.triangle").foregroundStyle(Paper.named("orange"))
+                LookLabel("この iPad では最後まで動かなかったので、使っていません。", icon: "exclamationmark.triangle").foregroundStyle(Paper.named("orange"))
                 StepButton(step: .forgive)
             } else if let run = model.device.record.trial(of: store.model.name) {
-                Label(DeviceStore.summary(run), systemImage: run.end == .done ? "checkmark.circle" : "exclamationmark.triangle").foregroundStyle(.secondary)
+                LookLabel(DeviceStore.summary(run), icon: run.end == .done ? "checkmark.circle" : "exclamationmark.triangle").lookFaint()
             }
             if isTrying {
                 HStack(spacing: 10) {
@@ -145,7 +148,7 @@ struct LocalModelStatus: View {
             ProgressView(value: ratio) { Text("使える形に変えています \(Int(ratio * 100))%（アプリを開いたままにしてください）") }
         case .ready:
             HStack {
-                Label("入っています", systemImage: "checkmark.circle.fill")
+                LookLabel("入っています", icon: "checkmark.circle.fill")
                 Spacer()
                 Button("消す", role: .destructive) { confirmsDelete = true }
             }

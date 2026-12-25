@@ -25,16 +25,16 @@ struct TrimView: View {
                     edge("始まり", $start, in: 0...max(end - 1, 1), from: start)
                     edge("終わり", $end, in: min(start + 1, length - 1)...max(length, 1), from: max(end - 5, start))
                     if let suggestion, suggestion != start...end {
-                        Button("授業の所だけにする（\(Clock.text(suggestion.lowerBound))〜\(Clock.text(suggestion.upperBound))）", systemImage: "wand.and.sparkles") {
+                        IconButton("授業の所だけにする（\(Clock.text(suggestion.lowerBound))〜\(Clock.text(suggestion.upperBound))）", icon: "wand.and.sparkles") {
                             start = suggestion.lowerBound
                             end = suggestion.upperBound
                         }
                     }
                 } footer: {
-                    Text("残るのは \(Clock.text(end - start))、切り取るのは \(Clock.text(length - (end - start))) です。議事録と文字起こしの時刻もそろえます。")
+                    Text("残るのは \(Clock.text(end - start))、切り取るのは \(Clock.text(length - (end - start))) です。議事録と文字起こしの時刻もそろえます。").lookFoot()
                 }
                 Section {
-                    Text(model.backup.place == nil ? "切り取った所は、元に戻せません。" : "切り取る前の録音は、保存先の「ゴミ箱」に30日の間残ります。").foregroundStyle(.secondary)
+                    Text(model.backup.place == nil ? "切り取った所は、元に戻せません。" : "切り取る前の録音は、保存先の「ゴミ箱」に30日の間残ります。").lookFaint()
                 }
             }
             .navigationTitle("始めと終わりを切り取る")
@@ -66,7 +66,7 @@ struct TrimView: View {
             Text(name)
             Slider(value: value, in: range) { Text(name) }
             Text(Clock.text(value.wrappedValue)).monospacedDigit()
-            Button("\(name)を聞く", systemImage: "play.circle") { model.play(id, from: time) }.labelStyle(.iconOnly).buttonStyle(.borderless).font(.title2)
+            IconButton("\(name)を聞く", icon: "play.circle") { model.play(id, from: time) }.labelStyle(.iconOnly).buttonStyle(.borderless).font(.look(.title2))
         }
     }
 

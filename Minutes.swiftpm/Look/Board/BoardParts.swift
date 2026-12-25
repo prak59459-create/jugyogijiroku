@@ -107,6 +107,7 @@ struct BoardButton: View {
         configuration.label
             .font(Look.shared.font(isLarge ? 20 : 17))
             .foregroundStyle(ink)
+            .environment(\.lookIconColor, isMain ? ink : nil)
             .padding(.horizontal, isLarge ? 22 : 16)
             .frame(minHeight: isLarge ? 50 : 38)
             .background { back }
@@ -118,7 +119,7 @@ struct BoardButton: View {
 
     private var ink: Color {
         if surface == .paper { return isMain ? .white : color ?? Paper.named("paperAccent") }
-        return isMain ? Paper.onAccent : color ?? Paper.ink
+        return isMain ? Paper.on(color) : color ?? Paper.ink
     }
 
     @ViewBuilder private var back: some View {

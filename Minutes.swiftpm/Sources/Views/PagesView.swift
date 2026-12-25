@@ -91,7 +91,7 @@ private final class PageController: UIViewController {
         pages[screen] = page
         guard page !== current else { return }
         // 前のページの写真を残しておき、その上で次のページを見せる
-        let picture = current?.view.snapshotView(afterScreenUpdates: false), order = AppModel.Screen.allCases
+        let picture = current.flatMap { PageTurn.photograph($0.view) }, order = AppModel.Screen.allCases
         let isForward = (order.firstIndex(of: screen) ?? 0) > (order.firstIndex(of: shown) ?? 0)
         shown = screen
         if let current {

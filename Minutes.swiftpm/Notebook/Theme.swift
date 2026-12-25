@@ -159,8 +159,8 @@ public struct Notice<Actions: View>: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            LookLabel(title, icon: icon).font(.headline)
-            if !message.isEmpty { Text(message).font(.subheadline).foregroundStyle(.secondary) }
+            LookLabel(title, icon: icon).font(Look.shared.font(18, relativeTo: .headline))
+            if !message.isEmpty { Text(message).font(.look(.subheadline)).lookFaint() }
             WrapLayout { actions }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -231,22 +231,18 @@ public struct ActivityLabel: View {
     }
 
     public var body: some View {
-        if let ratio = activity.ratio {
-            ProgressView(value: ratio) { label }
-        } else {
-            HStack(spacing: 10) {
-                ProgressView()
-                label
-            }
+        HStack(spacing: 14) {
+            LookWriting().frame(width: 92, height: 44)
+            if let ratio = activity.ratio { ProgressView(value: ratio) { label } } else { label }
         }
     }
 
     private var label: some View {
         HStack(spacing: 12) {
             Text(activity.label)
-            if let left = activity.left { Text(left).foregroundStyle(.secondary) }
+            if let left = activity.left { Text(left).lookFaint() }
         }
-        .font(.subheadline)
+        .font(.look(.subheadline))
     }
 }
 

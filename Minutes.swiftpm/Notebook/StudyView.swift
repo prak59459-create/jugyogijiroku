@@ -15,13 +15,13 @@ public struct StudyView: View {
         let today = Day(), cards = model.readableCards
         let due = model.cardsForToday(today), wrong = cards.filter(\.isWrong)
         NavigationStack {
-            List {
+            LookList {
                 Section {
                     NavigationLink { ReviewSession(cards: due) } label: {
                         LabeledContent("今日の復習", value: "\(due.count)枚")
                     }
                     .disabled(due.isEmpty)
-                    NavigationLink { QuizSetup() } label: { Label("4択の小テスト", systemImage: "list.bullet.rectangle") }
+                    NavigationLink { QuizSetup() } label: { LookLabel("4択の小テスト", icon: "list.bullet.rectangle") }
                         .disabled(cards.count < 4)
                     NavigationLink { ReviewSession(cards: wrong) } label: {
                         LabeledContent("間違えた問題だけ", value: "\(wrong.count)枚")
@@ -29,29 +29,29 @@ public struct StudyView: View {
                     .disabled(wrong.isEmpty)
                     Stepper("新しいカードは1日\(model.settings.newCards)枚まで", value: $model.settings.newCards, in: 5...100, step: 5)
                 } header: {
-                    Text("覚える")
+                    LookCaption("覚える")
                 } footer: {
                     Text(cards.isEmpty
                         ? "議事録の重要語句と質疑応答から、一問一答のカードを作ります。議事録ができると、ここに並びます。"
-                        : "間違えたカードほど早く、覚えたカードほど後に、また出します。")
+                        : "間違えたカードほど早く、覚えたカードほど後に、また出します。").lookFoot()
                 }
-                Section("調べる") {
-                    NavigationLink { WordBookPage() } label: { Label("英単語帳", systemImage: "character.book.closed") }
-                    NavigationLink { AskAllPage() } label: { Label("全部の授業に聞く", systemImage: "questionmark.bubble") }
-                    NavigationLink { EmphasisPage() } label: { Label("テストに出る所", systemImage: "exclamationmark.bubble") }
+                LookSection("調べる") {
+                    NavigationLink { WordBookPage() } label: { LookLabel("英単語帳", icon: "character.book.closed") }
+                    NavigationLink { AskAllPage() } label: { LookLabel("全部の授業に聞く", icon: "questionmark.bubble") }
+                    NavigationLink { EmphasisPage() } label: { LookLabel("テストに出る所", icon: "exclamationmark.bubble") }
                 }
-                Section("テスト") {
-                    NavigationLink { ExamPrepPage() } label: { Label("テスト対策と勉強の計画", systemImage: "calendar.badge.clock") }
+                LookSection("テスト") {
+                    NavigationLink { ExamPrepPage() } label: { LookLabel("テスト対策と勉強の計画", icon: "calendar.badge.clock") }
                     ForEach(model.study.data.plans.filter { $0.exam >= today }) { plan in PlanRow(plan: plan, today: today) }
                 }
-                Section("ふりかえる") {
-                    NavigationLink { NewspaperPage() } label: { Label("授業新聞", systemImage: "newspaper") }
-                    NavigationLink { WordRankingPage() } label: { Label("よく出た言葉", systemImage: "chart.bar.xaxis") }
-                    NavigationLink { StreakPage() } label: { Label("続いた日数", systemImage: "flame") }
-                    NavigationLink { TermPage() } label: { Label("学期のふりかえり", systemImage: "flag.checkered") }
+                LookSection("ふりかえる") {
+                    NavigationLink { NewspaperPage() } label: { LookLabel("授業新聞", icon: "newspaper") }
+                    NavigationLink { WordRankingPage() } label: { LookLabel("よく出た言葉", icon: "chart.bar.xaxis") }
+                    NavigationLink { StreakPage() } label: { LookLabel("続いた日数", icon: "flame") }
+                    NavigationLink { TermPage() } label: { LookLabel("学期のふりかえり", icon: "flag.checkered") }
                 }
                 if !model.study.data.results.isEmpty {
-                    Section("苦手な科目") { AccuracyChart(results: model.study.data.results).frame(height: 220) }
+                    LookSection("苦手な科目") { AccuracyChart(results: model.study.data.results).frame(height: 220) }
                 }
             }
             .navigationTitle("勉強")
@@ -78,18 +78,18 @@ struct ReviewSession: View {
         VStack(spacing: 24) {
             if index < cards.count {
                 let card = cards[index]
-                Text("\(index + 1) / \(cards.count)").foregroundStyle(.secondary)
-                Text(card.front).font(.title.bold()).multilineTextAlignment(.center).accessibilityIdentifier("question")
+                Text("\(index + 1) / \(cards.count)").lookFaint()
+                Text(card.front).font(.look(.title).bold()).multilineTextAlignment(.center).accessibilityIdentifier("question")
                 if writes {
-                    TextField("答えを書く", text: $answer, axis: .vertical).lineLimit(2...6).textFieldStyle(.roundedBorder)
+                    TextField("答えを書く", text: $answer, axis: .vertical).lineLimit(2...6).lookField()
                     Button("AI に見てもらう") { grade(card) }.buttonStyle(.look).disabled(answer.isEmpty || isGrading)
                     if isGrading { ProgressView() }
-                    if let feedback { Text(feedback).padding(12).background(Paper.card, in: .rect(cornerRadius: 10)) }
+                    if let feedback { Text(feedback).lookNotice(seed: 4) }
                 }
                 if shows {
-                    Text(card.back).font(.title2).multilineTextAlignment(.center).padding().background(Paper.card, in: .rect(cornerRadius: 12))
+                    Text(card.back).font(.look(.title2)).multilineTextAlignment(.center).padding(24).frame(minWidth: 320).lookCard(seed: 12)
                     if let time = card.time {
-                        Button("授業のこの所を聞く", systemImage: "play.circle") { model.play(card.minutesId, from: time) }
+                        IconButton("授業のこの所を聞く", icon: "play.circle") { model.play(card.minutesId, from: time) }
                     }
                     HStack(spacing: 12) {
                         ForEach(Card.Grade.allCases, id: \.self) { grade in button(card, grade) }
@@ -192,8 +192,8 @@ private struct QuizSession: View {
                 LookEmpty("問題を作れません", systemImage: "list.bullet.rectangle", description: Text("同じ科目のカードが 4 枚より多く要ります。"))
             } else if index < questions.count {
                 let question = questions[index]
-                Text("\(index + 1) / \(questions.count)").foregroundStyle(.secondary)
-                Text(question.card.front).font(.title2.bold()).multilineTextAlignment(.center).accessibilityIdentifier("question")
+                Text("\(index + 1) / \(questions.count)").lookFaint()
+                Text(question.card.front).font(.look(.title2).bold()).multilineTextAlignment(.center).accessibilityIdentifier("question")
                 ForEach(question.choices, id: \.self) { choice in
                     ChoiceButton(text: choice, verdict: verdict(choice, question)) { choose(choice, question) }
                 }
@@ -265,7 +265,7 @@ private struct ChoiceButton: View {
     private var ink: Color {
         switch verdict {
         case .right, .wrong: .white
-        case .other: .secondary
+        case .other: Paper.faint
         case nil: Paper.accent
         }
     }
@@ -286,13 +286,13 @@ private struct WordBookPage: View {
 
     var body: some View {
         let words = model.readableCards.filter(\.isEnglish).sorted { $0.front.lowercased() < $1.front.lowercased() }
-        List(words) { card in
+        LookList(words) { card in
             HStack(alignment: .firstTextBaseline) {
-                Text(card.front).font(.headline)
+                Text(card.front).font(.look(.headline))
                 Spacer()
-                Text(card.back).foregroundStyle(.secondary)
+                Text(card.back).lookFaint()
                 if let time = card.time {
-                    Button("例文を聞く", systemImage: "play.circle") { model.play(card.minutesId, from: time) }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                    IconButton("例文を聞く", icon: "play.circle") { model.play(card.minutesId, from: time) }.labelStyle(.iconOnly).buttonStyle(.borderless)
                 }
             }
         }
@@ -317,14 +317,14 @@ private struct AskAllPage: View {
         LookForm {
             Section {
                 TextField("例: 先週の理科の宿題は何だった？", text: $question, axis: .vertical)
-                Button("聞く", systemImage: "paperplane") { ask() }.disabled(question.trimmingCharacters(in: .whitespaces).isEmpty || isAsking)
+                IconButton("聞く", icon: "paperplane") { ask() }.disabled(question.trimmingCharacters(in: .whitespaces).isEmpty || isAsking)
                 if isAsking { ProgressView() }
             } footer: {
-                Text("言葉が多く出てくる授業を 5 つまで選び、その記録だけを AI に読ませます。")
+                Text("言葉が多く出てくる授業を 5 つまで選び、その記録だけを AI に読ませます。").lookFoot()
             }
             if let answer {
-                Section("答え") { Text(answer).textSelection(.enabled) }
-                Section("読ませた授業") { ForEach(sources, id: \.self) { Text($0) } }
+                LookSection("答え") { Text(answer).textSelection(.enabled) }
+                LookSection("読ませた授業") { ForEach(sources, id: \.self) { Text($0) } }
             }
         }
         .navigationTitle("全部の授業に聞く")
@@ -368,12 +368,12 @@ private struct ExamPrepPage: View {
                 DatePicker("テストの日", selection: $exam, displayedComponents: .date)
                 DatePicker("範囲の始まり", selection: $from, displayedComponents: .date)
             }
-            Section("範囲の授業（\(lessons.count)）") {
+            LookSection("範囲の授業（\(lessons.count)）") {
                 ForEach(lessons) { minutes in
                     Button("\(minutes.date.label) \(minutes.title)") { model.open(minutes.id) }
                 }
             }
-            Section("覚えること（\(cards.count)）") {
+            LookSection("覚えること（\(cards.count)）") {
                 NavigationLink("範囲のカードで復習する") { ReviewSession(cards: cards) }.disabled(cards.isEmpty)
                 NavigationLink("範囲で 4 択の小テスト") {
                     QuizSession(cards: cards, pool: model.readableCards, subject: subject)
@@ -382,13 +382,13 @@ private struct ExamPrepPage: View {
                 ForEach(cards.prefix(30)) { card in LabeledContent(card.front, value: card.back) }
             }
             Section {
-                Button("テストまでの計画を作る", systemImage: "calendar.badge.plus") {
+                IconButton("テストまでの計画を作る", icon: "calendar.badge.plus") {
                     let plan = StudyPlanner.plan(subject: subject, exam: Day(exam), from: Day(), minutes: lessons)
                     model.attempt { try model.study.change { $0.plans.append(plan) } }
                 }
                 .disabled(lessons.isEmpty || Day().days(until: Day(exam)) < 1)
             } footer: {
-                Text("テストの前の日までに、範囲の授業を 1 日ずつ割り振り、前の日に全体を見直します。「勉強」と「今日」に出ます。")
+                Text("テストの前の日までに、範囲の授業を 1 日ずつ割り振り、前の日に全体を見直します。「勉強」と「今日」に出ます。").lookFoot()
             }
         }
         .navigationTitle("テスト対策")
@@ -405,7 +405,7 @@ private struct PlanRow: View {
     var body: some View {
         let step = plan.steps.firstIndex { $0.day == today }
         VStack(alignment: .leading, spacing: 6) {
-            Text("\(plan.subject)のテスト（\(plan.exam.label)）まで、あと\(today.days(until: plan.exam))日").font(.headline)
+            Text("\(plan.subject)のテスト（\(plan.exam.label)）まで、あと\(today.days(until: plan.exam))日").font(.look(.headline))
             if let step {
                 ForEach(plan.steps[step].minutes, id: \.self) { id in
                     Button(model.library.minutes[id].map { model.title(of: $0) } ?? "議事録") { model.open(id) }
@@ -416,7 +416,7 @@ private struct PlanRow: View {
                     } }
                 }))
             } else {
-                Text("今日の分はありません。").foregroundStyle(.secondary)
+                Text("今日の分はありません。").lookFaint()
             }
         }
         .swipeActions {
@@ -432,7 +432,7 @@ private struct AccuracyChart: View {
     var body: some View {
         Chart(Quiz.accuracy(results)) { item in
             BarMark(x: .value("正しく答えた割合", item.ratio * 100), y: .value("科目", item.subject))
-                .annotation(position: .trailing) { Text("\(Int(item.ratio * 100))%").font(.caption) }
+                .annotation(position: .trailing) { Text("\(Int(item.ratio * 100))%").font(.look(.caption)) }
         }
         .chartXScale(domain: 0...100)
         .accessibilityLabel("科目ごとの正しく答えた割合")
@@ -453,16 +453,16 @@ struct AskSheet: View {
             LookForm {
                 ForEach(Array(talk.enumerated()), id: \.offset) { _, turn in
                     Section {
-                        Text(turn.question).font(.headline)
+                        Text(turn.question).font(.look(.headline))
                         Text(turn.answer).textSelection(.enabled)
                     }
                 }
                 Section {
                     TextField("質問を書く", text: $question, axis: .vertical)
-                    Button("聞く", systemImage: "paperplane") { ask() }.disabled(question.trimmingCharacters(in: .whitespaces).isEmpty || isAsking)
+                    IconButton("聞く", icon: "paperplane") { ask() }.disabled(question.trimmingCharacters(in: .whitespaces).isEmpty || isAsking)
                     if isAsking { ProgressView() }
                 } footer: {
-                    Text("この授業の議事録と文字起こしだけを読んで答えます。")
+                    Text("この授業の議事録と文字起こしだけを読んで答えます。").lookFoot()
                 }
             }
             .navigationTitle("この授業に質問する")
@@ -498,8 +498,8 @@ struct ExplainSheet: View {
     var body: some View {
         NavigationStack {
             LookForm {
-                Section("議事録の行") { Text(NoteLine(line).plain) }
-                Section(easier ? "やさしく言いかえると" : "くわしく説明すると") {
+                LookSection("議事録の行") { Text(NoteLine(line).plain) }
+                LookSection(easier ? "やさしく言いかえると" : "くわしく説明すると") {
                     if let answer { Text(answer).textSelection(.enabled) } else { ProgressView() }
                 }
             }

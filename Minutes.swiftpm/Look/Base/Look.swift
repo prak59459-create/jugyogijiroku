@@ -27,6 +27,8 @@ public final class Look {
     public var isResting = false
     /// 設定で、動きを止めている
     public var isStill = false
+    /// 本文も、デザインの字体で書く
+    public var writesText = true
     /// 開いた時のロゴを見せている間
     public internal(set) var isOpening = false
     /// 試験で、画面を画像にしている
@@ -66,6 +68,7 @@ public final class Look {
     /// 受け取った字体のファイルを使えるようにする
     public func add(font file: URL) {
         guard CTFontManagerRegisterFontsForURL(file as CFURL, .process, nil) else { return }
+        Look.known = [:]
         fontCount += 1
         ArtShelf.forget()
     }
@@ -74,7 +77,7 @@ public final class Look {
     public func font(_ size: CGFloat, relativeTo style: Font.TextStyle = .body, of design: Design? = nil) -> Font {
         _ = fontCount
         let design = design ?? self.design
-        guard Look.has(design.fontName) else { return Font.system(size: size, weight: .bold, design: design == .stars || design == .ink ? .serif : .rounded) }
+        guard Look.has(design.fontName) else { return Font.system(size: size, weight: .bold, design: design.plainDesign == .serif ? .serif : .rounded) }
         return Font.custom(design.fontName, size: size, relativeTo: style)
     }
 
@@ -85,8 +88,14 @@ public final class Look {
     }
     #endif
 
+    /// 調べ終わった字体
+    private static var known: [String: Bool] = [:]
+
     static func has(_ font: String) -> Bool {
-        CTFontCopyPostScriptName(CTFontCreateWithName(font as CFString, 12, nil)) as String == font
+        if let answer = known[font] { return answer }
+        let answer = CTFontCopyPostScriptName(CTFontCreateWithName(font as CFString, 12, nil)) as String == font
+        known[font] = answer
+        return answer
     }
 
     // MARK: 絵の材料
@@ -135,9 +144,16 @@ struct Palette: Sendable {
     subscript(name: String) -> Color { Color(cgColor: cg(name)) }
 
     /// 地の色が濃い
-    var isDark: Bool {
-        let parts = cg("page").components ?? [1, 1, 1]
-        return 0.299 * parts[0] + 0.587 * parts[1] + 0.114 * parts[2] < 0.5
+    var isDark: Bool { light(of: "page") < 0.22 }
+
+    /// 目に見える明るさ（0 から 1）。字との濃さの差を計るのに使う。
+    func light(of name: String) -> Double {
+        let parts = (cg(name).components ?? [1, 1, 1]).prefix(3).map { part -> Double in
+            let value = Double(part)
+            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        guard parts.count == 3 else { return 1 }
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
     }
 }
 
@@ -170,4 +186,9 @@ public enum Paper {
 
     /// 科目の色など、名前で選ぶ色
     public static func named(_ name: String) -> Color { Look.shared.palette[name] }
+
+    /// その色で塗った上に載せる字。読みやすい方の、白か黒。
+    public static func over(_ name: String) -> Color {
+        Look.shared.palette.light(of: name) > 0.2 ? Color(red: 0.09, green: 0.11, blue: 0.13) : .white
+    }
 }

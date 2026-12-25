@@ -40,7 +40,7 @@ struct NoteToday<Badge: View, Notices: View, Lessons: View, Tools: View, Homewor
             head.frame(height: 122).overlay(alignment: .topTrailing) { NoteStamp(day: frame.day, size: 122).padding(.trailing, 2) }
                 .background(alignment: .bottom) { NoteDoubleRule() }
             VStack(alignment: .leading, spacing: 18) { frame.notices }.padding(.leading, NoteToday.start).padding(.top, 16)
-            frame.lessons.padding(.top, 2)
+            frame.lessons.padding(.top, 12)
             VStack(alignment: .leading, spacing: 26) {
                 frame.tools
                 memo
@@ -78,6 +78,7 @@ struct NoteToday<Badge: View, Notices: View, Lessons: View, Tools: View, Homewor
 
     private var memo: some View {
         frame.homework
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 20)
             .background {
                 MemoSheet().fill(Paper.card)

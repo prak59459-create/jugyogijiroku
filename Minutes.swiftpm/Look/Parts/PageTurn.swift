@@ -5,14 +5,61 @@ import UIKit
 /// ページの切り替え。前のページの写真の上に新しいページを置き、デザインごとのやり方で見せる。
 @MainActor
 public enum PageTurn {
-    /// old は前のページの写真で、終わったら外す。forward は、右のページへ進む時。
+    /// 前の切り替えが終わる前に次へ移った時に、片付けるもの
+    private static var leftovers: [UIView] = []
+
+    /// 今のページを写す。動かさない時は、写さない。
+    public static func photograph(_ page: UIView) -> UIView? {
+        guard Look.shared.moves, page.bounds.width > 0, page.window != nil else { return nil }
+        switch Look.shared.design {
+        case .note: return picture(of: page).map { UIImageView(image: $0) }
+        default: return page.snapshotView(afterScreenUpdates: false)
+        }
+    }
+
+    /// old は前のページの写真で、page の下に置いてある。終わったら外す。forward は、右のページへ進む時。
     public static func run(to page: UIView, over old: UIView, forward: Bool) {
-        guard Look.shared.moves, page.bounds.width > 0 else { return old.removeFromSuperview() }
+        for view in leftovers { view.removeFromSuperview() }
+        leftovers = [old]
+        guard let place = page.superview else { return }
         switch Look.shared.design {
         case .board: wipe(page, old, forward: forward)
+        case .note: turn(page, old, on: place, forward: forward)
         default:
             page.alpha = 0
             UIView.animate(withDuration: 0.2) { page.alpha = 1 } completion: { _ in old.removeFromSuperview() }
+        }
+    }
+
+    /// 地の色の上に写した 1 枚
+    private static func picture(of page: UIView) -> UIImage? {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = min(page.traitCollection.displayScale, 2)
+        format.opaque = true
+        let color = Look.shared.palette.cg("page")
+        return UIGraphicsImageRenderer(bounds: page.bounds, format: format).image { context in
+            context.cgContext.setFillColor(color)
+            context.fill(page.bounds)
+            page.drawHierarchy(in: page.bounds, afterScreenUpdates: false)
+        }
+    }
+
+    /// 進む時は前のページを左へめくり、戻る時は左から次のページをかぶせる
+    private static func turn(_ page: UIView, _ old: UIView, on place: UIView, forward: Bool) {
+        if forward {
+            guard let image = (old as? UIImageView)?.image?.cgImage else { return old.removeFromSuperview() }
+            old.removeFromSuperview()
+            leftovers = [NoteTurn.run(image, on: place, isLeaving: true) {}]
+            return
+        }
+        // 戻る時は、次のページを写せるように、前のページの下で一度描かせる
+        place.bringSubviewToFront(old)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak page, weak place, weak old] in
+            guard let page, let place, let old, page.superview === place, old.superview === place, let image = picture(of: page)?.cgImage else {
+                old?.removeFromSuperview()
+                return
+            }
+            leftovers = [old, NoteTurn.run(image, on: place, isLeaving: false) { old.removeFromSuperview() }]
         }
     }
 

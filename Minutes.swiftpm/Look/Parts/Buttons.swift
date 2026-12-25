@@ -10,6 +10,11 @@ public struct LookButtonStyle: ButtonStyle {
     }
 }
 
+extension Paper {
+    /// 塗りつぶしたボタンの上に載せる字と絵の色
+    static func on(_ color: Color?) -> Color { color == Paper.record ? Paper.onRecord : Paper.onAccent }
+}
+
 private struct LookButton: View {
     var configuration: ButtonStyleConfiguration
     var isMain: Bool

@@ -64,9 +64,7 @@ struct TranscriptView: View {
     }
 
     private func heading(_ topic: Topic) -> some View {
-        Text(topic.title).font(.title3.bold()).foregroundStyle(Paper.ink)
-            .padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 6)
-            .accessibilityAddTraits(.isHeader)
+        LookHeading(topic.title).padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 6)
     }
 
     // MARK: 上の行
@@ -74,16 +72,16 @@ struct TranscriptView: View {
     @ViewBuilder private func header(isLive: Bool, voices: [Int], asides: Int, topics: [Topic], reader: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if isLive {
-                Text("文字にした所から出しています。").foregroundStyle(.secondary)
+                Text("文字にした所から出しています。").lookFaint()
             } else if transcript?.complete == false {
-                Text("録音中の途中結果です。").foregroundStyle(.secondary)
+                Text("録音中の途中結果です。").lookFaint()
             }
             WrapLayout { tools(asides: asides, topics: topics, reader: reader) }
-                .font(.subheadline)
+                .font(.look(.subheadline))
             if !voices.isEmpty {
                 let students = voices.filter { $0 > 0 }.count
                 Text(students == 0 ? "声は、先生だけでした。" : "声で、先生と生徒\(students)人に分けました。違う時は、「先生」や「生徒」に触ると直せます。")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.look(.footnote)).lookFaint()
             }
         }
         .padding(.horizontal, 16).padding(.bottom, 8)
@@ -129,12 +127,12 @@ struct TranscriptView: View {
                 if !marks.isEmpty || utterance.original != nil {
                     HStack(spacing: 8) {
                         ForEach(marks, id: \.self) { MarkLabel(kind: $0) }
-                        if utterance.original != nil { Label("直した", systemImage: "wand.and.sparkles").font(.caption).foregroundStyle(.secondary) }
+                        if utterance.original != nil { LookLabel("直した", icon: "wand.and.sparkles").font(.look(.caption)).lookFaint() }
                     }
                 }
                 textButton(utterance)
                 if let other = utterance.other {
-                    Text("もう 1 つの聞き方: \(other)").font(.subheadline).foregroundStyle(Paper.named("orange"))
+                    Text("もう 1 つの聞き方: \(other)").font(.look(.subheadline)).foregroundStyle(Paper.named("orange"))
                 }
             }
             Spacer(minLength: 0)
@@ -160,7 +158,7 @@ struct TranscriptView: View {
     }
 
     private func textButton(_ utterance: Utterance) -> some View {
-        let ink: Color = utterance.aside == true ? Color.secondary : Paper.ink
+        let ink: Color = utterance.aside == true ? Paper.faint : Paper.ink
         return Button { editing = utterance } label: {
             Text(styled(utterance)).foregroundStyle(ink).multilineTextAlignment(.leading).padding(.vertical, 7).contentShape(.rect)
         }
@@ -304,7 +302,7 @@ struct TranscriptView: View {
     @ViewBuilder private var learnedBar: some View {
         if let learned {
             HStack(spacing: 12) {
-                Label("辞書に覚えました: \(learned.words.joined(separator: "、"))", systemImage: "character.book.closed")
+                LookLabel("辞書に覚えました: " + learned.words.joined(separator: "、"), icon: "character.book.closed")
                 Spacer(minLength: 0)
                 Button("取り消す") {
                     model.settings.glossary = learned.before
@@ -313,9 +311,9 @@ struct TranscriptView: View {
                 .buttonStyle(.look)
                 Button("閉じる") { self.learned = nil }.buttonStyle(.look)
             }
-            .font(.subheadline)
+            .font(.look(.subheadline))
             .padding(.horizontal, 20).padding(.vertical, 10)
-            .background(.bar)
+            .lookBar()
         }
     }
 }
@@ -334,19 +332,19 @@ private struct UtteranceEditor: View {
             LookForm {
                 Section {
                     TextField("文", text: $text, axis: .vertical).lineLimit(3...10)
-                    Button("この所を聞く", systemImage: "play.circle") { model.play(id, from: max(utterance.start - 1, 0)) }
+                    IconButton("この所を聞く", icon: "play.circle") { model.play(id, from: max(utterance.start - 1, 0)) }
                 }
                 if let doubts = utterance.doubts, !doubts.isEmpty {
-                    Section("聞き取りに自信がない言葉") { Text(doubts.joined(separator: "、")).foregroundStyle(Paper.named("orange")) }
+                    LookSection("聞き取りに自信がない言葉") { Text(doubts.joined(separator: "、")).foregroundStyle(Paper.named("orange")) }
                 }
                 if let other = utterance.other {
-                    Section("もう 1 つの聞き方") {
+                    LookSection("もう 1 つの聞き方") {
                         Text(other)
                         Button("こちらにする") { text = other }
                     }
                 }
                 if let original = utterance.original {
-                    Section("直す前の文") {
+                    LookSection("直す前の文") {
                         Text(original)
                         Button("元に戻す") { text = original }
                     }
@@ -354,7 +352,7 @@ private struct UtteranceEditor: View {
                 Section {
                     EmptyView()
                 } footer: {
-                    Text("直した専門用語は、辞書に覚えて、次から同じ間違いを直します。")
+                    Text("直した専門用語は、辞書に覚えて、次から同じ間違いを直します。").lookFoot()
                 }
             }
             .navigationTitle("\(Clock.text(utterance.start)) の発言を直す")
@@ -380,10 +378,7 @@ struct MarkLabel: View {
     var kind: Mark.Kind
 
     var body: some View {
-        Label(kind.label, systemImage: kind.icon)
-            .font(.caption.bold()).foregroundStyle(.white)
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(kind.color, in: .capsule)
+        LookTag(kind.label, icon: kind.icon, color: kind.rawValue)
     }
 }
 

@@ -101,10 +101,7 @@ private struct MinutesDetail: View {
     }
 
     private func pagePicker(_ page: Page) -> some View {
-        Picker("表示", selection: Binding(get: { page }, set: { chosenPage = $0 })) {
-            ForEach(Page.allCases, id: \.self) { Text($0.rawValue) }
-        }
-        .pickerStyle(.segmented)
+        LookSegments(label: "表示", choices: Page.allCases.map { ($0, $0.rawValue) }, selection: Binding(get: { page }, set: { chosenPage = $0 }))
     }
 
     private var favoriteButton: some View {
@@ -177,15 +174,15 @@ private struct MinutesDetail: View {
                 ProgressView()
                 Text(label)
             }
-            .font(.subheadline).padding(12).frame(maxWidth: .infinity).background(.bar)
+            .font(.look(.subheadline)).padding(12).frame(maxWidth: .infinity).lookBar(.top)
         } else if let activity = model.processor.activity, activity.lessonID == id {
-            ActivityLabel(activity: activity).padding(12).frame(maxWidth: .infinity).background(.bar)
+            ActivityLabel(activity: activity).padding(12).frame(maxWidth: .infinity).lookBar(.top)
         } else if model.library.minutes[id] != nil, let failure = model.lessons.lessons[id]?.failure {
             HStack(spacing: 12) {
-                Label(failure, systemImage: "exclamationmark.triangle")
+                LookLabel(failure, icon: "exclamationmark.triangle")
                 FailureButtons(id: id)
             }
-            .font(.subheadline).padding(12).frame(maxWidth: .infinity).background(.bar)
+            .font(.look(.subheadline)).padding(12).frame(maxWidth: .infinity).lookBar(.top)
         }
     }
 
@@ -276,8 +273,8 @@ private struct Unwritten: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let lesson = model.lessons.lessons[id]
-        LookEmpty("議事録はまだありません", systemImage: "waveform", description: Text(model.status(of: id) ?? "")) {
+        let lesson = model.lessons.lessons[id], isWorking = model.processor.activity?.lessonID == id
+        LookEmpty("議事録はまだありません", systemImage: "waveform", description: Text(model.status(of: id) ?? ""), isWorking: isWorking) {
             if lesson?.failure != nil {
                 HStack(spacing: 12) { FailureButtons(id: id) }
             } else if lesson?.stage == .recorded {
@@ -301,17 +298,17 @@ struct PlayerBar: View {
             Button {
                 if isLoaded, player.isPlaying { player.pause() } else { model.play(id) }
             } label: {
-                Image(systemName: isLoaded && player.isPlaying ? "pause.fill" : "play.fill").font(.title2).padding(8).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+                LookIcon(isLoaded && player.isPlaying ? "pause.fill" : "play.fill")
             }
+            .buttonStyle(LookRoundStyle())
             .accessibilityLabel(isLoaded && player.isPlaying ? "止める" : "再生")
             Text(Clock.text(isLoaded ? player.time : 0)).monospacedDigit()
-            Slider(
+            LookSlider(
                 value: Binding(get: { isLoaded ? player.time : 0 }, set: { isLoaded ? player.seek(to: $0) : model.play(id, from: $0) }),
-                in: 0...max(duration, 1))
-                .accessibilityLabel("再生位置")
+                in: 0...max(duration, 1), label: "再生位置")
             Text(Clock.text(duration)).monospacedDigit()
             Toggle(isOn: Binding(get: { player.isClear }, set: { player.isClear = $0 })) {
-                Label("声を聞きやすくする", systemImage: "person.wave.2").labelStyle(.iconOnly).frame(minWidth: 36, minHeight: 36)
+                LookLabel("声を聞きやすくする", icon: "person.wave.2").labelStyle(.iconOnly).frame(minWidth: 36, minHeight: 36)
             }
             .toggleStyle(.button)
             .accessibilityHint("雑音を弱め、小さい声を大きくします")
@@ -322,8 +319,9 @@ struct PlayerBar: View {
             }
         }
         .disabled(model.recorder.isActive || model.editor.working[id] != nil)
-        .padding(.horizontal, 20).padding(.vertical, 4)
-        .background(.bar)
+        .font(.look(.body))
+        .padding(.horizontal, 20).padding(.vertical, 6)
+        .lookBar()
     }
 }
 
@@ -349,9 +347,9 @@ private struct MinutesEditor: View {
                     TextEditor(text: $item.body).font(.body.monospaced()).frame(minHeight: 420)
                 } header: {
                     HStack {
-                        Text("本文（Markdown）")
+                        LookCaption("本文（Markdown）")
                         Spacer()
-                        Button("表を入れる", systemImage: "tablecells") { makesTable = true }.textCase(nil)
+                        IconButton("表を入れる", icon: "tablecells") { makesTable = true }.textCase(nil)
                     }
                 }
             }

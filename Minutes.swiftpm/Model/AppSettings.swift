@@ -164,6 +164,8 @@ public struct AppSettings: Codable, Equatable {
     public var tone = Tone.auto
     /// 絵や、ページの切り替えを動かす
     public var movesLook = true
+    /// 議事録などの本文も、デザインの字体で書く
+    public var writesText = true
     /// 開いた時に、ロゴの動きを見せる
     public var showsOpening = true
 
@@ -222,6 +224,7 @@ extension AppSettings {
         try read(.design, &design)
         try read(.tone, &tone)
         try read(.movesLook, &movesLook)
+        try read(.writesText, &writesText)
         try read(.showsOpening, &showsOpening)
         serverURL = try fields.decodeIfPresent(URL.self, forKey: .serverURL)
         deviceID = try fields.decodeIfPresent(String.self, forKey: .deviceID)
@@ -276,6 +279,7 @@ extension AppSettings {
         take(\.design)
         take(\.tone)
         take(\.movesLook)
+        take(\.writesText)
         take(\.showsOpening)
         take(\.serverURL)
     }

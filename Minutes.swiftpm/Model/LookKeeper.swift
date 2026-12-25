@@ -36,6 +36,7 @@ final class LookKeeper {
     func update() {
         let look = Look.shared, settings = model.settings
         look.isStill = !settings.movesLook
+        look.writesText = settings.writesText
         look.reducesMotion = UIAccessibility.isReduceMotionEnabled
         look.isResting = isDimmed || PowerState.shouldSave
         look.wear(settings.design, isNight: settings.tone == .auto ? isDark : settings.tone == .night)

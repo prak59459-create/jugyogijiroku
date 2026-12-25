@@ -43,7 +43,7 @@ private struct ImportRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Section("\(recording.name)（\(Clock.text(recording.seconds))）") {
+        LookSection("\(recording.name)（\(Clock.text(recording.seconds))）") {
             DatePicker("始まり", selection: $recording.startedAt)
             Picker("時限", selection: $recording.period) {
                 Text("時間外").tag(Int?.none)

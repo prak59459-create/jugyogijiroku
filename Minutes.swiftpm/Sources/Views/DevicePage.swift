@@ -15,33 +15,33 @@ struct DevicePage: View {
         LookForm {
             Section {
                 ShareLink(item: DeviceReport(head: report), preview: SharePreview(DeviceReport.name)) {
-                    Label("動作の記録を書き出す", systemImage: "square.and.arrow.up")
+                    LookLabel("動作の記録を書き出す", icon: "square.and.arrow.up")
                 }
             } footer: {
-                Text("うまく動かない時に、この記録を渡すと、原因を調べられます。授業の中身、題名、名前、API キーは入りません。")
+                Text("うまく動かない時に、この記録を渡すと、原因を調べられます。授業の中身、題名、名前、API キーは入りません。").lookFoot()
             }
             WakeSection(test: model.wakeTest)
             Section {
                 ForEach(facts, id: \.name) { LabeledContent($0.name, value: $0.value) }
                 Button("新しい版が出ていないか見る") { check() }
-                if isLatest { Label("いちばん新しい版です。", systemImage: "checkmark.circle").foregroundStyle(.secondary) }
+                if isLatest { LookLabel("いちばん新しい版です。", icon: "checkmark.circle").lookFaint() }
                 if let update = model.update { UpdateNotice(update: update).listRowInsets(EdgeInsets()) }
             } header: {
-                Text("この iPad とアプリ")
+                LookCaption("この iPad とアプリ")
             }
             Section {
                 let runs = model.device.record.runs.prefix(20)
-                if runs.isEmpty { Text("文字起こしか議事録を作ると、ここに速さとメモリが出ます。").foregroundStyle(.secondary) }
+                if runs.isEmpty { Text("文字起こしか議事録を作ると、ここに速さとメモリが出ます。").lookFaint() }
                 ForEach(runs) { run in
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(title(run))（\(run.engine)）")
-                        Text(DeviceStore.summary(run)).font(.subheadline).foregroundStyle(.secondary)
-                        Text(run.date.formatted(.dateTime.month().day().hour().minute())).font(.footnote).foregroundStyle(.secondary)
+                        Text(DeviceStore.summary(run)).font(.look(.subheadline)).lookFaint()
+                        Text(run.date.formatted(.dateTime.month().day().hour().minute())).font(.look(.footnote)).lookFaint()
                     }
                     .accessibilityElement(children: .combine)
                 }
             } header: {
-                Text("速さとメモリ")
+                LookCaption("速さとメモリ")
             }
         }
         .navigationTitle("うまく動かない時")
@@ -119,24 +119,24 @@ private struct WakeSection: View {
                 }
                 Button("やめる") { test.stop() }
             case .passed(let seconds):
-                Label("\(Int(seconds / 60))分、画面は消えませんでした。", systemImage: "checkmark.circle").foregroundStyle(Paper.named("green"))
+                LookLabel("\(Int(seconds / 60))分、画面は消えませんでした。", icon: "checkmark.circle").foregroundStyle(Paper.named("green"))
                 start
             case .failed(let seconds):
-                Label("\(Int(seconds / 60))分で画面が消えました。\(advice)", systemImage: "exclamationmark.triangle").foregroundStyle(Paper.named("orange"))
+                LookLabel("\(Int(seconds / 60))分で画面が消えました。\(advice)", icon: "exclamationmark.triangle").foregroundStyle(Paper.named("orange"))
                 start
             case .stopped:
-                Text("途中で終わりました。始めたら、触らずに置いておいてください。").foregroundStyle(.secondary)
+                Text("途中で終わりました。始めたら、触らずに置いておいてください。").lookFaint()
                 start
             case .idle:
                 if WakeTest.confirmed > 0 {
-                    Label("\(WakeTest.confirmed)分、消えないことを確かめてあります。", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+                    LookLabel("\(WakeTest.confirmed)分、消えないことを確かめてあります。", icon: "checkmark.circle").lookFaint()
                 }
                 start
             }
         } header: {
-            Text("画面が消えないかの試験")
+            LookCaption("画面が消えないかの試験")
         } footer: {
-            Text("録音中は、自動ロックの時間が過ぎても画面を消さないようにしています。この iPad で本当に消えないかを、授業の前に試せます。")
+            Text("録音中は、自動ロックの時間が過ぎても画面を消さないようにしています。この iPad で本当に消えないかを、授業の前に試せます。").lookFoot()
         }
     }
 

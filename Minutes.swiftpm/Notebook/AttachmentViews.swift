@@ -29,14 +29,14 @@ struct AttachmentsSection: View {
         let photos: [Attachment] = items.filter { $0.kind != .pdf }.sorted { $0.place < $1.place }
         let files: [Attachment] = items.filter { $0.kind == .pdf }
         VStack(alignment: .leading, spacing: 10) {
-            Text("板書・プリント").font(.title3.bold()).accessibilityAddTraits(.isHeader).padding(.top, 22)
+            LookHeading("板書・プリント").padding(.top, 22)
             ScrollView(.horizontal) {
                 HStack(spacing: 12) {
                     PhotosPicker(selection: $picked, maxSelectionCount: 20, matching: .images) {
-                        Label("写真を付ける", systemImage: "photo.badge.plus")
+                        LookLabel("写真を付ける", icon: "photo.badge.plus")
                     }
-                    if CameraPicker.isAvailable { Button("撮る", systemImage: "camera") { takesPhoto = true } }
-                    Button("PDF・ファイル", systemImage: "doc.badge.plus") { importsFile = true }
+                    if CameraPicker.isAvailable { IconButton("撮る", icon: "camera") { takesPhoto = true } }
+                    IconButton("PDF・ファイル", icon: "doc.badge.plus") { importsFile = true }
                 }
                 .buttonStyle(.look)
             }
@@ -71,10 +71,10 @@ struct AttachmentsSection: View {
     private func file(_ item: Attachment) -> some View {
         let title: String = item.title.isEmpty ? "PDF" : item.title
         return HStack {
-            Button { preview = model.attachments.url(item, in: id) } label: { Label(title, systemImage: "doc.richtext") }
+            Button { preview = model.attachments.url(item, in: id) } label: { LookLabel(title, icon: "doc.richtext") }
             Spacer()
             Button("外す", systemImage: "xmark.circle", role: .destructive) { remove(item) }
-                .labelStyle(.iconOnly).foregroundStyle(.secondary)
+                .labelStyle(.iconOnly).lookFaint()
         }
     }
 
@@ -114,13 +114,13 @@ struct AttachmentThumbnail: View {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()
                 } else {
-                    Color.secondary.opacity(0.15)
+                    Paper.faint.opacity(0.15)
                 }
             }
             .frame(width: size, height: size * 0.75)
             .clipShape(.rect(cornerRadius: 8))
             if let time = item.time {
-                Text(Clock.text(time)).font(.caption.monospacedDigit()).padding(4).background(.thinMaterial, in: .rect(cornerRadius: 4)).padding(4)
+                Text(Clock.text(time)).font(.look(.caption).monospacedDigit()).padding(4).background(.thinMaterial, in: .rect(cornerRadius: 4)).padding(4)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -163,7 +163,7 @@ struct AttachmentViewer: View {
             .toolbar {
                 if let time = item.time {
                     ToolbarItem(placement: .primaryAction) {
-                        Button("この時刻から再生", systemImage: "play") {
+                        IconButton("この時刻から再生", icon: "play") {
                             model.play(id, from: time)
                             dismiss()
                         }
@@ -364,7 +364,7 @@ struct TableMaker: View {
                     Stepper("\(rows)行（1 行目は見出し）", value: $rows, in: 2...15)
                     Stepper("\(columns)列", value: $columns, in: 2...6)
                 }
-                Section("中身") {
+                LookSection("中身") {
                     ScrollView(.horizontal) {
                         Grid(horizontalSpacing: 6, verticalSpacing: 6) {
                             ForEach(0..<rows, id: \.self) { row in
@@ -393,7 +393,7 @@ struct TableMaker: View {
     private func field(_ row: Int, _ column: Int) -> some View {
         let hint: String = row == 0 ? "見出し" : ""
         let weight: Font.Weight = row == 0 ? Font.Weight.bold : Font.Weight.regular
-        return TextField(hint, text: cell(row, column)).textFieldStyle(.roundedBorder).frame(width: 150).fontWeight(weight)
+        return TextField(hint, text: cell(row, column)).fontWeight(weight).lookField().frame(width: 150)
     }
 
     private func value(_ row: Int, _ column: Int) -> String { row < cells.count && column < cells[row].count ? cells[row][column] : "" }

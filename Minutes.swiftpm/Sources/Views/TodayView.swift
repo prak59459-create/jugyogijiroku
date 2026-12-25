@@ -135,7 +135,7 @@ private struct TodayTools: View {
             }
             .buttonStyle(.look)
             Text("画面を消して録る時は、ボイスメモを使います。授業の後に、共有 >「ファイル」に保存 をしてから取り込みます。")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.look(.footnote)).lookFaint()
                 .fixedSize(horizontal: false, vertical: true)
         }
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.audio, .movie], allowsMultipleSelection: true) { result in
@@ -171,7 +171,7 @@ private struct PartsNotice: View {
                 Button("もう一度") { model.parts.fetch() }.buttonStyle(.look)
             }
         } else if model.parts.isFetching {
-            Notice(icon: "arrow.down.circle", title: "キーボードの辞書などを受け取っています", message: "初めて開いた時だけです（42 MB）。終わると、漢字に変換できます。") {
+            Notice(icon: "arrow.down.circle", title: "キーボードの辞書などを受け取っています", message: "初めて開いた時だけです（53 MB）。終わると、漢字に変換できます。") {
                 ProgressView()
             }
         }
@@ -420,7 +420,7 @@ private struct NearHomework: View {
             .sorted { ($0.due?.description ?? "9999", $0.id) < ($1.due?.description ?? "9999", $1.id) }
         VStack(alignment: .leading, spacing: 14) {
             LookTitle("近い宿題")
-            if items.isEmpty { Text("ありません").foregroundStyle(.secondary) }
+            if items.isEmpty { Text("ありません").lookFaint() }
             ForEach(items) { HomeworkRow(item: $0, today: today) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

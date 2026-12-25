@@ -53,7 +53,7 @@ struct NotebookView: View {
                 RelatedList(minutes: minutes).padding(.leading, margin + 16).padding(.trailing, 24).padding(.bottom, 24)
                 if let thinking {
                     DisclosureGroup("AI が考えたこと") { ThinkingText(text: thinking).padding(.top, 10) }
-                        .tint(Color.secondary)
+                        .tint(Paper.faint)
                         .padding(.leading, margin + 16).padding(.trailing, 24).padding(.bottom, 40)
                 }
             }
@@ -124,7 +124,7 @@ struct NotebookView: View {
                 Text(periodLabel(minutes.period))
                 SubjectLabel(subject: minutes.subject)
             }
-            .foregroundStyle(.secondary)
+            .lookFaint()
             LookTitle(minutes.title, .page)
         }
         .padding(.leading, margin + 16).padding(.trailing, 24)
@@ -190,7 +190,7 @@ struct DraftView: View {
             NotebookPage {
                 if !draft.thinking.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(draft.minutes.isEmpty ? "AI が考えていること" : "AI が考えたこと").font(.headline)
+                        Text(draft.minutes.isEmpty ? "AI が考えていること" : "AI が考えたこと").font(.look(.headline))
                         ThinkingText(text: draft.thinking)
                     }
                     .padding(.leading, margin + 16).padding(.trailing, 24).padding(.top, 28)
@@ -219,8 +219,8 @@ private struct ThinkingText: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(text.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in Text(markdown: line) }
         }
-        .font(.callout)
-        .foregroundStyle(.secondary)
+        .font(.look(.callout))
+        .lookFaint()
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -228,17 +228,18 @@ private struct ThinkingText: View {
 
 private extension Text {
     /// 太字などの、行の中の飾りだけを読む。readings なら、難しい漢字の言葉の後に、小さく読みを書く。
-    init(markdown: String, readings: Bool = false) {
+    @MainActor init(markdown: String, readings: Bool = false) {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         var text = (try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(markdown)
+        Look.shared.emphasize(&text)
         if readings {
             let plain = String(text.characters)
             // 後ろから入れると、前の場所がずれない
             for item in Furigana.items(in: plain).reversed() {
                 let offset = plain.distance(from: plain.startIndex, to: item.range.upperBound)
                 var note = AttributedString("（\(item.reading)）")
-                note[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = Font.caption
-                note[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Color.secondary
+                note[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = Font.look(.caption)
+                note[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Paper.faint
                 text.insert(note, at: text.index(text.startIndex, offsetByCharacters: offset))
             }
         }
@@ -282,13 +283,13 @@ private struct SectionView: View {
             if !section.heading.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     LookHeading(section.heading)
-                    if isSupplement { Text("授業では話されていない内容").font(.caption).foregroundStyle(.secondary) }
+                    if isSupplement { Text("授業では話されていない内容").font(.look(.caption)).lookFaint() }
                     Spacer(minLength: 0)
                     if context.isRecorded {
                         Button { context.rewrite(section.heading) } label: {
-                            Label("この所を直させる", systemImage: "wand.and.sparkles").labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+                            LookLabel("この所を直させる", icon: "wand.and.sparkles").labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
                         }
-                        .foregroundStyle(.secondary)
+                        .lookFaint()
                     }
                 }
                 .padding(.leading, margin + 16).padding(.trailing, 24)
@@ -360,7 +361,7 @@ private struct LineView: View {
             // 時刻が続く時は、押し間違えないように離す
             VStack(alignment: .trailing, spacing: 12) {
                 ForEach(Array(note.times.prefix(3).enumerated()), id: \.offset) { _, time in
-                    TimeButton(time: time) { model.play(context.id, from: time) }.font(.footnote)
+                    TimeButton(time: time) { model.play(context.id, from: time) }.font(.look(.footnote))
                 }
             }
             .frame(width: margin - 8, alignment: .trailing)
@@ -408,9 +409,9 @@ private struct LineView: View {
         } else {
             switch note.kind {
             case .text, .heading: EmptyView()
-            case .bullet: Text("•").accessibilityHidden(true)
+            case .bullet: Text(Look.shared.design.bullet).foregroundStyle(Paper.accent).accessibilityHidden(true)
             case .number(let number): Text("\(number).")
-            case .check(let done): Image(systemName: done ? "checkmark.square" : "square").accessibilityLabel(done ? "終わった" : "まだ")
+            case .check(let done): LookCheck(isOn: done).scaleEffect(0.8).frame(width: 24, height: 22).accessibilityElement().accessibilityLabel(done ? "終わった" : "まだ")
             }
         }
     }
@@ -423,13 +424,13 @@ private struct LineView: View {
         } else if !context.hidden.isEmpty, !isRevealed, context.hidden.contains(where: { note.text.contains($0) }) {
             // 隠した言葉は、押すと見える
             Button { isRevealed = true } label: {
-                Text(masked(note.text)).font(note.kind == .heading ? .headline : .body).lineSpacing(4).multilineTextAlignment(.leading)
+                Text(masked(note.text)).font(.look(note.kind == .heading ? .headline : .body)).lineSpacing(4).multilineTextAlignment(.leading)
             }
             .buttonStyle(.plain)
             .accessibilityHint("押すと、隠した言葉が見えます")
         } else {
             Text(markdown: note.text, readings: model.settings.showsReadings)
-                .font(note.kind == .heading ? .headline : .body)
+                .font(.look(note.kind == .heading ? .headline : .body))
                 .lineSpacing(CGFloat(model.settings.lineGap.spacing))
                 .textSelection(.enabled)
         }
@@ -444,7 +445,7 @@ private struct LineView: View {
         var result = AttributedString(plain)
         var rest = result.startIndex..<result.endIndex
         while let found = result[rest].range(of: "■") {
-            result[found].foregroundColor = .red
+            result[found].foregroundColor = Paper.record
             rest = found.upperBound..<result.endIndex
         }
         return result
@@ -473,7 +474,7 @@ private struct TableBlock: View {
     }
 
     private func cell(_ text: String, isHeader: Bool) -> some View {
-        let font: Font = isHeader ? Font.subheadline.bold() : Font.subheadline
+        let font: Font = isHeader ? Font.look(.subheadline).bold() : Font.look(.subheadline)
         let back: Color = isHeader ? Paper.rule.opacity(0.5) : Color.clear
         return Text(markdown: text).font(font).padding(8).frame(minWidth: 80, alignment: .leading).background(back).border(Paper.rule)
     }
@@ -487,7 +488,7 @@ private struct FlowLine: View {
         ScrollView(.horizontal) {
             HStack(spacing: 6) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                    if index > 0 { Image(systemName: "arrow.right").foregroundStyle(.secondary).accessibilityHidden(true) }
+                    if index > 0 { Image(systemName: "arrow.right").lookFaint().accessibilityHidden(true) }
                     Text(markdown: step).padding(.horizontal, 10).padding(.vertical, 6).background(Paper.rule.opacity(0.4), in: .rect(cornerRadius: 8))
                 }
             }
@@ -510,9 +511,9 @@ struct MathText: View {
                 case .text(let words): Text(words)
                 case .fraction(let top, let bottom):
                     VStack(spacing: 1) {
-                        Text(top).font(.callout)
+                        Text(top).font(.look(.callout))
                         Rectangle().frame(height: 1)
-                        Text(bottom).font(.callout)
+                        Text(bottom).font(.look(.callout))
                     }
                     .fixedSize()
                     .padding(.horizontal, 2)
@@ -543,16 +544,16 @@ private struct MemoEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(SubjectTemplate.memo).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                LookHeading(SubjectTemplate.memo)
                 Spacer()
                 // 録音か再生の今の時刻を、メモに付ける
                 if let now {
-                    Button("\(Clock.text(now)) を入れる", systemImage: "clock.badge") {
+                    IconButton("\(Clock.text(now)) を入れる", icon: "clock.badge") {
                         let start = text.isEmpty || text.hasSuffix("\n") ? "" : "\n"
                         text += start + "[\(Clock.text(now))] "
                         isFocused = true
                     }
-                    .font(.subheadline)
+                    .font(.look(.subheadline))
                 }
             }
             .padding(.top, 22)
@@ -564,9 +565,9 @@ private struct MemoEditor: View {
             let timed = text.split(separator: "\n").map { NoteLine(String($0)) }.filter { !$0.times.isEmpty }
             ForEach(Array(timed.enumerated()), id: \.offset) { _, note in
                 Button { model.play(minutes.id, from: note.times[0]) } label: {
-                    Label("\(Clock.text(note.times[0]))　\(note.text)", systemImage: "play.circle").lineCap(1).padding(.vertical, 6).contentShape(.rect)
+                    LookLabel("\(Clock.text(note.times[0]))　\(note.text)", icon: "play.circle").lineCap(1).padding(.vertical, 6).contentShape(.rect)
                 }
-                .font(.subheadline)
+                .font(.look(.subheadline))
                 .disabled(model.lessons.audioURL(minutes.id) == nil)
             }
         }
@@ -605,17 +606,16 @@ private struct AIRevisionBanner: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("AI が \(revision.at.formatted(date: .abbreviated, time: .shortened)) にこの議事録を直しました。紫の行が直した所です。", systemImage: "sparkles")
-                .font(.subheadline)
+            LookLabel("AI が \(revision.at.formatted(date: .abbreviated, time: .shortened)) にこの議事録を直しました。紫の行が直した所です。", icon: "sparkles")
+                .font(.look(.subheadline))
             HStack {
-                Button("元に戻す", systemImage: "arrow.uturn.backward") { decide(true) }
+                IconButton("元に戻す", icon: "arrow.uturn.backward") { decide(true) }
                     .buttonStyle(.look)
-                Button("このまま使う", systemImage: "checkmark") { decide(false) }
+                IconButton("このまま使う", icon: "checkmark") { decide(false) }
                     .buttonStyle(.lookMain)
             }
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Paper.named("purple").opacity(0.08), in: .rect(cornerRadius: 12))
+        .lookNotice(seed: 4)
     }
 }

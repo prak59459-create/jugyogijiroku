@@ -26,6 +26,8 @@ struct PageTests {
                 let tone = isNight ? "night" : "day", wide = CGSize(width: 1180, height: 796), tall = CGSize(width: 820, height: 1156)
                 try write(Sample.Today(size: wide), wide, "\(design.rawValue)-today-\(tone)")
                 try write(Sample.Recording(size: wide), wide, "\(design.rawValue)-recording-\(tone)")
+                try write(Sample.Notebook(), wide, "\(design.rawValue)-notebook-\(tone)")
+                try write(Sample.Controls(), wide, "\(design.rawValue)-controls-\(tone)")
                 if !isNight {
                     try write(Sample.Today(size: tall), tall, "\(design.rawValue)-today-tall")
                     try write(Sample.Recording(size: tall), tall, "\(design.rawValue)-recording-tall")
@@ -74,23 +76,27 @@ enum Sample {
         var body: some View {
             VStack(spacing: 0) {
                 Strip(selected: "today")
-                TodayFrame(day: TodayDay(month: 12, day: 25, weekday: "金", label: "12月25日（金）", left: 4, count: 6, minutes: 652), size: size) {
-                    LookStreak(days: 12)
-                } notices: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        LookLabel("今週のまとめを作れます", icon: "calendar.badge.checkmark").font(.headline)
-                        Text("今週の議事録を、科目ごとに短くまとめます。").font(.subheadline).foregroundStyle(.secondary)
-                        Button("作る") {}.buttonStyle(.lookMain)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .lookNotice()
-                } lessons: {
-                    LessonTable(items: lessons, canRecord: true, record: { _ in }, open: { _ in })
-                } tools: {
-                    HStack { Button("ほかの授業を録音する") {}.buttonStyle(.look) }
-                } homework: {
-                    Homework()
+                SizeReader { size in page(size) }
+            }
+        }
+
+        private func page(_ size: CGSize) -> some View {
+            TodayFrame(day: TodayDay(month: 12, day: 25, weekday: "金", label: "12月25日（金）", left: 4, count: 6, minutes: 652), size: size) {
+                LookStreak(days: 12)
+            } notices: {
+                VStack(alignment: .leading, spacing: 10) {
+                    LookLabel("今週のまとめを作れます", icon: "calendar.badge.checkmark").font(Look.shared.font(18, relativeTo: .headline))
+                    Text("今週の議事録を、科目ごとに短くまとめます。").font(.subheadline).lookFaint()
+                    Button("作る") {}.buttonStyle(.lookMain)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .lookNotice()
+            } lessons: {
+                LessonTable(items: lessons, canRecord: true, record: { _ in }, open: { _ in })
+            } tools: {
+                HStack { Button("ほかの授業を録音する") {}.buttonStyle(.look) }
+            } homework: {
+                Homework()
             }
         }
     }
@@ -104,7 +110,7 @@ enum Sample {
                         LookCheck(isOn: item[0] == "実験レポート")
                         VStack(alignment: .leading, spacing: 3) {
                             Text(item[0]).font(Look.shared.font(18))
-                            Text(item[1]).font(.subheadline).foregroundStyle(.secondary)
+                            Text(item[1]).font(.subheadline).lookFaint()
                         }
                     }
                 }
@@ -120,10 +126,10 @@ enum Sample {
                 HStack(spacing: 14) {
                     LookIcon("function").font(.largeTitle)
                     LookTitle("数学", .page)
-                    Text("3時間目").foregroundStyle(.secondary)
+                    Text("3時間目").lookFaint()
                     LookLamp(text: "録音中", isRunning: true)
                     Spacer()
-                    Text("11:36 に自動で終わります").foregroundStyle(.secondary)
+                    Text("11:36 に自動で終わります").lookFaint()
                 }
             } clock: {
                 VStack(spacing: 6) {
@@ -131,7 +137,7 @@ enum Sample {
                     LookWave(level: 0.5, isRunning: true)
                 }
             } note: {
-                Text("画面が暗くなっても、録音は続きます。").font(.subheadline).foregroundStyle(.secondary)
+                Text("画面が暗くなっても、録音は続きます。").font(.subheadline).lookFaint()
             } live: {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(["23:12 先生　じゃあ、二次関数のグラフのかき方に入ります。", "23:20 先生　まず頂点を求めます。ここ、テストに出すので線を引いておいてください。", "23:38 生徒　先生、a がマイナスの時はどうなりますか。"], id: \.self) { Text($0) }
@@ -152,15 +158,141 @@ enum Sample {
                 }
             } tools: {
                 LookSegments(label: "話している人", choices: [("teacher", "先生"), ("student", "生徒")], selection: .constant("teacher"))
-                Button {} label: { LookLabel("iPad のマイク", icon: "mic").frame(maxWidth: .infinity) }.buttonStyle(.look)
+                Button {} label: { LookLabel("iPad のマイク", icon: "mic").lineLimit(1).frame(maxWidth: .infinity) }.buttonStyle(.look)
                 Button {} label: { LookLabel("板書を撮る", icon: "camera").frame(maxWidth: .infinity) }.buttonStyle(.look)
             } stops: {
                 HStack(spacing: 16) {
                     Button {} label: { LookLabel("一時停止", icon: "pause.fill").frame(maxWidth: .infinity) }.buttonStyle(.look)
-                    Button {} label: { LookLabel("終える", icon: "stop.fill").frame(maxWidth: .infinity) }.buttonStyle(.lookMain(Paper.record))
+                    Button {} label: { LookLabel("終える", icon: "stop.fill").frame(maxWidth: .infinity) }.buttonStyle(.look(Paper.record))
                 }
                 .controlSize(.large)
             }
+        }
+    }
+
+    /// 議事録のページ。本物は Notebook/NotebookView.swift。
+    struct Notebook: View {
+        var body: some View {
+            VStack(spacing: 0) {
+                Strip(selected: "minutes")
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 14) {
+                            Text("2026年12月25日（金）")
+                            Text("2時間目")
+                            LookIcon("flask")
+                            Text("理科")
+                        }
+                        .lookFaint()
+                        LookTitle("光の性質と、レンズのはたらき", .page)
+                    }
+                    .padding(.leading, 92).padding(.top, 26).padding(.bottom, 12)
+                    part("要点", [("0:42", "光は、同じ物の中では**まっすぐ進む**。"), ("3:15", "ちがう物に入る時は、境目で折れ曲がる（**屈折**）。"), ("", "空気から水に入ると、曲がった角は入った角より小さい。")])
+                    part("質疑応答", [("12:08", "なぜ虹は 7 色に見えるの？ → 色ごとに**曲がり方がちがう**から。")])
+                    part("宿題", [("44:30", "ワークの 24 ページから 26 ページ（12月31日まで）")])
+                }
+                .font(.look(.body))
+                .background(alignment: .leading) { LookMargin().padding(.leading, 76) }
+                .frame(maxWidth: 820, maxHeight: .infinity, alignment: .top)
+                .padding(.bottom, 10)
+                HStack(spacing: 14) {
+                    Button {} label: { LookIcon("play.fill") }.buttonStyle(LookRoundStyle())
+                    Text("12:08").monospacedDigit()
+                    LookSlider(value: .constant(0.36), in: 0...1, label: "再生位置")
+                    Text("49:50").monospacedDigit()
+                }
+                .font(.look(.body))
+                .padding(.horizontal, 20).padding(.vertical, 6)
+                .lookBar()
+            }
+        }
+
+        private func part(_ title: String, _ lines: [(String, String)]) -> some View {
+            VStack(alignment: .leading, spacing: 0) {
+                LookHeading(title).padding(.leading, 92).padding(.top, 20).padding(.bottom, 6)
+                ForEach(lines, id: \.1) { line in
+                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                        Text(line.0).font(.look(.footnote)).monospacedDigit().foregroundStyle(Paper.accent).frame(width: 68, alignment: .trailing).padding(.trailing, 24)
+                        Text(Look.shared.design.bullet).foregroundStyle(Paper.accent).padding(.trailing, 8)
+                        Text(marked(line.1))
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 7)
+                    .overlay(alignment: .bottom) { Paper.rule.frame(height: 1) }
+                }
+            }
+        }
+
+        private func marked(_ text: String) -> AttributedString {
+            var result = (try? AttributedString(markdown: text)) ?? AttributedString(text)
+            Look.shared.emphasize(&result)
+            return result
+        }
+    }
+
+    /// 設定や一覧に出てくる部品
+    struct Controls: View {
+        var body: some View {
+            VStack(spacing: 0) {
+                Strip(selected: "settings")
+                HStack(alignment: .top, spacing: 40) {
+                    list.frame(width: 470)
+                    VStack(alignment: .leading, spacing: 22) {
+                        HStack(spacing: 12) {
+                            LookTag("大事な所", icon: "star.fill", color: "important")
+                            LookTag("テスト", icon: "exam", color: "exam")
+                            LookTag("宿題", color: "homework")
+                            LookTag("わからない", color: "unclear")
+                        }
+                        HStack(spacing: 14) {
+                            Button {} label: { LookLabel("これまでの授業", icon: "minutes") }.buttonStyle(.look)
+                            Button("作る") {}.buttonStyle(.lookMain)
+                            Button {} label: { LookLabel("録音", icon: "mic.fill") }.buttonStyle(.lookMain(Paper.record)).controlSize(.large)
+                            Button {} label: { LookIcon("pause.fill") }.buttonStyle(LookRoundStyle())
+                        }
+                        LookSegments(label: "昼と夜", choices: Tone.allCases.map { ($0, $0.label) }, selection: .constant(.day))
+                        Text("議事録と文字起こしを検索").lookFaint().frame(maxWidth: .infinity, alignment: .leading).lookField()
+                        ProgressView(value: 0.62) { Text("文字にしています").font(.look(.subheadline)) }.progressViewStyle(LookProgressStyle())
+                        HStack(spacing: 26) {
+                            LookStreak(days: 12)
+                            LookCheck(isOn: true)
+                            LookCheck(isOn: false)
+                        }
+                        HStack(alignment: .top, spacing: 24) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                LookTitle("カードの答え", .item)
+                                Text("光が、ちがう物との境目で折れ曲がること。").font(.look(.body))
+                            }
+                            .padding(18).lookCard(seed: 4)
+                            LookEmpty("宿題はありません", systemImage: "checklist", description: Text("議事録に書かれた宿題がここに並びます。")).frame(width: 260, height: 250)
+                        }
+                    }
+                }
+                .padding(28)
+                .frame(maxHeight: .infinity, alignment: .top)
+            }
+        }
+
+        private var list: some View {
+            VStack(alignment: .leading, spacing: 0) {
+                LookCaption("授業").padding(.leading, 16)
+                row { LookLabel("時間割", icon: "calendar") }
+                row { LookLabel("科目と議事録の項目", icon: "books.vertical") }
+                row(isSelected: true) { LookLabel("専門用語の辞書", icon: "character.book.closed") }
+                LookCaption("電池").padding(.leading, 16).padding(.top, 22)
+                row { Toggle("触らない時は画面を暗くする", isOn: .constant(true)).toggleStyle(LookToggleStyle()) }
+                row { Toggle("文字起こしと議事録は充電中だけ", isOn: .constant(false)).toggleStyle(LookToggleStyle()) }
+                Text("録音や処理の間は、自動ロックの時間が過ぎても画面を消さず、代わりに真っ暗にします。").lookFoot().padding(16)
+                LookCaption("ふりかえる").padding(.leading, 16).padding(.top, 10)
+                row { LookLabel("授業新聞", icon: "newspaper") }
+                row { LookLabel("よく出た言葉", icon: "chart.bar.xaxis") }
+                row { LookLabel("学期のふりかえり", icon: "flag.checkered") }
+            }
+            .font(.look(.body))
+        }
+
+        private func row(isSelected: Bool = false, @ViewBuilder _ content: () -> some View) -> some View {
+            content().padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).background { LookRow(isSelected: isSelected) }
         }
     }
 }

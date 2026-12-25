@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><!-- ノートのページをめくる動きの下書き。?a=前のページの画像&b=次のページの画像&dir=forward|back -->
+<style>*{box-sizing:border-box}body{margin:0;background:#888;font:12px sans-serif}.cell{position:relative;overflow:hidden;display:inline-block;margin:3px;background:#fff}.cell>i{position:absolute;left:4px;top:4px;z-index:99;background:#fff;padding:1px 4px}</style><body><script type="module">
+const q = new URLSearchParams(location.search), W = 1180, H = 740, N = +(q.get('n') ?? 14), k = 0.5, A = '/try/' + q.get('a'), B = '/try/' + q.get('b'), back = q.get('dir') === 'back';
+const clamp = (v) => Math.min(1, Math.max(0, v)), ease = (x) => x * x * (3 - 2 * x), lagMax = +(q.get('lag') ?? 0.26), D = +(q.get('p') ?? 2000), END = 0.6;
+// i 番目の短冊の傾き（度）。外側ほど先に動く。
+const total = (i, t) => { const p = t * END, lag = lagMax * (1 - i / (N - 1)); return -172 * ease(clamp((p - lag) / (1 - lagMax))); };
+for (const p of (q.get('t') ?? '0.15,0.3,0.42,0.52,0.62,0.72,0.82,0.92').split(',').map(Number)) {
+  const cell = document.createElement('div'); cell.className = 'cell'; cell.style.cssText = `width:${W * k}px;height:${H * k}px`; cell.innerHTML = `<i>${p}</i>`;
+  const stage = document.createElement('div'); stage.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;transform:scale(${k});transform-origin:0 0;background:url(${B}) 0 0/${W}px ${H}px;`; cell.append(stage);
+  // 次のページに落ちる影
+  const angle = (i) => total(i, p) * Math.PI / 180; let reach = 0; for (let i = 0; i < N; i++) reach += Math.cos(angle(i)) / N; reach = Math.max(0, reach) * W;
+  const shade = document.createElement('div'); shade.style.cssText = `position:absolute;inset:0;background:linear-gradient(90deg,rgba(24,20,40,${0.4 * (1 - p)}) 0,rgba(24,20,40,${0.3 * (1 - p) ** 0.7}) ${reach}px,rgba(24,20,40,0) ${reach + 40 + 260 * (1 - p)}px)`; stage.append(shade);
+  const room = document.createElement('div'); room.style.cssText = `position:absolute;inset:0;perspective:${D}px;perspective-origin:42% 50%;`; stage.append(room);
+  let parent = room, before = 0; const w = W / N;
+  for (let i = 0; i < N; i++) {
+    const now = total(i, p), s = document.createElement('div'); s.style.cssText = `position:absolute;left:${i ? w : 0}px;top:0;width:${w}px;height:${H}px;transform-origin:0 50%;transform-style:preserve-3d;transform:rotateY(${now - before}deg)`; before = now;
+    // 短冊の左右の端の濃さをつなげて、段が見えないようにする
+    const at = (j) => Math.abs(Math.sin(total(Math.min(N - 1, Math.max(0, j)), p) * Math.PI / 180)), mid = (j, fn) => (fn(at(j)) + fn(at(j + 1))) / 2, F = (v) => 0.36 * v ** 1.5, R = (v) => 0.15 * v + 0.02;
+    const front = [mid(i - 1, F), mid(i, F)], rear = [mid(i, R), mid(i - 1, R)];
+    const f = document.createElement('div'); f.style.cssText = `position:absolute;left:0;top:0;width:${w + 1}px;height:${H}px;backface-visibility:hidden;background:linear-gradient(90deg,rgba(24,20,40,${front[0]}),rgba(24,20,40,${front[1]})),url(${A}) ${-i * w}px 0/${W}px ${H}px`;
+    const r = document.createElement('div'); r.style.cssText = `position:absolute;left:0;top:0;width:${w + 0.6}px;height:${H}px;backface-visibility:hidden;transform:rotateY(180deg);background:linear-gradient(90deg,rgba(60,48,30,${rear[0]}),rgba(60,48,30,${rear[1]})),#FBF7EA`;
+    const ghost = document.createElement('div'); ghost.style.cssText = `position:absolute;inset:0;opacity:.09;transform:scaleX(-1);background:url(${A}) ${-i * w}px 0/${W}px ${H}px`; r.append(ghost);
+    s.append(f, r); parent.append(s); parent = s;
+  }
+  document.body.append(cell);
+}
+window.ready = true;
+</script>

@@ -88,7 +88,7 @@ private struct LessonChooser: View {
     var body: some View {
         let entries = model.entries.filter { $0.id != except && (subject.isEmpty || $0.subject == subject) && !model.isShut($0.id) }
         NavigationStack {
-            List(entries) { entry in
+            LookList(entries) { entry in
                 Button {
                     choose(entry.id)
                     dismiss()
@@ -96,10 +96,10 @@ private struct LessonChooser: View {
                     VStack(alignment: .leading, spacing: 4) {
                         WrapLayout(spacing: 10, lineSpacing: 2) {
                             SubjectLabel(subject: entry.subject)
-                            Text("\(entry.date.label) \(periodLabel(entry.period))").foregroundStyle(.secondary)
+                            Text("\(entry.date.label) \(periodLabel(entry.period))").lookFaint()
                         }
-                        .font(.subheadline)
-                        Text(entry.title.isEmpty ? "（題名なし）" : entry.title).font(.headline)
+                        .font(.look(.subheadline))
+                        Text(entry.title.isEmpty ? "（題名なし）" : entry.title).font(.look(.headline))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(.rect)

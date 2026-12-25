@@ -25,7 +25,6 @@ struct NoteWave: View {
             }
         }
         .frame(height: 104)
-        .zIndex(1)
     }
 }
 

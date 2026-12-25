@@ -16,9 +16,9 @@ public struct HomeworkView: View {
     public var body: some View {
         let today = Day()
         NavigationStack {
-            List {
+            LookList {
                 ForEach(groups(today), id: \.title) { group in
-                    Section(group.title) {
+                    LookSection(group.title) {
                         ForEach(group.items) { item in row(item, today) }
                     }
                 }
@@ -159,11 +159,11 @@ public struct HomeworkRow: View {
                     if let due = item.due {
                         Text("\(due.label)まで").foregroundStyle(!item.done && today.days(until: due) <= 1 ? Paper.record : Paper.faint)
                     }
-                    if item.conflictOf != nil { Text("別の版").foregroundStyle(.secondary) }
+                    if item.conflictOf != nil { Text("別の版").lookFaint() }
                 }
-                .font(.subheadline)
+                .font(.look(.subheadline))
                 if !item.done, let progress = model.study.data.progress?[item.id] {
-                    ProgressView(value: Double(progress), total: 100) { Text("\(progress)% できた").font(.caption) }.frame(maxWidth: 240)
+                    ProgressView(value: Double(progress), total: 100) { Text("\(progress)% できた").font(.look(.caption)) }.frame(maxWidth: 240)
                 }
             }
             // VoiceOver では、1 件をまとめて読む
@@ -190,7 +190,7 @@ struct HomeworkCheck: View {
         Button {
             model.setDone(item, !item.done)
         } label: {
-            LookCheck(isOn: item.done).font(.title3).frame(minWidth: 32, minHeight: 32).contentShape(.rect)
+            LookCheck(isOn: item.done).font(.look(.title3)).frame(minWidth: 32, minHeight: 32).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.done ? "終わった" : "まだ")
@@ -237,15 +237,15 @@ private struct FinishedHomework: View {
         let finished = model.study.data.finished ?? [:]
         let items = model.library.homework.values.filter(\.done).sorted { (finished[$0.id] ?? .distantPast, $0.id) > (finished[$1.id] ?? .distantPast, $1.id) }
         NavigationStack {
-            List(items) { item in
+            LookList(items) { item in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.text)
                     WrapLayout(spacing: 12, lineSpacing: 2) {
                         SubjectLabel(subject: item.subject)
                         if let day = finished[item.id] { Text("\(day.label)に終えた") }
-                        if let due = item.due { Text("締切 \(due.label)").foregroundStyle(.secondary) }
+                        if let due = item.due { Text("締切 \(due.label)").lookFaint() }
                     }
-                    .font(.subheadline)
+                    .font(.look(.subheadline))
                 }
             }
             .overlay { if items.isEmpty { LookEmpty("まだありません", systemImage: "checkmark.circle") } }

@@ -20,16 +20,16 @@ struct StreakPage: View {
                     number(counts.count, "録った日数")
                 }
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("この半年").font(.headline)
+                    Text("この半年").font(.look(.headline))
                     HeatMap(counts: counts, today: today)
                     HStack(spacing: 6) {
                         Text("少ない")
                         ForEach(0..<5, id: \.self) { RoundedRectangle(cornerRadius: 3).fill(HeatMap.color($0)).frame(width: 14, height: 14) }
                         Text("多い")
                     }
-                    .font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                    .font(.look(.caption)).lookFaint().accessibilityHidden(true)
                 }
-                Text("授業のある日に録ると、1日ずつ増えます。休みの日は数えず、途切れたことにもなりません。").font(.footnote).foregroundStyle(.secondary)
+                Text("授業のある日に録ると、1日ずつ増えます。休みの日は数えず、途切れたことにもなりません。").font(.look(.footnote)).lookFaint()
             }
             .padding(28)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -40,8 +40,8 @@ struct StreakPage: View {
 
     private func number(_ value: Int, _ title: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("\(value)").font(.largeTitle.bold()).monospacedDigit()
-            Text(title).font(.subheadline).foregroundStyle(.secondary)
+            Text("\(value)").font(.look(.largeTitle).bold()).monospacedDigit()
+            Text(title).font(.look(.subheadline)).lookFaint()
         }
         .accessibilityElement(children: .combine)
     }
@@ -64,7 +64,7 @@ private struct HeatMap: View {
                     // 月の変わる週にだけ、月を書く
                     let month: String = week == 0 || monday.day <= 7 ? "\(monday.month)月" : " "
                     VStack(spacing: 4) {
-                        Text(month).font(.caption2).foregroundStyle(.secondary).fixedSize().frame(width: 22, height: 16, alignment: .leading)
+                        Text(month).font(.look(.caption2)).lookFaint().fixedSize().frame(width: 22, height: 16, alignment: .leading)
                         ForEach(0..<7, id: \.self) { offset in square(monday.adding(offset)) }
                     }
                 }
@@ -83,7 +83,7 @@ private struct HeatMap: View {
     }
 
     static func color(_ count: Int) -> Color {
-        count == 0 ? Color.secondary.opacity(0.14) : Paper.named("green").opacity(min(0.3 + Double(count) * 0.16, 1))
+        count == 0 ? Paper.faint.opacity(0.16) : Paper.named("green").opacity(min(0.3 + Double(count) * 0.16, 1))
     }
 }
 
@@ -103,7 +103,7 @@ struct WordRankingPage: View {
     @State private var isReading = true
 
     var body: some View {
-        List {
+        LookList {
             Section {
                 Picker("期間", selection: $span) { ForEach(Span.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
                 Picker("科目", selection: $subject) {
@@ -114,16 +114,16 @@ struct WordRankingPage: View {
             if isReading {
                 ProgressView().frame(maxWidth: .infinity)
             } else {
-                Section("よく出た言葉") {
-                    if words.isEmpty { Text("この期間の文字起こしは、まだありません。").foregroundStyle(.secondary) } else { chart }
+                LookSection("よく出た言葉") {
+                    if words.isEmpty { Text("この期間の文字起こしは、まだありません。").lookFaint() } else { chart }
                 }
                 Section {
-                    if habits.isEmpty { Text("まだ見つかっていません。").foregroundStyle(.secondary) }
+                    if habits.isEmpty { Text("まだ見つかっていません。").lookFaint() }
                     ForEach(habits) { LabeledContent($0.text, value: "\($0.count)回") }
                 } header: {
-                    Text(teacher.map { "\($0)先生の口ぐせ" } ?? "先生の口ぐせ")
+                    LookCaption(teacher.map { "\($0)先生の口ぐせ" } ?? "先生の口ぐせ")
                 } footer: {
-                    Text("話し始めと話し終わりに、3回より多く出た言葉です。科目を選ぶと、その科目の先生だけになります。")
+                    Text("話し始めと話し終わりに、3回より多く出た言葉です。科目を選ぶと、その科目の先生だけになります。").lookFoot()
                 }
             }
         }
@@ -135,7 +135,7 @@ struct WordRankingPage: View {
         Chart(words.prefix(20)) { word in
             BarMark(x: .value("回数", word.count), y: .value("言葉", word.text))
                 .foregroundStyle(Paper.accent)
-                .annotation(position: .trailing) { Text("\(word.count)").font(.caption).foregroundStyle(.secondary) }
+                .annotation(position: .trailing) { Text("\(word.count)").font(.look(.caption)).lookFaint() }
         }
         .chartXAxis(.hidden)
         .frame(height: CGFloat(min(words.count, 20)) * 32 + 20)
@@ -234,11 +234,11 @@ private struct NewspaperSheet: View {
                 Text("授業新聞").font(.system(.largeTitle, design: .serif).bold())
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("第\(paper.number)号").font(.headline)
+                    Text("第\(paper.number)号").font(.look(.headline))
                     Text("\(paper.monday.label)〜\(paper.monday.adding(6).label)")
                     Text("授業 \(paper.lessonCount)回\(paper.seconds >= 60 ? "、\(TermReview.hours(paper.seconds))" : "")")
                 }
-                .font(.subheadline)
+                .font(.look(.subheadline))
             }
             Rectangle().fill(Paper.ink).frame(height: 3)
             if let top = paper.articles.first { article(top, isTop: true) }
@@ -261,13 +261,13 @@ private struct NewspaperSheet: View {
 
     private func article(_ article: Newspaper.Article, isTop: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SubjectLabel(subject: article.subject).font(.subheadline.bold())
+            SubjectLabel(subject: article.subject).font(.look(.subheadline).bold())
             Text(article.headline.isEmpty ? "\(article.subject)の授業" : article.headline)
                 .font(.system(isTop ? .title : .title3, design: .serif).bold())
-            Text(article.lessons.joined(separator: "\n")).font(.caption).foregroundStyle(.secondary)
+            Text(article.lessons.joined(separator: "\n")).font(.look(.caption)).lookFaint()
             ForEach(article.points, id: \.self) { point in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("■").font(.caption2)
+                    Text("■").font(.look(.caption2))
                     Text(point)
                 }
                 .font(.system(isTop ? .body : .callout, design: .serif))
@@ -278,11 +278,11 @@ private struct NewspaperSheet: View {
 
     private func column(_ title: String, _ lines: [String], empty: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline)
-            if lines.isEmpty { Text(empty).foregroundStyle(.secondary) }
+            Text(title).font(.look(.headline))
+            if lines.isEmpty { Text(empty).lookFaint() }
             ForEach(lines, id: \.self) { Text($0) }
         }
-        .font(.callout)
+        .font(.look(.callout))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -330,7 +330,7 @@ private struct TermSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
-            Text("\(review.term.label)のふりかえり").font(.title.bold())
+            Text("\(review.term.label)のふりかえり").font(.look(.title).bold())
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3), alignment: .leading, spacing: 16) {
                 card("聞いた時間", TermReview.hours(review.seconds), "\(review.lessonCount)回の授業")
                 card("録った日", "\(review.days)日", "最長 \(review.streak)日続いた")
@@ -341,11 +341,11 @@ private struct TermSheet: View {
             }
             if !review.subjects.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("科目ごとの回数").font(.headline)
+                    Text("科目ごとの回数").font(.look(.headline))
                     Chart(review.subjects) { subject in
                         BarMark(x: .value("回数", subject.lessons), y: .value("科目", subject.name))
                             .foregroundStyle(Paper.accent)
-                            .annotation(position: .trailing) { Text("\(subject.lessons)回").font(.caption).foregroundStyle(.secondary) }
+                            .annotation(position: .trailing) { Text("\(subject.lessons)回").font(.look(.caption)).lookFaint() }
                     }
                     .chartXAxis(.hidden)
                     .frame(height: CGFloat(review.subjects.count) * 36 + 20)
@@ -353,8 +353,8 @@ private struct TermSheet: View {
             }
             if !review.words.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("よく出た言葉").font(.headline)
-                    Text(review.words.map(\.text).joined(separator: "　")).font(.title3).lineSpacing(8)
+                    Text("よく出た言葉").font(.look(.headline))
+                    Text(review.words.map(\.text).joined(separator: "　")).font(.look(.title3)).lineSpacing(8)
                 }
             }
         }
@@ -364,13 +364,13 @@ private struct TermSheet: View {
 
     private func card(_ title: String, _ value: String, _ note: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.subheadline).foregroundStyle(.secondary)
-            Text(value).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.6)
-            Text(note).font(.caption).foregroundStyle(.secondary)
+            Text(title).font(.look(.subheadline)).lookFaint()
+            Text(value).font(.look(.title2).bold()).lineLimit(1).minimumScaleFactor(0.6)
+            Text(note).font(.look(.caption)).lookFaint()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(Paper.card, in: .rect(cornerRadius: 12))
+        .lookCard(seed: title.count)
         .accessibilityElement(children: .combine)
     }
 }

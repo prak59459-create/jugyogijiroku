@@ -26,8 +26,8 @@ extension View {
     /// 知らせを囲む
     public func lookNotice(seed: Int = 3) -> some View { modifier(NoticeStyle(seed: seed)) }
 
-    /// 画面の下に出す帯
-    public func lookBar() -> some View { modifier(BarStyle()) }
+    /// 画面の上か下に出す帯
+    public func lookBar(_ edge: VerticalEdge = .bottom) -> some View { modifier(BarStyle(edge: edge)) }
 
     /// 画面のいちばん外に付ける。字の色、押せる所の色、昼と夜。
     public func wearsLook() -> some View { modifier(LookWearer()) }
@@ -57,14 +57,20 @@ private struct CardStyle: ViewModifier {
 }
 
 private struct BarStyle: ViewModifier {
+    var edge: VerticalEdge
+
     func body(content: Content) -> some View {
+        // 下の帯だけ、画面の端まで地を伸ばす。上の帯の上には、画面の題がある。
+        let sides: Edge.Set = edge == .bottom ? [.horizontal, .bottom] : .horizontal
+        content.background { back.ignoresSafeArea(edges: sides) }
+    }
+
+    @ViewBuilder private var back: some View {
+        let inner: Alignment = edge == .bottom ? .top : .bottom
         switch Look.shared.design {
-        case .board:
-            content.background {
-                Paper.card.overlay(alignment: .top) { BoardRule(isThick: true, seed: 401).padding(.horizontal, 10) }.ignoresSafeArea()
-            }
-        case .note: content.background { NoteBar().ignoresSafeArea() }
-        default: content.background(.bar)
+        case .board: Paper.card.overlay(alignment: inner) { BoardRule(isThick: true, seed: 401).padding(.horizontal, 10) }
+        case .note: NoteBar(edge: edge)
+        default: Paper.card.overlay(alignment: inner) { Paper.rule.frame(height: 1) }
         }
     }
 }

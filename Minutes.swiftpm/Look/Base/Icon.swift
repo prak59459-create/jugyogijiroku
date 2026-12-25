@@ -1,18 +1,48 @@
 import SwiftUI
 
-/// 部品を置く所。黒板に貼った紙の上では、字と絵を濃い色にする。
+/// 部品を置く所。黒板に貼った紙の上では、字と絵を濃い色にする。sticky は、色の付いた紙。
 enum LookSurface {
-    case page, paper
+    case page, paper, sticky
 }
 
 private struct SurfaceKey: EnvironmentKey {
     static let defaultValue = LookSurface.page
 }
 
+private struct IconColorKey: EnvironmentKey {
+    static let defaultValue: Color? = nil
+}
+
 extension EnvironmentValues {
     var lookSurface: LookSurface {
         get { self[SurfaceKey.self] }
         set { self[SurfaceKey.self] = newValue }
+    }
+
+    /// 塗りつぶしたボタンの上などで、絵を 1 色で描く時の色
+    var lookIconColor: Color? {
+        get { self[IconColorKey.self] }
+        set { self[IconColorKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// 目立たせない字の色にする
+    public func lookFaint() -> some View { modifier(FaintStyle()) }
+}
+
+/// iPadOS の .secondary は、紙の色の上では薄すぎて読みにくいので、デザインの色を使う
+private struct FaintStyle: ViewModifier {
+    @Environment(\.lookSurface) private var surface
+
+    func body(content: Content) -> some View { content.foregroundStyle(color) }
+
+    private var color: Color {
+        switch surface {
+        case .page: Paper.faint
+        case .paper: Color(red: 0.36, green: 0.37, blue: 0.40)
+        case .sticky: Paper.ink.opacity(0.82)
+        }
     }
 }
 
@@ -23,6 +53,7 @@ public struct LookIcon: View {
     /// 1 色で描く時の色。決めなければ、絵の色のまま。
     var color: Color?
     @Environment(\.lookSurface) private var surface
+    @Environment(\.lookIconColor) private var ownColor
 
     public init(_ name: String, color: Color? = nil) {
         self.name = name
@@ -39,7 +70,7 @@ public struct LookIcon: View {
     }
 
     @ViewBuilder private func picture(_ art: String) -> some View {
-        if let color {
+        if let color = color ?? ownColor {
             color.mask { ArtImage(art) }
         } else if surface == .paper {
             Color(red: 0.16, green: 0.18, blue: 0.19).mask { ArtImage(art) }
@@ -60,7 +91,11 @@ public struct LookIcon: View {
         "star.fill": "important", "text.badge.checkmark": "exam", "doc.badge.clock": "exam", "questionmark": "unclear",
         "mic": "mic.fill", "record.circle": "mic.fill", "bell.fill": "bell", "calendar.badge.checkmark": "calendar.check",
         "exclamationmark.triangle.fill": "exclamationmark.triangle", "square.and.arrow.down": "tray", "tray.and.arrow.down": "tray",
-        "arrow.down.circle": "tray", "clock.arrow.circlepath": "clock",
+        "arrow.down.circle": "tray", "clock.arrow.circlepath": "clock", "clock.badge": "clock", "play": "play.fill", "flame": "flame.fill",
+        "text.magnifyingglass": "magnifyingglass", "wand.and.sparkles": "sparkles", "checkmark": "checkmark.circle", "checkmark.circle.fill": "checkmark.circle",
+        "doc.on.doc": "doc.text", "doc.badge.plus": "doc.text", "doc.richtext": "doc.text", "doc.on.clipboard": "doc.text", "note.text.badge.plus": "doc.text",
+        "tablecells": "list.bullet.rectangle", "globe": "globe.asia.australia", "shippingbox": "internaldrive", "photo.badge.plus": "photo",
+        "calendar.badge.plus": "calendar.badge.clock",
     ]
 }
 
@@ -76,5 +111,24 @@ public struct LookLabel: View {
 
     public var body: some View {
         Label { Text(title) } icon: { LookIcon(icon) }
+    }
+}
+
+/// 手描きの絵が付いたボタン。Button(_:systemImage:) と同じように使う。メニューと、画面の上の道具には使わない。
+public struct IconButton: View {
+    var title: String
+    var icon: String
+    var role: ButtonRole?
+    var action: () -> Void
+
+    public init(_ title: String, icon: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
+        self.title = title
+        self.icon = icon
+        self.role = role
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(role: role, action: action) { LookLabel(title, icon: icon) }
     }
 }

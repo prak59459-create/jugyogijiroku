@@ -26,12 +26,15 @@ struct LookPage: View {
                         Spacer()
                         LookSegments(label: "昼と夜", choices: Tone.allCases.map { ($0, $0.label) }, selection: $model.settings.tone)
                     }
+                    Toggle("本文も、デザインの字で書く", isOn: $model.settings.writesText)
                     Toggle("絵やページの切り替えを動かす", isOn: $model.settings.movesLook)
                     Toggle("開いた時に、ロゴを見せる", isOn: $model.settings.showsOpening)
                     Text("動きは、電池が少ない時、iPad が熱い時、録音中に画面を暗くした時と、iPad の設定で「視差効果を減らす」にしている時は、自動で止まります。")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.look(.footnote)).lookFaint()
                     if LookOpening.isReady { Button("ロゴの動きを見る") { openings += 1 }.buttonStyle(.look) }
                 }
+                .font(.look(.body))
+                .toggleStyle(LookToggleStyle())
                 .padding(20)
                 .lookCard(seed: 33)
             }
