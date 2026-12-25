@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [now, llm, before, flags, solver]
+        part: [flags, now, llm, before, solver, last]
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
