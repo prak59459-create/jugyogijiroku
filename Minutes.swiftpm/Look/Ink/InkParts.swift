@@ -215,7 +215,7 @@ struct InkHeading: View {
             Text(text).font(Look.shared.font(23, relativeTo: .title3)).foregroundStyle(Paper.ink)
             DryTail(seed: text.count + 4, hairs: 5).fill(Paper.named("usu").opacity(0.75)).frame(minWidth: 40, maxWidth: 210).frame(height: 9)
         }
-        .overlay(alignment: .leading) { if isOnLine { InkNameSeal(text: text, size: 31).offset(x: InkHeading.gap - 15.5) } }
+        .overlay(alignment: .leading) { if isOnLine { InkNameSeal(text: text, size: 31).offset(x: InkHeading.gap - 21) } }
     }
 
     /// 見出しの左の端から、余白の線のまん中まで（NotebookView の並べ方に合わせる）

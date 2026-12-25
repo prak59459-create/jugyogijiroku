@@ -115,9 +115,12 @@ struct InkLessons: View {
                     .environment(\.layoutDirection, .leftToRight)
                     .frame(width: item.isNow ? 148 : nil)
                     .frame(maxWidth: item.isNow ? nil : 134)
+                    .accessibilityElement(children: .contain)
+                    .accessibilitySortPriority(Double(count - index))
             }
         }
         .environment(\.layoutDirection, .rightToLeft)
+        .accessibilityElement(children: .contain)
         .padding(.horizontal, 8)
         .padding(.top, 34)
         .frame(maxWidth: .infinity)

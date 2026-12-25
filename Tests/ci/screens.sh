@@ -90,6 +90,19 @@ watch_trouble() {
   if grep -q "idle notification not received" screens.log; then pkill -x xcodebuild; fi
 }
 
+# 試験が screens に dark か light のファイルを置いたら、iPad の昼と夜を切り替える。
+# シミュレータでは、試験の中からは切り替えられない。
+follow_tone() {
+  while sleep 1; do
+    for tone in dark light; do
+      if [ -f "screens/$tone" ]; then
+        xcrun simctl ui "$UDID" appearance $tone
+        rm "screens/$tone"
+      fi
+    done
+  done
+}
+
 xcrun simctl bootstatus "$UDID"
 install
 python3 Tests/demo.py "$(data)"
@@ -121,8 +134,11 @@ case $part in
     TEST_RUNNER_DARK=1 screens test-without-building -only-testing:Screens/Screens/testDarkMode || failed=1
     ;;
   look)
+    follow_tone &
+    follower=$!
     # DESIGNS に「board ink」のように書くと、そのデザインだけを確かめる
     TEST_RUNNER_DESIGNS="${DESIGNS:-}" screens test -only-testing:Screens/LookScreens || failed=1
+    kill $follower
     ;;
   access)
     # 画面の動きと透け方を減らす設定にして使う人もいる。この設定でも困らないことを、あわせて確かめる。

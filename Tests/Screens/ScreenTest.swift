@@ -27,7 +27,7 @@ class ScreenTest: XCTestCase {
         }
     }
 
-    private var folder: String? { ProcessInfo.processInfo.environment["SCREENS"] }
+    var folder: String? { ProcessInfo.processInfo.environment["SCREENS"] }
 
     // MARK: 起動
 

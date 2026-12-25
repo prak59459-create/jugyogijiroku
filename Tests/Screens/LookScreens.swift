@@ -12,28 +12,49 @@ final class LookScreens: ScreenTest {
 
     func testWardrobe() throws {
         for design in chosen {
-            wear(design.name)
+            openWardrobe()
+            let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", design.name + "。")).firstMatch
+            choose(card, "「\(design.name)」に着せかえられない")
             photo("look-\(design.id)-wardrobe")
             app.navigationBars["着せかえ"].buttons.firstMatch.tap()
             waitFor(app.navigationBars["設定"])
-            photo("look-\(design.id)-settings")
+            try photos("look-\(design.id)-settings")
             try tour(design.id)
-            night(design.id)
         }
     }
 
-    /// 「昼と夜」が「iPad に合わせる」なら、iPad を夜にすると、夜の色になる
-    func testFollowsTheSystem() {
+    /// 「昼と夜」で選んだ色になる。「iPad に合わせる」なら、iPad を夜にすると、夜の色に変わる。
+    func testTone() throws {
+        openWardrobe()
+        choose(app.buttons["昼"].firstMatch, "「昼」を選べない")
         let day = brightness("昼")
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
-        var night = day
-        for _ in 0..<10 where night > day / 2 {
-            sleep(2)
-            night = brightness("夜")
+        choose(app.buttons["夜"].firstMatch, "「夜」を選べない")
+        check(isNight: true, day, "「夜」を選んでも、夜の色にならない")
+        choose(app.buttons["iPad に合わせる"].firstMatch, "「iPad に合わせる」を選べない")
+        check(isNight: false, day, "iPad に合わせても、昼の色にならない")
+        try turnSystem("dark")
+        check(isNight: true, day, "iPad を夜にしても、夜の色にならない")
+        try turnSystem("light")
+        check(isNight: false, day, "iPad を昼に戻しても、昼の色にならない")
+    }
+
+    private func check(isNight: Bool, _ day: Int, _ problem: String, line: UInt = #line) {
+        var now = 0
+        for _ in 0..<10 {
+            now = brightness("昼と夜")
+            if (now < day / 2) == isNight { return }
+            sleep(1)
         }
-        photo("look-system-night")
-        XCTAssertLessThanOrEqual(night, day / 2, "昼の明るさ \(day)、夜の明るさ \(night)")
+        XCTFail("\(problem)（昼の明るさ \(day)、今 \(now)）", line: line)
+    }
+
+    /// iPad の昼と夜を切り替える。Tests/ci/screens.sh が、ファイルを見つけて切り替え、終わると消す。
+    private func turnSystem(_ tone: String, line: UInt = #line) throws {
+        let request = try XCTUnwrap(folder) + "/" + tone
+        FileManager.default.createFile(atPath: request, contents: nil)
+        for _ in 0..<30 where FileManager.default.fileExists(atPath: request) { sleep(1) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: request), "iPad の昼と夜を切り替えられない", line: line)
+        sleep(2)
     }
 
     private func openWardrobe() {
@@ -41,37 +62,19 @@ final class LookScreens: ScreenTest {
         if app.navigationBars["設定"].waitForExistence(timeout: 20) { openSettings("着せかえ", title: "着せかえ") }
     }
 
-    /// 設定の「着せかえ」で選ぶ
-    private func wear(_ name: String) {
-        openWardrobe()
-        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + "。")).firstMatch
-        scroll(to: card)
-        card.tap()
-        for _ in 0..<10 where !card.isSelected { sleep(1) }
-        XCTAssert(card.isSelected, "「\(name)」に着せかえられない")
-    }
-
-    /// 設定の「昼と夜」を選ぶ
-    private func tone(_ name: String) {
-        openWardrobe()
-        let choice = app.buttons[name].firstMatch
+    private func choose(_ choice: XCUIElement, _ problem: String, line: UInt = #line) {
         scroll(to: choice)
         choice.tap()
         for _ in 0..<10 where !choice.isSelected { sleep(1) }
-        XCTAssert(choice.isSelected, "「\(name)」を選べない")
-        app.navigationBars["着せかえ"].buttons.firstMatch.tap()
-        waitFor(app.navigationBars["設定"])
+        XCTAssert(choice.isSelected, problem, line: line)
     }
 
-    /// 夜の色でも、主な画面を写す
-    private func night(_ design: String) {
-        tone("夜")
-        defer { tone("昼") }
-        for (tab, name) in [("今日", "today"), ("議事録", "minutes"), ("宿題", "homework"), ("設定", "settings")] {
-            open(tab)
-            sleep(2)
-            photo("look-\(design)-\(name)-night")
-        }
+    /// 今の画面の、昼と夜の写真
+    private func photos(_ name: String) throws {
+        photo(name)
+        try turnSystem("dark")
+        photo(name + "-night")
+        try turnSystem("light")
     }
 
     /// 主な画面を回って、写真を残す
@@ -79,7 +82,7 @@ final class LookScreens: ScreenTest {
         open("今日")
         waitFor(app.staticTexts["数学"].firstMatch)
         sleep(2)
-        photo("look-\(design)-today")
+        try photos("look-\(design)-today")
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
         photo("look-\(design)-today-tall")
@@ -91,20 +94,22 @@ final class LookScreens: ScreenTest {
         lesson.tap()
         waitFor(app.staticTexts["要点"])
         sleep(1)
-        photo("look-\(design)-minutes")
+        try photos("look-\(design)-minutes")
 
         for (tab, name) in [("宿題", "homework"), ("勉強", "study")] {
             open(tab)
             sleep(1)
-            photo("look-\(design)-\(name)")
+            try photos("look-\(design)-\(name)")
         }
 
         open("今日")
         try startRecording()
+        // どのデザインでも、「録音」の 3 つめが、今の授業のもの
+        waitFor(find("label BEGINSWITH %@", "数学"))
         app.buttons["大事な所 0"].tap()
         waitFor(app.buttons["大事な所 1"])
         sleep(3)
-        photo("look-\(design)-recording")
+        try photos("look-\(design)-recording")
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
         photo("look-\(design)-recording-tall")
