@@ -143,6 +143,54 @@ extension View {
     }
 }
 
+/// 縦長の「今日」の並べ方。左に大きな絵、右にお知らせ。絵の下まで来たら、残りのお知らせは、時間割の下に 2 列で並べる。
+/// 中身の順は、絵、絵の右のいちばん上に置く物、時間割、道具、お知らせ（いくつでも）。
+struct TodayFlow: Layout {
+    /// 左の絵の幅
+    var side: CGFloat
+    var spacing: CGFloat = 22
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let width = proposal.width ?? 780
+        return CGSize(width: width, height: boxes(width, subviews).map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        for (subview, box) in zip(subviews, boxes(bounds.width, subviews)) {
+            subview.place(at: CGPoint(x: bounds.minX + box.minX, y: bounds.minY + box.minY), anchor: .topLeading, proposal: ProposedViewSize(box.size))
+        }
+    }
+
+    private func boxes(_ width: CGFloat, _ subviews: Subviews) -> [CGRect] {
+        guard subviews.count >= 4 else { return [] }
+        var boxes = [CGRect](repeating: .zero, count: subviews.count)
+        func put(_ index: Int, x: CGFloat, y: CGFloat, width: CGFloat) {
+            let height = subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+            boxes[index] = CGRect(x: x, y: y, width: width, height: height)
+        }
+        let right = side + spacing, narrow = width - right
+        put(0, x: 0, y: 0, width: side)
+        put(1, x: right, y: 0, width: narrow)
+        var low = boxes[1].maxY, later: [Int] = []
+        for index in 4..<subviews.count {
+            put(index, x: right, y: low > 0 ? low + spacing * 0.8 : 0, width: narrow)
+            // 絵の下の端を大きくこえるなら、後にする
+            if later.isEmpty, boxes[index].maxY < boxes[0].maxY + 60 || index == 4 { low = boxes[index].maxY } else { later.append(index) }
+        }
+        put(2, x: 0, y: max(boxes[0].maxY, low) + spacing, width: width)
+        put(3, x: 0, y: boxes[2].maxY + spacing * 0.8, width: width)
+        let half = (width - spacing) / 2
+        var ends = [boxes[3].maxY + spacing, boxes[3].maxY + spacing]
+        for index in later {
+            // 短い方の列に置く
+            let column = ends[1] < ends[0] ? 1 : 0
+            put(index, x: column == 0 ? 0 : half + spacing, y: ends[column], width: half)
+            ends[column] = boxes[index].maxY + spacing * 0.8
+        }
+        return boxes
+    }
+}
+
 /// 漢字の数字（99 まで）
 func kanji(_ number: Int) -> String {
     let ones = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"]

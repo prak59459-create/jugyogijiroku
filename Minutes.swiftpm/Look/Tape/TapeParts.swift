@@ -1,5 +1,14 @@
 import SwiftUI
 
+extension Look {
+    /// 小さい字に使う、丸くて太い字体。まだ受け取っていなければ、題の字体。
+    func pop(_ size: CGFloat, relativeTo style: Font.TextStyle = .body) -> Font {
+        _ = fontCount
+        guard Look.has("MochiyPopOne-Regular") else { return font(size, relativeTo: style) }
+        return Font.custom("MochiyPopOne-Regular", size: size, relativeTo: style)
+    }
+}
+
 // MARK: しま模様
 
 /// 帯のしま。上から、赤、だいだい、黄。どの絵の中も、この 3 本が通っている。
@@ -186,7 +195,7 @@ struct Dymo: View {
 
     var body: some View {
         let ink: Color = color == "label" ? Paper.named("onLabel") : Paper.over(color)
-        Text(text).font(Look.shared.font(size, relativeTo: style)).kerning(size * 0.1).foregroundStyle(ink)
+        Text(text).font(Look.shared.pop(size, relativeTo: style)).kerning(size * 0.08).foregroundStyle(ink)
             .padding(.leading, size * 0.8).padding(.trailing, size * 0.7).padding(.vertical, size * 0.24)
             .background { DymoBack(color: Paper.named(color)) }
     }
@@ -215,7 +224,9 @@ struct TapeTitle: View {
     @Environment(\.lookIsBare) private var isBare
 
     var body: some View {
-        let words = Text(text).font(Look.shared.font(level == .page ? size : size * 0.92, relativeTo: style)).foregroundStyle(Paper.ink)
+        // 太い字体は、小さいと中がつぶれるので、大きい題だけに使う
+        let face: Font = level == .page ? Look.shared.font(size, relativeTo: style) : Look.shared.pop(size * 0.96, relativeTo: style)
+        let words = Text(text).font(face).foregroundStyle(Paper.ink)
         if isBare {
             words.lineLimit(1)
         } else if level == .page {

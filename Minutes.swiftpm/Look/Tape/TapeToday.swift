@@ -33,16 +33,14 @@ struct TapeToday<Badge: View, Notices: View, Lessons: View, Tools: View, Homewor
     }
 
     private var tall: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            HStack(alignment: .top, spacing: 22) {
-                deck.frame(width: (frame.size.width * 0.53).rounded())
-                VStack(spacing: 18) {
-                    frame.notices
-                    homework
-                }
-            }
-            frame.lessons
-            frame.tools
+        TodayFlow(side: (frame.size.width * 0.53).rounded()) {
+            deck
+            // デッキの右のいちばん上は、すぐお知らせにする
+            Color.clear.frame(height: 0)
+            VStack(spacing: 0) { frame.lessons }
+            VStack(alignment: .leading, spacing: 12) { frame.tools }
+            frame.notices
+            homework
         }
     }
 
@@ -51,7 +49,7 @@ struct TapeToday<Badge: View, Notices: View, Lessons: View, Tools: View, Homewor
         VStack(spacing: 14) {
             LessonPlace().aspectRatio(Cassette.size, contentMode: .fit)
             HStack(spacing: 14) {
-                frame.badge
+                frame.badge.fixedSize().layoutPriority(1)
                 TapeGrille().frame(minWidth: 0, maxWidth: .infinity).frame(height: 30)
             }
             .padding(.horizontal, 8)
@@ -124,7 +122,7 @@ struct TapeLessons: View {
                 Text(side).font(Look.shared.font(16)).foregroundStyle(Paper.named("onLabel"))
                     .padding(.horizontal, 9).background(Paper.named("label"), in: .rect(cornerRadius: 4))
                     .accessibilityLabel(side + "面")
-                Text(name).font(Look.shared.font(15)).foregroundStyle(Paper.ink)
+                Text(name).font(Look.shared.pop(16)).foregroundStyle(Paper.ink)
                 TapeStripes(thick: 3)
             }
             .padding(.horizontal, 12).padding(.top, 9).padding(.bottom, 5)
@@ -146,7 +144,7 @@ private struct TapeLesson: View {
     var body: some View {
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 12) {
-                Text(item.subject).font(Look.shared.font(26, relativeTo: .title2)).foregroundStyle(Paper.ink)
+                Text(item.subject).font(Look.shared.pop(27, relativeTo: .title2)).foregroundStyle(Paper.ink)
                 Text(when).font(.look(.subheadline)).foregroundStyle(Paper.faint)
                 table.recordLinks(item, font: .look(.subheadline))
                 table.recordButton(item)
@@ -170,7 +168,7 @@ private struct TapeLesson: View {
             number
             LookIcon(item.icon ?? "star", color: item.isNow ? ink : nil).font(.system(size: item.isNow ? 26 : 23)).frame(width: 34)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.subject).font(Look.shared.font(item.isNow ? 25 : 21, relativeTo: .title2)).foregroundStyle(ink)
+                Text(item.subject).font(Look.shared.pop(item.isNow ? 26 : 22, relativeTo: .title2)).foregroundStyle(ink)
                 Text(when).font(.look(.footnote).weight(.semibold)).foregroundStyle(item.isNow ? ink : Paper.faint)
             }
             .lineLimit(1).minimumScaleFactor(0.6)
@@ -202,7 +200,7 @@ private struct TapeLesson: View {
 
     private var left: some View {
         VStack(alignment: .trailing, spacing: 4) {
-            if let left = item.left { Text("あと\(left)分").font(Look.shared.font(15.5, relativeTo: .headline)).foregroundStyle(ink).lineLimit(1).fixedSize() }
+            if let left = item.left { Text("あと\(left)分").font(Look.shared.pop(16, relativeTo: .headline)).foregroundStyle(ink).lineLimit(1).fixedSize() }
             ArtView("bars").frame(width: 84, height: 22).accessibilityHidden(true)
         }
         .padding(.trailing, 3)

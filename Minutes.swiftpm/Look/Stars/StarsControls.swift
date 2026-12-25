@@ -66,7 +66,7 @@ struct StarsCaption: View {
     var body: some View {
         HStack(spacing: 8) {
             Glint(pinch: 0.18).fill(Paper.named("spot")).frame(width: 11, height: 11)
-            Text(text).font(Look.shared.font(16, relativeTo: .subheadline)).foregroundStyle(Paper.faint)
+            Text(text).font(Look.shared.font(16, relativeTo: .subheadline)).foregroundStyle(Paper.faint).layoutPriority(1)
             LinearGradient(colors: [Paper.margin.opacity(0.7), Paper.margin.opacity(0)], startPoint: .leading, endPoint: .trailing).frame(height: 1).frame(maxWidth: 160)
         }
         .padding(.bottom, 4)

@@ -146,7 +146,7 @@ private struct MarkRenderer: TextRenderer {
             context.fill(MarkRenderer.star(CGPoint(x: end + 1, y: y), 4.2), with: .color(color))
         case .tape:
             // 文字を打ち出したラベル
-            let back = CGRect(x: box.minX - 3.5, y: box.minY - 0.5, width: (box.width + 7) * progress, height: box.height + 1)
+            let back = CGRect(x: box.minX - 1.5, y: box.minY - 0.5, width: (box.width + 3) * progress, height: box.height + 1)
             context.fill(Path(roundedRect: back, cornerRadius: 1.5), with: .color(color))
             context.fill(Path(CGRect(x: back.minX, y: back.minY + 1, width: back.width, height: 1)), with: .color(.white.opacity(0.28)))
             context.fill(Path(CGRect(x: back.minX, y: back.maxY - 1.6, width: back.width, height: 1.6)), with: .color(.black.opacity(0.22)))

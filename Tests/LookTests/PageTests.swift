@@ -16,6 +16,7 @@ struct PageTests {
         look.isPicture = true
         for design in Design.allCases where !Look.has(design.fontName) { look.add(font: ArtRoom.root.appending(path: "Parts/\(design.fontFile)")) }
         if !Look.has("DotGothic16-Regular") { look.add(font: ArtRoom.root.appending(path: "Parts/font-dots.ttf")) }
+        if !Look.has("MochiyPopOne-Regular") { look.add(font: ArtRoom.root.appending(path: "Parts/font-pop.ttf")) }
     }
 
     @Test func drawsPages() throws {

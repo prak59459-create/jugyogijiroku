@@ -46,9 +46,10 @@ enum ArtShelf {
         return image
     }
 
-    /// 線は濃く、マーカーは薄く、紙は抜く
+    /// 線は濃く、マーカーは薄く、紙は抜く。カセットの 3 本のしまは、下へ行くほど薄くする。
     private static func stencil(_ name: String) -> CGColor {
-        CGColor(gray: 0, alpha: name.hasPrefix("hl") ? 0.26 : ["card", "page"].contains(name) ? 0 : 1)
+        let bands: [String: CGFloat] = ["hlA": 0.76, "hlB": 0.54, "hlC": 0.34, "card": 0, "page": 0]
+        return CGColor(gray: 0, alpha: bands[name] ?? (name.hasPrefix("hl") ? 0.26 : 1))
     }
 
     static func tile(_ name: String, _ tint: CGColor?) -> CGImage? {

@@ -87,7 +87,7 @@ struct TapeButton: View {
         // 色を決めていないボタンの絵は、しま模様のまま見せる
         let picture: Color? = isMain || color != nil ? ink : nil
         configuration.label
-            .font(Look.shared.font(isLarge ? 18.5 : 15.5))
+            .font(Look.shared.pop(isLarge ? 19 : 16))
             .foregroundStyle(ink)
             .environment(\.lookIconColor, picture)
             .padding(.horizontal, isLarge ? 20 : 15)
@@ -120,7 +120,7 @@ struct TapeSegment: View {
     var isOn: Bool
 
     var body: some View {
-        Text(title).font(Look.shared.font(15.5)).foregroundStyle(isOn ? Paper.accent : Paper.ink)
+        Text(title).font(Look.shared.pop(16)).foregroundStyle(isOn ? Paper.accent : Paper.ink)
             .padding(.horizontal, 15).frame(minHeight: 34)
             .modifier(OnKey(depth: 4, isDown: isOn))
             .background { KeyCap(radius: 5, depth: 4, isDown: isOn) }
@@ -141,7 +141,7 @@ struct TapeTab: View {
     var body: some View {
         HStack(spacing: 8) {
             if showsIcon { ArtImage("icon." + icon).frame(width: 27, height: 27) }
-            Text(title).font(Look.shared.font(17)).lineLimit(1).fixedSize()
+            Text(title).font(Look.shared.pop(17.5)).lineLimit(1).fixedSize()
         }
         .foregroundStyle(isSelected ? Paper.accent : Paper.ink)
         .padding(.horizontal, 16)

@@ -61,6 +61,7 @@ public final class AppLock {
     private func show() {
         guard cover == nil, let scene = UIWindow.current?.windowScene else { return }
         let window = UIWindow(windowScene: scene)
+        window.wearTone()
         window.windowLevel = UIWindow.Level.alert + 1
         window.rootViewController = UIHostingController(rootView: LockCover(lock: self))
         window.isHidden = false

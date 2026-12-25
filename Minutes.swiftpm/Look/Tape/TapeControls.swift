@@ -125,7 +125,7 @@ struct TapeStreak: View {
             HStack(spacing: 2.5) {
                 ForEach(0..<14, id: \.self) { index in lamp(index) }
             }
-            Text("\(days)日続けて録音").font(Look.shared.font(14.5)).foregroundStyle(Paper.named("dial"))
+            Text("\(days)日続けて録音").font(Look.shared.pop(15)).foregroundStyle(Paper.named("dial"))
         }
         .lineLimit(1)
         .padding(.horizontal, 12).frame(minHeight: 36)
@@ -152,7 +152,7 @@ struct TapeAlert: View {
     var body: some View {
         let light: Color = color == "record" ? Color(red: 1, green: 0.42, blue: 0.33) : Paper.named("lampOn")
         Label { Text(text).fixedSize(horizontal: false, vertical: true) } icon: { LookIcon(icon, color: light) }
-            .font(Look.shared.font(17, relativeTo: .headline)).foregroundStyle(light)
+            .font(Look.shared.pop(17, relativeTo: .headline)).foregroundStyle(light)
             .padding(.horizontal, 18).padding(.vertical, 13)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {

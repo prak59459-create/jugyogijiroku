@@ -53,7 +53,7 @@ struct Cassette: View {
             HStack(spacing: 8 * zoom) {
                 Text(side).font(Look.shared.font(17 * zoom)).foregroundStyle(Paper.named("paper"))
                     .frame(width: 24 * zoom, height: 24 * zoom).background(dark, in: .rect(cornerRadius: 4 * zoom))
-                Text(title).font(Look.shared.font(19 * zoom)).minimumScaleFactor(0.5)
+                Text(title).font(Look.shared.pop(19.5 * zoom)).minimumScaleFactor(0.5)
                 Spacer(minLength: 0)
                 Text(length).font(Look.shared.font(11 * zoom)).fixedSize()
             }

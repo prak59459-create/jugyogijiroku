@@ -32,22 +32,17 @@ extension View {
     /// 画面の上か下に出す帯
     public func lookBar(_ edge: VerticalEdge = .bottom) -> some View { modifier(BarStyle(edge: edge)) }
 
-    /// 画面のいちばん外に付ける。字の色、押せる所の色、昼と夜。
+    /// 画面のいちばん外に付ける。字の色と、押せる所の色。
     public func wearsLook() -> some View { modifier(LookWearer()) }
 }
 
 private struct LookWearer: ViewModifier {
-    @Environment(\.colorScheme) private var systemScheme
-
     func body(content: Content) -> some View {
-        let look = Look.shared
         content
             .font(.look(.body))
             .foregroundStyle(Paper.ink, Paper.faint)
             .tint(Paper.accent)
             .progressViewStyle(LookProgressStyle())
-            .preferredColorScheme(look.scheme)
-            .onChange(of: systemScheme) { Look.shared.whenSystemChanges?() }
     }
 }
 

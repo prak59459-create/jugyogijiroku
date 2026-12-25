@@ -42,20 +42,17 @@ struct StarsToday<Badge: View, Notices: View, Lessons: View, Tools: View, Homewo
     }
 
     private func tall(_ sky: Heavens) -> some View {
-        let side = min((frame.size.width * 0.47).rounded(), 420)
-        return VStack(alignment: .leading, spacing: 20) {
-            HStack(alignment: .top, spacing: 26) {
-                LessonPlace().frame(width: side, height: side)
-                VStack(alignment: .leading, spacing: 20) {
-                    StarsDate(day: frame.day, sky: sky, moon: 58)
-                    frame.badge
-                    SkyCaption(sky: sky, hold: hold, alignment: .leading)
-                    frame.notices
-                }
-                .padding(.top, 10)
+        TodayFlow(side: min((frame.size.width * 0.47).rounded(), 420), spacing: 26) {
+            LessonPlace().aspectRatio(1, contentMode: .fit)
+            VStack(alignment: .leading, spacing: 20) {
+                StarsDate(day: frame.day, sky: sky, moon: 58)
+                frame.badge
+                SkyCaption(sky: sky, hold: hold, alignment: .leading)
             }
-            frame.lessons
-            frame.tools
+            .padding(.top, 10)
+            VStack(spacing: 0) { frame.lessons }
+            VStack(alignment: .leading, spacing: 12) { frame.tools }
+            frame.notices
             homework
         }
     }

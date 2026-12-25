@@ -31,11 +31,12 @@ public struct AppPart: Sendable, Equatable {
         ("dots", font("font-dots.ttf", 714_512, "1973d7f03d11eef0ac09ffea7c15f1d63ae32e3067ebc9447c65e938642940ac")),
         ("stars", font("font-stars.ttf", 2_215_796, "6213bf16fed7c2798477d3d8e8bb1c17bb2b2d06bf93e698f4ae4565db55fe15")),
         ("tape", font("font-tape.ttf", 835_484, "61a8a7ad415bd96dd7fda750ac0b316e8359e30d8142705c8db8f5a983f4c1ff")),
+        ("pop", font("font-pop.ttf", 917_740, "50d43116315d2192ec059c5c8a25d30987cfcf0498497bb881bc95e803f1278a", in: "107f887563729c3a4376e7e77d9dc5b76d9eb0c2")),
         ("ink", font("font-ink.ttf", 3_072_296, "24b74d22344cd20e3ac22b36889ae9b94083fd38413ad39890a95c759600921e")),
     ]
 
-    private static func font(_ file: String, _ bytes: Int64, _ sha256: String) -> AppPart {
-        let place = "https://raw.githubusercontent.com/prak59459-create/jugyogijiroku/8d85f2458c22fd1104bc57ef09eca072502cc036/Parts/"
+    private static func font(_ file: String, _ bytes: Int64, _ sha256: String, in version: String = "8d85f2458c22fd1104bc57ef09eca072502cc036") -> AppPart {
+        let place = "https://raw.githubusercontent.com/prak59459-create/jugyogijiroku/\(version)/Parts/"
         return AppPart(file: file, bytes: bytes, sha256: sha256, url: URL(string: place + file)!)
     }
 

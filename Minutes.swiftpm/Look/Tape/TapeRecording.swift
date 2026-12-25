@@ -146,7 +146,7 @@ struct TapeMark: View {
         let ink: Color = Paper.named(name == "important" ? "onStar" : "onBadge"), depth: CGFloat = 9
         VStack(spacing: 8) {
             ArtImage("mark." + name).frame(minWidth: 30, maxWidth: 84, minHeight: 30, maxHeight: 84)
-            Text(label).font(Look.shared.font(22, relativeTo: .title2)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.5)
+            Text(label).font(Look.shared.pop(23, relativeTo: .title2)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.5)
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
