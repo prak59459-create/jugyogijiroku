@@ -51,6 +51,7 @@ public struct LookCaption: View {
             case .note: NoteCaption(text: text)
             case .station: StationCaption(text: text)
             case .stars: StarsCaption(text: text)
+            case .tape: Dymo(text: text, size: 13, style: .subheadline).padding(.bottom, 4)
             default: Text(text).font(Look.shared.font(16, relativeTo: .subheadline)).foregroundStyle(Paper.faint)
             }
         }
@@ -81,6 +82,7 @@ public struct LookRow: View {
         case .note: NoteRow(isSelected: isSelected)
         case .station: StationRow(isSelected: isSelected)
         case .stars: StarsRow(isSelected: isSelected)
+        case .tape: TapeRow(isSelected: isSelected)
         default:
             if isSelected { Paper.accent.opacity(0.2) }
             Paper.rule.frame(height: 1)

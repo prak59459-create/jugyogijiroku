@@ -106,6 +106,43 @@ struct LessonStopKey: PreferenceKey {
     static func reduce(value: inout [LessonStop], nextValue: () -> [LessonStop]) { value += nextValue() }
 }
 
+/// 時計やカセットのように、一覧の時刻を見て描く絵の、置き場所と時刻。両方がそろってから、上に重ねて描く。
+struct LessonNote {
+    var anchor: Anchor<CGRect>?
+    var stops: [LessonStop] = []
+}
+
+struct LessonNoteKey: PreferenceKey {
+    static var defaultValue: LessonNote { LessonNote() }
+
+    static func reduce(value: inout LessonNote, nextValue: () -> LessonNote) {
+        let next = nextValue()
+        value.anchor = value.anchor ?? next.anchor
+        value.stops += next.stops
+    }
+}
+
+/// 一覧の時刻を見て描く絵を、置く所。絵は、外側の lessonPicture が描く。
+struct LessonPlace: View {
+    var body: some View {
+        Color.clear.anchorPreference(key: LessonNoteKey.self, value: .bounds) { LessonNote(anchor: $0) }
+    }
+}
+
+extension View {
+    /// LessonPlace の所に、授業の時刻を渡して絵を描く
+    func lessonPicture<Picture: View>(@ViewBuilder _ picture: @escaping ([LessonStop]) -> Picture) -> some View {
+        overlayPreferenceValue(LessonNoteKey.self) { note in
+            if let anchor = note.anchor {
+                GeometryReader { place in
+                    let box = place[anchor]
+                    picture(note.stops).frame(width: box.width, height: box.height).offset(x: box.minX, y: box.minY)
+                }
+            }
+        }
+    }
+}
+
 /// 漢字の数字（99 まで）
 func kanji(_ number: Int) -> String {
     let ones = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"]
@@ -146,6 +183,7 @@ public struct TodayFrame<Badge: View, Notices: View, Lessons: View, Tools: View,
         case .note: NoteToday(frame: self)
         case .station: StationToday(frame: self)
         case .stars: StarsToday(frame: self)
+        case .tape: TapeToday(frame: self)
         default: plain
         }
     }
@@ -218,6 +256,7 @@ public struct LessonTable: View {
         case .note: NoteLessons(table: self)
         case .station: StationLessons(table: self)
         case .stars: StarsLessons(table: self)
+        case .tape: TapeLessons(table: self)
         default:
             VStack(spacing: 0) {
                 ForEach(items) { item in

@@ -20,6 +20,7 @@ public struct StripLabel: View {
         case .note: NoteTab(title: title, icon: icon, isSelected: isSelected, showsIcon: showsIcon)
         case .station: StationTab(title: title, icon: icon, isSelected: isSelected, showsIcon: showsIcon)
         case .stars: StarsTab(title: title, icon: icon, isSelected: isSelected, showsIcon: showsIcon)
+        case .tape: TapeTab(title: title, icon: icon, isSelected: isSelected, showsIcon: showsIcon)
         default: plain
         }
     }
@@ -60,6 +61,7 @@ public struct StripShelf<Content: View>: View {
         case .note: content.padding(.horizontal, 8).frame(maxWidth: .infinity).padding(.top, 2).padding(.bottom, NoteDesk.lip).background { NoteDesk().ignoresSafeArea(edges: .top) }
         case .station: StationShelf(content: content)
         case .stars: StarsShelf(content: content)
+        case .tape: TapeShelf(content: content)
         default: content.padding(.horizontal, 4).background(Paper.card, in: .rect(cornerRadius: 26)).frame(maxWidth: .infinity).padding(.vertical, 4)
         }
     }

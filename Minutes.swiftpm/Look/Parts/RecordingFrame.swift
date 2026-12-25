@@ -7,6 +7,9 @@ public struct RecordingFrame<Header: View, Clock: View, Note: View, Live: View, 
     var progress: Double?
     /// 付けた印
     var points: [LessonPoint]
+    /// 科目の名前と、授業の長さ（分）
+    var title: String
+    var minutes: Int
     var header: Header
     var clock: Clock
     var note: Note
@@ -17,12 +20,14 @@ public struct RecordingFrame<Header: View, Clock: View, Note: View, Live: View, 
     @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(
-        size: CGSize, progress: Double?, points: [LessonPoint] = [], @ViewBuilder header: () -> Header, @ViewBuilder clock: () -> Clock, @ViewBuilder note: () -> Note,
+        size: CGSize, progress: Double?, points: [LessonPoint] = [], title: String = "", minutes: Int = 50, @ViewBuilder header: () -> Header, @ViewBuilder clock: () -> Clock, @ViewBuilder note: () -> Note,
         @ViewBuilder live: () -> Live, @ViewBuilder marks: () -> Marks, @ViewBuilder tools: () -> Tools, @ViewBuilder stops: () -> Stops
     ) {
         self.size = size
         self.progress = progress
         self.points = points
+        self.title = title
+        self.minutes = minutes
         self.header = header()
         self.clock = clock()
         self.note = note()
@@ -34,7 +39,7 @@ public struct RecordingFrame<Header: View, Clock: View, Note: View, Live: View, 
 
     var isWide: Bool { size.width > size.height }
 
-    public var body: some View { page(isLarge: typeSize.isAccessibilitySize).environment(\.lookCourse, LessonCourse(progress: progress, points: points)) }
+    public var body: some View { page(isLarge: typeSize.isAccessibilitySize).environment(\.lookCourse, LessonCourse(progress: progress, points: points, title: title, minutes: minutes)) }
 
     @ViewBuilder private func page(isLarge: Bool) -> some View {
         if isLarge {
@@ -64,6 +69,7 @@ public struct RecordingFrame<Header: View, Clock: View, Note: View, Live: View, 
             .background { NoteBinding() }
             case .station: StationRecording(frame: self)
             case .stars: StarsRecording(frame: self)
+            case .tape: TapeRecording(frame: self)
             default: arranged.padding(24)
             }
         }

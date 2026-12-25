@@ -7,5 +7,6 @@ extension ArtBook {
         "board": (BoardArt.colors, BoardArt.scenes),
         "station": (StationArt.colors, StationArt.scenes),
         "stars": (StarsArt.colors, StarsArt.scenes),
+        "tape": (TapeArt.colors, TapeArt.scenes),
     ]
 }

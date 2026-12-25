@@ -11,7 +11,7 @@ struct RecordingView: View {
     var body: some View {
         SizeReader { size in
             TimelineView(.everyMinute) { context in
-                RecordingFrame(size: size, progress: progress(context.date), points: points) {
+                RecordingFrame(size: size, progress: progress(context.date), points: points, title: model.recorder.lesson?.subject ?? "", minutes: Int(span?.length ?? 50)) {
                     RecordingHeader()
                 } clock: {
                     RecordingClock()

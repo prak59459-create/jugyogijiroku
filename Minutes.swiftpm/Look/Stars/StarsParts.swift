@@ -85,7 +85,7 @@ private struct StarsCorners: Shape {
 enum Latin {
     static func of(_ text: String) -> String? {
         let words: [(key: String, latin: String)] = [
-            ("国語", "LITTERAE"), ("現代文", "LITTERAE"), ("古", "ANTIQVA"), ("漢", "SINICA"), ("理科", "SCIENTIA NATVRALIS"), ("物理", "PHYSICA"), ("化学", "CHEMIA"),
+            ("国語", "LITTERAE"), ("現代文", "LITTERAE"), ("古", "ANTIQVA"), ("漢", "SINICA"), ("理科", "SCIENTIA"), ("物理", "PHYSICA"), ("化学", "CHEMIA"),
             ("生物", "BIOLOGIA"), ("地学", "GEOLOGIA"), ("数学", "MATHEMATICA"), ("算数", "ARITHMETICA"), ("英", "LINGVA ANGLICA"), ("社会", "CIVITAS"), ("地理", "GEOGRAPHIA"),
             ("歴史", "HISTORIA"), ("日本史", "HISTORIA"), ("世界史", "HISTORIA"), ("公", "CIVITAS"), ("情報", "INFORMATICA"), ("技術", "TECHNICA"), ("家庭", "OECONOMIA"),
             ("音楽", "MVSICA"), ("美術", "ARS PICTORIA"), ("体育", "GYMNASTICA"), ("保健", "MEDICINA"), ("道徳", "ETHICA"), ("宿題", "PENSA"), ("議事録", "ACTA"),

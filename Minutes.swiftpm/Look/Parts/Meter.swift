@@ -20,6 +20,9 @@ struct LessonCourse: Equatable {
     /// 時間割にない時は nil
     var progress: Double?
     var points: [LessonPoint] = []
+    /// 科目の名前と、授業の長さ（分）
+    var title = ""
+    var minutes = 50
 }
 
 private struct CourseKey: EnvironmentKey {
@@ -48,6 +51,7 @@ public struct LookMeter: View {
     public var body: some View {
         switch Look.shared.design {
         case .stars: StarsMeter(level: level) { clock } wave: { wave }
+        case .tape: TapeDeck(text: text, level: level, isRunning: isRunning) { drum in clock.environment(\.counterDrum, drum) }
         default:
             VStack(spacing: 6) {
                 clock

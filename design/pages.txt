@@ -1,1 +1,1 @@
-board note station stars
+tape stars

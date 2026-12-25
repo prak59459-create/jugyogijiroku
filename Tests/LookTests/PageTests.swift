@@ -128,7 +128,7 @@ enum Sample {
         ]
 
         var body: some View {
-            RecordingFrame(size: size, progress: 0.47, points: points) {
+            RecordingFrame(size: size, progress: 0.47, points: points, title: "数学") {
                 HStack(spacing: 14) {
                     LookIcon("function").font(.look(.largeTitle))
                     LookTitle("数学", .page)

@@ -1,0 +1,76 @@
+<!doctype html><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:15px/1.4 "IPAPGothic",sans-serif;height:100vh;overflow:hidden;position:relative}
+.dela{font-family:dela;line-height:1.15}.faint{color:var(--faint)}
+.key{position:relative;border-radius:7px;background:linear-gradient(var(--plasticLight),var(--plastic));box-shadow:inset 0 1px 0 #fff8,inset 0 -1px 0 #0002,0 5px 0 var(--plasticDark),0 6px 0 var(--plasticEdge),0 9px 9px #0003;display:flex;align-items:center;justify-content:center;gap:8px;font-family:dela}
+.key.down{transform:translateY(4px);box-shadow:inset 0 2px 5px #0004,0 1px 0 var(--plasticDark),0 2px 0 var(--plasticEdge);background:linear-gradient(var(--plasticDark),var(--plastic))}
+.card{background:var(--card);border-radius:8px;box-shadow:0 1px 0 #fff8,0 3px 9px #0002;border:1px solid #0001}
+</style><body><script type="module">
+import { setup, el, lessons, homework, tabs, mark, q } from './mock.js';
+const { d, art, palette } = await setup('tape', ['paper'], { dela: 'DelaGothicOne-400.ttf', look: 'DelaGothicOne-400.ttf' });
+const W = innerWidth, H = innerHeight, page = q.get('page') ?? 'today', wide = W > H, night = q.get('tone') === 'night';
+const cls = (c, css, ...t) => Object.assign(el('div', css, ...t), { className: c }), say = (t, css = '') => cls('dela', css, t);
+const icon = (n, s) => art('icon.' + n, s), at = (e, css, p = document.body) => { e.style.cssText += ';position:absolute;' + css; p.append(e); return e; };
+const flat = (n, s, c) => { const scene = d.scenes['icon.' + n] ?? d.scenes[n], swap = (v) => (v == null || v === 'cut' ? v : v.stops ? { ...v, stops: v.stops.map(([a, k]) => [a, String(k).startsWith('hl') ? c + '/0.4' : c]) } : c); return art({ ...scene, nodes: JSON.parse(JSON.stringify(scene.nodes)).map((k) => { if (k.f) k.f = swap(k.f); if (k.st) k.st = swap(k.st); return k; }) }, s); };
+const hue = { flask: 'green', 'character.book.closed.ja': 'red', function: 'blue', 'textformat.abc': 'purple', 'globe.asia.australia': 'orange', desktopcomputer: 'teal' };
+const stripes = (h = 5, css = '') => el('div', css, ...['A', 'B', 'C'].map((c) => el('div', `height:${h}px;background:var(--stripe${c})`)));
+at(art('room', 900, 640), 'right:0;bottom:0;opacity:.9');
+const dymo = (t, c = 'label', s = 12) => cls('dela', `display:inline-block;background:linear-gradient(#fff3,#fff0 14%,#0000 86%,#0005),var(--${c});color:var(--onLabel);font-size:${s}px;letter-spacing:.14em;padding:.32em .75em .36em;border-radius:2px`, t);
+const key = (css, ...c) => cls('key', css, ...c);
+const dots = (n) => { const r = el('div', 'flex:1;border-bottom:3px dotted var(--rule);margin:0 6px 4px'); return r; };
+// ---- 上のボタン ----
+if (page === 'today') {
+  const bar = at(el('div', 'background:linear-gradient(var(--plasticLight),var(--plastic));box-shadow:0 1px 0 var(--plasticEdge),0 4px 10px #0002'), `left:0;right:0;top:0;height:92px`);
+  const slot = at(el('div', 'display:flex;gap:3px;padding:5px 6px 11px;background:var(--deckDark);border-radius:10px;box-shadow:inset 0 3px 6px #000a,0 1px 0 #fff9'), `left:50%;transform:translateX(-50%);top:26px;width:${wide ? 790 : W - 60}px;height:60px`, bar);
+  tabs.forEach(([i, t], n) => { const k = key('flex:1;height:44px;font-size:16px', icon(i, 25), say(t)); if (!n) { k.className += ' down'; k.style.color = 'var(--accent)'; } slot.append(k); });
+}
+/// カセット。done は、進んだ割合。
+function deck(w, title, side, count, done) {
+  const k = w / 320, e = el('div', `position:relative;width:${w}px;height:${204 * k}px`), L0 = 60 * 60, S0 = 24 * 24, r = (p) => Math.sqrt(S0 + (L0 - S0) * p) * k;
+  const pack = (x, p) => { const R = r(p); return at(el('div', `border-radius:50%;width:${R * 2}px;height:${R * 2}px;background:repeating-radial-gradient(circle,var(--tapeB) 0 5px,var(--tapeA) 5px 6px)`), `left:${x * k - R}px;top:${94 * k - R}px`, box); };
+  const box = at(el('div', `overflow:hidden;background:var(--glass)`), `left:${121 * k}px;top:${74 * k}px;width:${78 * k}px;height:${40 * k}px`, e); pack(92 - 121, 1 - done); pack(228 - 121, done); box.querySelectorAll('div').forEach((p) => (p.style.top = `${20 * k - parseFloat(p.style.height) / 2}px`));
+  at(art('cassette.body', w), 'left:0;top:0', e); for (const x of [92, 228]) at(art('hub', 40 * k), `left:${(x - 20) * k}px;top:${74 * k}px`, e);
+  at(cls('dela', `width:${24 * k}px;height:${24 * k}px;border-radius:${4 * k}px;background:var(--dark);color:var(--paper);font-size:${17 * k}px;display:flex;align-items:center;justify-content:center`, side), `left:${29 * k}px;top:${23 * k}px`, e);
+  at(say(title, `font-size:${19 * k}px;color:var(--dark);white-space:nowrap`), `left:${61 * k}px;top:${24 * k}px`, e); at(say(count, `font-size:${11 * k}px;color:var(--dark)`), `right:${30 * k}px;top:${30 * k}px`, e);
+  at(el('div', `height:1px;background:var(--labelRule)`), `left:${61 * k}px;right:${30 * k}px;top:${49 * k}px`, e);
+  return e;
+}
+const panel = (w, h) => { const e = el('div', `position:relative;width:${w}px;height:${h}px;border-radius:14px;background:linear-gradient(var(--deckLight),var(--deck) 12%,var(--deck) 88%,var(--deckDark));box-shadow:0 8px 18px #0004,inset 0 1px 0 #fff3`); for (const p of ['left:9px;top:9px', 'right:9px;top:9px', 'left:9px;bottom:9px', 'right:9px;bottom:9px']) at(art('screw', 13), p, e); return e; };
+const led = (n, on) => el('div', 'display:flex;gap:3px', ...Array.from({ length: n }, (_, i) => el('div', `width:9px;height:18px;border-radius:2px;background:var(--${i < on ? (i > n - 4 ? 'record' : i > n - 7 ? 'stripeC' : 'stripeB') : 'deckLight'});${i < on ? 'box-shadow:0 0 6px var(--stripeB)' : ''}`)));
+function track(l, now) {
+  const row = el('div', `display:flex;align-items:center;gap:12px;height:${now ? 84 : 66}px;padding:0 14px 0 12px;${now ? 'background:var(--paperAccent);color:var(--dark);border-radius:8px;margin:2px 0' : 'border-bottom:1px solid var(--rule)'}`);
+  row.append(cls('dela', `width:34px;height:34px;border-radius:50%;background:var(--${hue[l.icon]});color:var(--card);display:flex;align-items:center;justify-content:center;font-size:18px;flex:none;opacity:${l.done ? 0.6 : 1}`, '' + l.n), art(now ? { ...d.scenes['icon.' + l.icon] } : 'icon.' + l.icon, now ? 36 : 32));
+  const text = el('div', '', say(l.subject, `font-size:${now ? 27 : 22}px;opacity:${l.done ? 0.62 : 1}`), el('div', `font-size:12.5px;${now ? '' : 'color:var(--faint)'};font-weight:600`, l.time + '　' + l.place)); row.append(text, dots());
+  if (l.done) row.append(el('div', 'display:flex;gap:6px;align-items:center;color:var(--pen);font-weight:700;font-size:14px', icon('doc.text', 19), l.done), art('stampDone', 46));
+  if (now) row.append(el('div', 'text-align:right', say('あと43分', 'font-size:16px'), el('div', 'display:flex;gap:2.5px;align-items:flex-end;height:22px;margin-top:4px', ...[9, 17, 12, 21, 15, 8, 18, 11, 20, 14].map((h, i) => el('div', `width:6px;height:${h}px;border-radius:1px;background:var(--${['stripeA', 'deck'][+(i > 3)]})`)))));
+  row.append(now ? Object.assign(key(`width:118px;height:52px;font-size:19px;background:linear-gradient(#fff4,#fff0 40%),var(--record);color:var(--onRecord);box-shadow:inset 0 1px 0 #fff8,0 5px 0 #7d0a12,0 8px 8px #0004`, flat('mic.fill', 25, 'onRecord'), '録音'), {}) : key('width:92px;height:38px;font-size:15px', icon('mic.fill', 21), '録音'));
+  return row;
+}
+const side = (s, t) => el('div', 'display:flex;align-items:center;gap:10px;padding:8px 12px 6px', cls('dela', 'background:var(--dark);color:var(--paper);border-radius:4px;font-size:17px;padding:1px 9px 2px', s), say(t, 'font-size:16px'), el('div', 'flex:1', stripes(3)));
+if (page === 'today') {
+  const left = wide ? 500 : 420, x2 = wide ? 556 : 28;
+  const p = at(panel(left, (left - 44) * 204 / 320 + 92), 'left:28px;top:112px'); at(deck(left - 44, '12月25日（金）', 'A', 'C-300', 0.36), 'left:22px;top:26px', p);
+  at(el('div', 'display:flex;align-items:center;gap:12px;color:var(--dial)', say('12日続けて録音', 'font-size:14px'), led(14, 12)), `left:26px;bottom:20px`, p);
+  const j = cls('card', `padding:6px 10px 12px`); j.append(side('A', '午前の曲'), ...lessons.slice(0, 4).map((l) => track(l, l.now)), side('B', '午後の曲'), ...lessons.slice(4).map((l) => track(l)));
+  at(j, `left:${x2}px;top:${wide ? 112 : 500}px;right:28px`);
+  at(el('div', 'display:flex;gap:12px', key('height:42px;padding:0 18px;font-size:15px', icon('mic.fill', 21), 'ほかの授業を録音する'), key('height:42px;padding:0 18px;font-size:15px', icon('tray', 21), '取り込む')), `left:${x2}px;top:${wide ? 700 : 1090}px`);
+  const note = cls('card', 'overflow:hidden;', stripes(4), el('div', 'padding:14px 18px 18px', el('div', 'display:flex;gap:9px;align-items:center', icon('calendar.check', 27), say('今週のまとめを作れます', 'font-size:18px')), el('div', 'font-size:14px;margin:7px 0 12px;color:var(--faint);font-weight:600', '今週の議事録を、科目ごとに短くまとめます。'), key('display:inline-flex;height:40px;padding:0 20px;font-size:15px;background:linear-gradient(#fff3,#fff0 45%),var(--accent);color:var(--onAccent);box-shadow:inset 0 1px 0 #fff6,0 4px 0 #6d2106,0 7px 8px #0003', '作る')));
+  at(note, wide ? 'left:28px;top:516px;width:500px' : 'left:470px;top:112px;right:28px');
+} else {
+  const pw = wide ? 596 : W - 56, bottom = wide ? 30 : 0;
+  at(el('div', 'display:flex;align-items:center;gap:14px', icon('function', 46), say('数学', 'font-size:40px'), dymo('3時間目', 'label', 14), el('div', 'display:flex;align-items:center;gap:4px;margin-left:8px', art('recDot', 42), say('録音中', 'font-size:20px;color:var(--record)'))), 'left:30px;top:26px');
+  at(el('div', 'color:var(--faint);font-weight:700', '11:36 に自動で終わります'), 'right:30px;top:40px');
+  const p = at(panel(pw, 470), 'left:28px;top:92px'), vw = (pw - 60) / 2, vu = (deg) => { const e = el('div', `position:relative;width:${vw}px;height:${vw * 132 / 240}px`); at(art('vu.face', vw), 'left:0;top:0', e); const n = at(art('vu.needle', vw), `left:0;top:0;transform-origin:50% ${150 / 132 * 100}%;transform:rotate(${deg}deg)`, e); at(art('vu.cover', vw), 'left:0;top:0', e); e.style.overflow = 'hidden'; e.style.borderRadius = '10px'; return e; };
+  at(vu(12), 'left:22px;top:26px', p); at(vu(5), `right:22px;top:26px`, p);
+  const y2 = 26 + vw * 0.55 + 18, cw = pw - 44 - 214; at(deck(Math.min(cw, 366), '数学　3時間目', 'A', 'C-50', 0.48), `left:22px;top:${y2}px`, p);
+  const drum = (t) => el('div', `position:relative;width:42px;height:66px;border-radius:4px;overflow:hidden;background:linear-gradient(#000,#3b302a 22%,#5b4a40 50%,#3b302a 78%,#000)`, (() => { const a = flat('digit.' + t, 36, 'onLabel'); a.style.cssText += ';position:absolute;left:3px;top:2px'; return a; })());
+  const box = at(el('div', 'padding:12px 10px 14px;border-radius:8px;background:var(--deckDark);box-shadow:inset 0 2px 5px #000,0 1px 0 #fff2'), `right:22px;top:${y2 + 6}px;width:196px`, p); box.append(say('TAPE COUNTER', 'font-size:9.5px;letter-spacing:.16em;color:var(--dial);text-align:center;margin-bottom:9px'), el('div', 'display:flex;gap:4px;align-items:center;justify-content:center', drum(2), drum(3), say(':', 'color:var(--dial);font-size:22px'), drum(4), drum(7)));
+  at(el('div', 'display:flex;gap:10px;align-items:center', ...[['stripeC', '大事'], ['record', 'テスト'], ['blue', '宿題'], ['purple', '？']].map(([c, t]) => el('div', 'text-align:center;color:var(--dial);font:9px dela', el('div', `width:30px;height:13px;border-radius:2px;background:var(--${c});margin:0 auto 4px;box-shadow:0 0 7px var(--${c})`), t))), `right:32px;top:${y2 + 134}px`, p);
+  const cap = cls('card', `padding:14px 20px`); for (const [t, s] of [['23:12 先生', 'じゃあ、二次関数のグラフのかき方に入ります。'], ['23:20 先生', 'まず頂点を求めます。ここ、テストに出すので線を引いておいてください。'], ['23:38 生徒', '先生、a がマイナスの時はどうなりますか。']]) cap.append(el('div', 'margin:5px 0;font-size:16px;font-weight:600', el('span', 'color:var(--accent);margin-right:12px;font-size:13px', t), s)); at(cap, `left:28px;top:582px;width:${pw}px;height:${wide ? 208 : 150}px`);
+  const kx = wide ? 648 : 28, kw = wide ? (W - 28 - kx - 18) / 2 : (W - 56 - 18) / 2, kh = wide ? 246 : 176, ky = wide ? 92 : 752;
+  mark.forEach(([n, t, c], i) => { const col = n === 'homework' ? 'homework' : n, fg = n === 'important' ? 'onStar' : 'onBadge', k = key(`flex-direction:column;width:${kw}px;height:${kh}px;font-size:23px;gap:10px;border-radius:12px;background:linear-gradient(#fff5,#fff0 34%,#0000 80%,#0002),var(--${col});color:var(--${fg});box-shadow:inset 0 2px 0 #fff7,0 9px 0 color-mix(in srgb,var(--${col}) 62%,#000),0 14px 14px #0004`, art('mark.' + n, wide ? 84 : 62), t); if (c) at(cls('dela', `min-width:30px;height:30px;border-radius:15px;background:var(--deckDark);color:var(--lampOn);display:flex;align-items:center;justify-content:center;font-size:16px;padding:0 8px`, '' + c), 'right:12px;top:12px', k); at(k, `left:${kx + (i % 2) * (kw + 18)}px;top:${ky + (i >> 1) * (kh + 26)}px`); });
+  const by = ky + 2 * (kh + 26) + 4, bw = wide ? W - 28 - kx : W - 56, row = at(el('div', `display:flex;gap:12px;width:${bw}px`), `left:${kx}px;top:${by}px`);
+  row.append(el('div', 'display:flex;gap:2px;padding:4px 5px 8px;border-radius:9px;background:var(--deckDark)', Object.assign(key('height:40px;padding:0 17px;font-size:15px;color:var(--accent)', '先生'), { className: 'key down' }), key('height:40px;padding:0 17px;font-size:15px', '生徒')), key('flex:1;height:46px;font-size:15px', icon('mic.fill', 21), 'iPad のマイク'), key('flex:1;height:46px;font-size:15px', icon('camera', 21), '板書を撮る'));
+  const row2 = at(el('div', `display:flex;gap:16px;width:${bw}px`), `left:${kx}px;top:${by + 70}px`); row2.append(key('flex:1;height:54px;font-size:20px', icon('pause.fill', 24), '一時停止'), key('flex:1;height:54px;font-size:20px;color:var(--record)', flat('stop.fill', 24, 'record'), '終える'));
+}
+window.ready = true;
+</script>

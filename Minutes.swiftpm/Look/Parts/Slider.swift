@@ -54,6 +54,7 @@ private struct SliderTrack: View {
         case .note: NoteSlider(ratio: ratio, width: width, isHeld: isHeld)
         case .station: StationSlider(ratio: ratio, width: width, isHeld: isHeld)
         case .stars: StarsSlider(ratio: ratio, width: width, isHeld: isHeld)
+        case .tape: TapeSlider(ratio: ratio, width: width, isHeld: isHeld)
         default:
             ZStack(alignment: .leading) {
                 Capsule().fill(Paper.rule).frame(height: 5)

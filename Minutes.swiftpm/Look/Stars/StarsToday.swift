@@ -14,7 +14,7 @@ struct StarsToday<Badge: View, Notices: View, Lessons: View, Tools: View, Homewo
             LookScroll {
                 Group { if frame.isWide { wide(sky) } else { tall(sky) } }
                     .padding(.horizontal, 26).padding(.top, 6).padding(.bottom, 26)
-                    .overlayPreferenceValue(SkyNoteKey.self) { SkyLayer(sky: sky, note: $0, hold: hold) }
+                    .lessonPicture { SkyDial(sky: sky, stops: $0, hold: hold) }
             }
         }
     }
@@ -23,7 +23,7 @@ struct StarsToday<Badge: View, Notices: View, Lessons: View, Tools: View, Homewo
         let side = min((frame.size.width * 0.385).rounded(), 470)
         return HStack(alignment: .top, spacing: 30) {
             VStack(spacing: 20) {
-                SkyPlace().frame(width: side, height: side)
+                LessonPlace().frame(width: side, height: side)
                 SkyCaption(sky: sky, hold: hold)
                 frame.notices
                 homework
@@ -45,7 +45,7 @@ struct StarsToday<Badge: View, Notices: View, Lessons: View, Tools: View, Homewo
         let side = min((frame.size.width * 0.47).rounded(), 420)
         return VStack(alignment: .leading, spacing: 20) {
             HStack(alignment: .top, spacing: 26) {
-                SkyPlace().frame(width: side, height: side)
+                LessonPlace().frame(width: side, height: side)
                 VStack(alignment: .leading, spacing: 20) {
                     StarsDate(day: frame.day, sky: sky, moon: 58)
                     frame.badge
@@ -76,45 +76,6 @@ struct StarsToday<Badge: View, Notices: View, Lessons: View, Tools: View, Homewo
             frame.lessons
             frame.tools
             frame.homework
-        }
-    }
-}
-
-/// 早見盤を置く所と、一覧から受け取る授業の時刻。両方がそろってから、盤を上に重ねて描く。
-private struct SkyNote {
-    var anchor: Anchor<CGRect>?
-    var stops: [LessonStop] = []
-}
-
-private struct SkyNoteKey: PreferenceKey {
-    static var defaultValue: SkyNote { SkyNote() }
-
-    static func reduce(value: inout SkyNote, nextValue: () -> SkyNote) {
-        let next = nextValue()
-        value.anchor = value.anchor ?? next.anchor
-        value.stops += next.stops
-    }
-}
-
-private struct SkyPlace: View {
-    var body: some View {
-        Color.clear.anchorPreference(key: SkyNoteKey.self, value: .bounds) { SkyNote(anchor: $0) }
-    }
-}
-
-private struct SkyLayer: View {
-    var sky: Heavens
-    var note: SkyNote
-    var hold: SkyHold
-
-    var body: some View {
-        if let anchor = note.anchor {
-            GeometryReader { place in
-                let box = place[anchor]
-                SkyDial(sky: sky, stops: note.stops, hold: hold)
-                    .frame(width: box.width, height: box.height)
-                    .offset(x: box.minX, y: box.minY)
-            }
         }
     }
 }
@@ -175,7 +136,7 @@ struct StarsLessons: View {
             .accessibilityHidden(true)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .preference(key: SkyNoteKey.self, value: SkyNote(stops: table.stops))
+        .preference(key: LessonNoteKey.self, value: LessonNote(stops: table.stops))
     }
 
     /// 光っている行の上と下には、線を引かない

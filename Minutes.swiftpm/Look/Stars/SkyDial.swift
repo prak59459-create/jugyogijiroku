@@ -145,7 +145,7 @@ private struct DialLesson: View {
         let from = Double(stop.start) / 60 + 0.04, to = Double(stop.end) / 60 - 0.04, zoom = side / 600, radius = 266.5 * zoom
         ZStack {
             DialArc(from: from, to: to, radius: radius).stroke(stop.color, lineWidth: (stop.isNow ? 18 : 14) * zoom)
-            Text(Latin.roman(stop.number)).font(Look.shared.font(13 * zoom)).foregroundStyle(Paper.named("skyEdge"))
+            Text(Latin.roman(stop.number)).font(Look.shared.font(13 * zoom)).foregroundStyle(Paper.card)
                 .position(DialRing.point((from + to) / 2, radius, CGPoint(x: side / 2, y: side / 2)))
         }
         .opacity(stop.isOver ? 0.5 : 1)

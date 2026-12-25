@@ -41,6 +41,7 @@ public struct LookAlert: View {
                     Notched(notch: 10).fill(Paper.card).overlay { Notched(notch: 10).fill(Paper.named(color).opacity(0.16)) }
                         .overlay { Notched(notch: 10).stroke(Paper.named(color), lineWidth: 2) }
                 }
+        case .tape: TapeAlert(text: text, icon: icon, color: color)
         default:
             label(LookIcon(icon, color: Paper.named(color))).background(Paper.named(color).opacity(0.15), in: .rect(cornerRadius: 14))
         }
