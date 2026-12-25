@@ -38,9 +38,6 @@ struct LookSwitch: View {
             case .stars: StarsSwitch(isOn: isOn)
             case .tape: TapeSwitch(isOn: isOn)
             case .ink: InkSwitch(isOn: isOn)
-            default:
-                let back: Color = isOn ? Paper.accent : Paper.rule
-                Capsule().fill(back).overlay { Circle().fill(Paper.card).padding(3).frame(maxWidth: .infinity, alignment: isOn ? .trailing : .leading) }
             }
         }
         .frame(width: 58, height: 32)

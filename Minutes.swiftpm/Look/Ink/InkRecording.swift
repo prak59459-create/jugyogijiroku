@@ -41,7 +41,7 @@ struct InkRecording<Header: View, Clock: View, Note: View, Live: View, Marks: Vi
     private var controls: some View {
         VStack(spacing: 16) {
             frame.marks
-            HStack(spacing: 14) { frame.tools }
+            HStack(spacing: 12) { frame.tools }.controlSize(frame.isWide ? .mini : .regular)
             frame.stops
         }
     }

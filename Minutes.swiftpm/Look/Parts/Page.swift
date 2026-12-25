@@ -20,7 +20,6 @@ public struct LookHeading: View {
             case .stars: StarsHeading(text: text, isOnLine: isOnMargin)
             case .tape: TapeHeading(text: text, isOnLine: isOnMargin)
             case .ink: InkHeading(text: text, isOnLine: isOnMargin)
-            default: Text(text).font(Look.shared.font(20, relativeTo: .title3))
             }
         }
         .accessibilityElement(children: .ignore)
@@ -44,7 +43,6 @@ public struct LookMargin: View {
             case .stars: StarsMarginLine()
             case .tape: TapeMarginLine()
             case .ink: InkMarginLine()
-            default: Rectangle().fill(Paper.margin).frame(width: 1.5)
             }
         }
         .accessibilityHidden(true)
@@ -76,8 +74,6 @@ public struct LookStreak: View {
         case .stars: StarsStreak(days: days)
         case .tape: TapeStreak(days: days)
         case .ink: InkStreak(days: days)
-        default:
-            Label("\(days)日", systemImage: "flame.fill").foregroundStyle(Paper.accent)
         }
     }
 }

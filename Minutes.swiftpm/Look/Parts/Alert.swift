@@ -43,8 +43,6 @@ public struct LookAlert: View {
                 }
         case .tape: TapeAlert(text: text, icon: icon, color: color)
         case .ink: InkAlert(text: text, icon: icon, color: color)
-        default:
-            label(LookIcon(icon, color: Paper.named(color))).background(Paper.named(color).opacity(0.15), in: .rect(cornerRadius: 14))
         }
     }
 

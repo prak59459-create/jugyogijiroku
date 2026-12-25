@@ -71,7 +71,6 @@ public struct RecordingFrame<Header: View, Clock: View, Note: View, Live: View, 
             case .stars: StarsRecording(frame: self)
             case .tape: TapeRecording(frame: self)
             case .ink: InkRecording(frame: self)
-            default: arranged.padding(24)
             }
         }
     }

@@ -238,7 +238,7 @@ private struct Tanzaku: View {
         }
         .opacity(isPast ? 0.78 : 1)
         .overlay(alignment: .bottom) {
-            if item.hasMinutes { ArtView("stampDone").frame(width: 58, height: 58).rotationEffect(.degrees(-7)).offset(x: 2, y: 68).accessibilityHidden(true) }
+            if item.hasMinutes { ArtView("stampDone").frame(width: 52, height: 52).rotationEffect(.degrees(-7)).offset(x: 5, y: 62).accessibilityHidden(true) }
         }
     }
 

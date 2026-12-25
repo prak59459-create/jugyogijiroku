@@ -11,8 +11,10 @@ struct ScapeBand: Sendable {
     var speed: Double
     /// いちばん高い山の、絵の高さに対する割合
     var high: Double
-    /// 山はだの傾き
-    var steep: Double
+    /// 斜面の傾き。1 pt 進むと、何 pt 下がるか。
+    var slope: Double
+    /// 水面から、どれだけ下まで描くか
+    var foot: Double
     var fill: String
     var fillAlpha: Double
     var edge: String
@@ -20,66 +22,109 @@ struct ScapeBand: Sendable {
     /// 峰の線の太さ
     var line: Double
     var seed: Int
+    /// 山はだに、しわを描く
+    var hasFolds = false
+    /// 前にかかる霧が始まる高さ（絵の上から）と、いちばん濃い所
+    var mist: Double
+    var mistAlpha: Double
 
-    static let far = ScapeBand(gap: 84, speed: 8, high: 0.58, steep: 0.5, fill: "usu", fillAlpha: 0.4, edge: "usu", edgeAlpha: 0.8, line: 2.6, seed: 41)
-    static let middle = ScapeBand(gap: 48, speed: 15, high: 0.42, steep: 0.46, fill: "usu", fillAlpha: 0.74, edge: "sumi", edgeAlpha: 0.55, line: 3.4, seed: 23)
-    static let near = ScapeBand(gap: 24, speed: 25, high: 0.25, steep: 0.42, fill: "sumi", fillAlpha: 0.7, edge: "sumi", edgeAlpha: 1, line: 3.8, seed: 7)
+    static let far = ScapeBand(gap: 74, speed: 8, high: 0.6, slope: 0.72, foot: 0, fill: "usu", fillAlpha: 0.42, edge: "usu", edgeAlpha: 0.8, line: 3, seed: 41, mist: 0.4, mistAlpha: 0.92)
+    static let middle = ScapeBand(
+        gap: 46, speed: 15, high: 0.42, slope: 0.86, foot: 4, fill: "usu", fillAlpha: 0.75, edge: "sumi", edgeAlpha: 0.55, line: 4.5, seed: 23, hasFolds: true, mist: 0.52, mistAlpha: 0.92)
+    static let near = ScapeBand(gap: 22, speed: 25, high: 0.24, slope: 0.9, foot: 10, fill: "sumi", fillAlpha: 0.72, edge: "sumi", edgeAlpha: 1, line: 4.5, seed: 7, mist: 0.68, mistAlpha: 0.6)
+    static let all: [ScapeBand] = [.far, .middle, .near]
 }
 
 /// 山なみの形
 struct Ridge {
     var band: ScapeBand
-    /// 山 1 つずつの高さ（0 から 1）。番号は、右から左へ増える。
-    var peaks: (Int) -> Double
     /// 水面の高さと、いちばん高い山の高さ（pt）
     var sea: Double
     var tall: Double
+    /// 初めの 60 pt で、少しずつ高くする
+    var rises = false
+    /// 山 1 つずつの高さ（0 から 1）。番号は、右から左へ増える。
+    var peaks: (Int) -> Double
     private let rough: Wobble
-    private let fine: Wobble
     private let thick: Wobble
+    private let fine: Wobble
 
-    init(band: ScapeBand, sea: Double, tall: Double, peaks: @escaping (Int) -> Double) {
+    init(band: ScapeBand, sea: Double, tall: Double, rises: Bool = false, peaks: @escaping (Int) -> Double) {
         self.band = band
-        self.peaks = peaks
         self.sea = sea
         self.tall = tall
-        rough = Wobble(band.seed, every: 1.3)
-        fine = Wobble(band.seed + 5, every: 0.4)
-        thick = Wobble(band.seed + 9, every: 3.1)
+        self.rises = rises
+        self.peaks = peaks
+        rough = Wobble(band.seed + 9, every: 0.9)
+        thick = Wobble(band.seed + 2, every: 6)
+        fine = Wobble(band.seed + 5, every: 2)
     }
 
-    /// その場所の高さ（0 から 1）。まわりの山のうち、いちばん高く見えるもの。
-    private func height(_ place: Double) -> Double {
-        let near = Int(place.rounded(.down))
+    /// 1 つの山のすそが届く、山の数
+    static func reach(_ band: ScapeBand, tall: Double) -> Int { Int((tall / band.slope / band.gap).rounded(.up)) }
+
+    /// 初めの山から along 進んだ所の高さ（pt）。まわりの山のうち、いちばん高く見えるもの。
+    private func height(_ along: Double) -> Double {
+        let near = Int((along / band.gap).rounded(.down)), reach = Ridge.reach(band, tall: tall)
         var best = 0.0
-        for index in (near - 3)...(near + 4) {
-            let peak = peaks(index)
-            guard peak > 0 else { continue }
-            let away = abs(place - Double(index)) * band.steep / peak
-            if away < 1 { best = max(best, peak * (1 - pow(away, 0.84))) }
-        }
-        return best
+        for index in (near - reach)...(near + reach + 1) { best = max(best, peaks(index) * tall - abs(along - Double(index) * band.gap) * band.slope) }
+        return rises ? best * min(max(along / 60, 0), 1) : best
     }
+
+    private func top(_ along: Double, _ high: Double) -> Double { sea + band.foot - high - (rough.at(along / 7) * 2.2 + 1) * min(1, high / 20) }
 
     /// 山と、峰の線。first から last までの山の間。x は、first の山を 0 として、左へ進むほど小さい。
-    func shapes(from first: Int, to last: Int, step: Double = 4) -> (body: Path, edge: Path) {
-        let width = Double(last - first) * band.gap, count = max(Int(width / step), 2)
-        var top: [CGPoint] = [], under: [CGPoint] = []
+    func shapes(from first: Int, to last: Int) -> (body: Path, edge: Path) {
+        let start = Double(first) * band.gap, width = Double(last - first) * band.gap, count = max(Int(width / 3.4), 2), low = sea + band.foot + 2
+        var line: [CGPoint] = [], under: [CGPoint] = []
         for index in 0...count {
-            let along = width * Double(index) / Double(count), place = Double(first) + along / band.gap, high = height(place), x = Double(first) * band.gap + along
-            let shake = (rough.at(x / 7) * 2 + fine.at(x / 7)) * min(high * 6, 1), y = sea - high * tall - shake
-            top.append(CGPoint(x: -along, y: y))
-            let wide = band.line * max(0.2, 0.6 + 0.5 * thick.at(x / 9)) * min(high * 9, 1)
-            under.append(CGPoint(x: -along, y: y + wide))
+            let away = width * Double(index) / Double(count), along = start + away, high = height(along), y = top(along, high)
+            let wide = max(0.3, band.line * (0.62 + 0.5 * thick.at(along / 3) + 0.3 * fine.at(along / 3))) * min(1, high / 14)
+            line.append(CGPoint(x: -away, y: y))
+            under.append(CGPoint(x: -away, y: y + wide))
         }
         var body = Path(), edge = Path()
-        body.move(to: CGPoint(x: 0, y: sea))
-        body.addLines([CGPoint(x: 0, y: sea)] + top + [CGPoint(x: -width, y: sea)])
+        body.addLines([CGPoint(x: 0, y: low)] + line + [CGPoint(x: -width, y: low)])
         body.closeSubpath()
-        edge.addLines(top + under.reversed())
+        edge.addLines(line + under.reversed())
         edge.closeSubpath()
         return (body, edge)
     }
+
+    /// 山はだのしわ。from から to まで（山の番号）の斜面に、上から下へ、短い線を引く。x の決まりは shapes と同じで、0 番の山が 0。
+    func folds(from: Double, to: Double) -> Path {
+        var path = Path(), index = Int((from * band.gap / 15).rounded(.up))
+        while Double(index) * 15 < to * band.gap {
+            let along = Double(index) * 15, high = height(along), slope = (height(along + 6) - height(along - 6)) / 12
+            if abs(slope) > 0.3, high > 16 {
+                let side: Double = slope > 0 ? 1 : -1, long = min(26 * (0.8 + fine.at(Double(index)) * 0.5), high * 0.8), x = -along + side, y = top(along, high) + 5
+                func place(_ t: Double) -> CGPoint {
+                    let bend = 2 * t * (1 - t) * 0.1 + t * t * 0.4, down = 2 * t * (1 - t) * 0.5 + t * t
+                    return CGPoint(x: x + side * long * bend, y: y + long * down)
+                }
+                path.addPath(Fude.stroke(place, length: long, width: 2.2, Ridge.press, seed: index, gap: 5))
+            }
+            index += 1
+        }
+        return path
+    }
+
+    private static let press: [Press] = [Press(0, 0.7), Press(0.4, 1), Press(1, 0.2)]
+
+    /// 水の上の、筆のさざ波
+    static func ripples(in size: CGSize, sea: Double, from first: Int, by step: Int) -> Path {
+        var path = Path()
+        let deep = Double(size.height) - sea - 18
+        guard deep > 6 else { return path }
+        for index in stride(from: first, to: 26, by: step) {
+            let y = sea + 15 + (Double(index * 37 % 60) / 60) * deep, x = Double(index * 211 % 1180) / 1180 * Double(size.width), long = Double(26 + index * 53 % 60)
+            func place(_ t: Double) -> CGPoint { CGPoint(x: x + long * t, y: y - sin(t * 2 * .pi) * 1.8) }
+            path.addPath(Fude.stroke(place, length: long, width: 1.8, Ridge.wave, seed: index, gap: 7))
+        }
+        return path
+    }
+
+    private static let wave: [Press] = [Press(0, 0.2), Press(0.4, 1), Press(1, 0.2)]
 }
 
 /// 声で描く山水。かえるの舟が左へ進み、通った後に、声の大きさの山が残っていく。
@@ -158,30 +203,35 @@ private struct ScapeSun: View {
 private struct ScapePicture: View {
     var body: some View {
         Canvas { context, size in
-            let palette = Look.shared.palette, sea = Double(size.height) * InkScape.sea, front = Double(size.width) * InkScape.front, card = Color(cgColor: palette.cg("card"))
-            func color(_ name: String, _ alpha: Double) -> GraphicsContext.Shading { .color(Color(cgColor: palette.cg(name)).opacity(alpha)) }
-            let bands: [ScapeBand] = [.far, .middle, .near]
-            for band in bands {
-                let count = Int((Double(size.width) - front) / band.gap) + 5
-                let ridge = Ridge(band: band, sea: sea, tall: Double(size.height) * band.high) { index in index < 0 ? 0 : ScapePicture.peak(index, band.seed) }
+            let palette = Look.shared.palette, wide = Double(size.width), high = Double(size.height), sea = high * InkScape.sea, front = wide * InkScape.front
+            func color(_ name: String, _ alpha: Double) -> Color { Color(cgColor: palette.cg(name)).opacity(alpha) }
+            func haze(_ name: String, _ from: Double, _ to: Double, _ first: Double, _ last: Double) {
+                context.fill(
+                    Path(CGRect(x: 0, y: from, width: wide, height: to - from)),
+                    with: .linearGradient(Gradient(colors: [color(name, first), color(name, last)]), startPoint: CGPoint(x: 0, y: from), endPoint: CGPoint(x: 0, y: to)))
+            }
+            for band in ScapeBand.all {
+                let count = Int((wide - front) / band.gap) + 6
+                let ridge = Ridge(band: band, sea: sea, tall: high * band.high, rises: true) { index in index < 0 ? 0 : ScapePicture.peak(index, band.seed) }
                 let shapes = ridge.shapes(from: 0, to: count)
                 var part = context
                 // 初めの山を舟の所に置き、左右を裏返す
-                part.translateBy(x: front + 6, y: 0)
+                part.translateBy(x: front - 30, y: 0)
                 part.scaleBy(x: -1, y: 1)
-                part.fill(shapes.body, with: color(band.fill, band.fillAlpha))
-                part.fill(shapes.edge, with: color(band.edge, band.edgeAlpha))
-                let top = sea - Double(size.height) * band.high * 0.75
-                context.fill(
-                    Path(CGRect(x: 0, y: top, width: Double(size.width), height: sea - top)),
-                    with: .linearGradient(Gradient(colors: [card.opacity(0), card.opacity(0.86)]), startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: sea)))
+                part.fill(shapes.body, with: .color(color(band.fill, band.fillAlpha)))
+                part.fill(shapes.edge, with: .color(color(band.edge, band.edgeAlpha)))
+                if band.hasFolds { part.fill(ridge.folds(from: 1, to: Double(count)), with: .color(color("sumi", 0.45))) }
+                haze("card", high * band.mist, sea + band.foot + 2, 0, band.mistAlpha)
             }
+            context.fill(Path(CGRect(x: 0, y: sea + 8, width: wide, height: high - sea)), with: .color(color("card", 1)))
+            haze("awa", sea + 8, high, 0.9, 0)
+            context.fill(Ridge.ripples(in: size, sea: sea, from: 0, by: 1), with: .color(color("usu", 0.7)))
         }
     }
 
     private static func peak(_ index: Int, _ seed: Int) -> Double {
-        let wave = abs(sin(Double(index) * 1.7 + Double(seed)) * sin(Double(index) * 0.63 + 1))
-        return 0.3 + 0.7 * wave
+        let near = Wobble(seed, every: 2.3), far = Wobble(seed + 4, every: 5.5)
+        return min(max(0.48 + near.at(Double(index)) * 0.26 + far.at(Double(index)) * 0.34, 0.05), 1)
     }
 }
 
@@ -217,7 +267,6 @@ final class ScapeHost: UIView {
     private let mirror = CAReplicatorLayer()
     private let water = CAGradientLayer()
     private let ripples = [CAShapeLayer(), CAShapeLayer()]
-    private var mists: [CAGradientLayer] = []
     private var reeds: [CALayer] = []
     private var running: Task<Void, Never>?
     /// 流れ始めた時刻と、それまでに流れた秒数
@@ -279,21 +328,20 @@ final class ScapeHost: UIView {
         for part in scene.sublayers ?? [] { part.removeFromSuperlayer() }
         for part in mirror.sublayers ?? [] { part.removeFromSuperlayer() }
         reeds = []
-        mists = []
         scene.frame = bounds
         fade.frame = bounds
         let edge = Double(bounds.width)
         fade.locations = [NSNumber(value: (front - 46) / edge), NSNumber(value: (front + 44) / edge)]
 
         let old = ranges
-        let bands: [ScapeBand] = [.far, .middle, .near]
-        ranges = bands.enumerated().map { item -> ScapeRange in
+        ranges = ScapeBand.all.enumerated().map { item -> ScapeRange in
             let range = ScapeRange(item.element, palette: palette, size: bounds.size, sea: sea, front: front, seconds: seconds)
             if item.offset < old.count { range.take(from: old[item.offset]) } else { range.begin() }
             return range
         }
         let card = palette.cg("card")
         for (index, range) in ranges.enumerated() {
+            let band = range.band, mist = CAGradientLayer(), top = Double(bounds.height) * band.mist
             if index == 2 {
                 // うつす線が、水面に来るようにする
                 mirror.frame = CGRect(x: 0, y: sea - Double(bounds.height), width: Double(bounds.width), height: Double(bounds.height) * 2)
@@ -302,12 +350,10 @@ final class ScapeHost: UIView {
                 scene.addSublayer(mirror)
             } else {
                 scene.addSublayer(range.layer)
-                let mist = CAGradientLayer(), top = sea - Double(bounds.height) * range.band.high * 0.75
-                mist.colors = [card.copy(alpha: 0) ?? card, card.copy(alpha: 0.88) ?? card]
-                mist.frame = CGRect(x: 0, y: top, width: Double(bounds.width), height: sea - top + 1)
-                mists.append(mist)
-                scene.addSublayer(mist)
             }
+            mist.colors = [card.copy(alpha: 0) ?? card, card.copy(alpha: band.mistAlpha) ?? card]
+            mist.frame = CGRect(x: 0, y: top, width: Double(bounds.width), height: sea + band.foot - top)
+            scene.addSublayer(mist)
             range.draw()
         }
         dressWater(palette)
@@ -316,15 +362,10 @@ final class ScapeHost: UIView {
     /// 水面。うつった山が、少しすける。
     private func dressWater(_ palette: Palette) {
         let deep = palette.cg("awa"), card = palette.cg("card"), high = Double(bounds.height) - sea
-        water.frame = CGRect(x: 0, y: sea, width: Double(bounds.width), height: high)
-        water.colors = [deep.copy(alpha: 0.35) ?? deep, card.copy(alpha: 0.9) ?? card]
+        water.frame = CGRect(x: 0, y: sea + 6, width: Double(bounds.width), height: high - 6)
+        water.colors = [deep.copy(alpha: 0.5) ?? deep, card.copy(alpha: 0.9) ?? card]
         for (index, ripple) in ripples.enumerated() {
-            var path = Path(), dice = Dice(index * 5 + 3)
-            for number in 0..<15 {
-                let x = dice.roll() * Double(bounds.width), y = sea + 8 + dice.roll() * (high - 12), long = 24 + dice.roll() * 56
-                path.addPath(Fude.line(CGPoint(x: x, y: y), CGPoint(x: x + long, y: y), width: 2, ScapeHost.press, bow: 1.4, seed: number, gap: 7))
-            }
-            ripple.path = path.cgPath
+            ripple.path = Ridge.ripples(in: bounds.size, sea: sea, from: index, by: 2).cgPath
             ripple.fillColor = palette.cg("usu").copy(alpha: 0.7)
             guard ripple.animation(forKey: "drift") == nil else { continue }
             let drift = CABasicAnimation(keyPath: "transform.translation.x")
@@ -338,8 +379,6 @@ final class ScapeHost: UIView {
             ripple.add(drift, forKey: "drift")
         }
     }
-
-    private static let press: [Press] = [Press(0, 0.2), Press(0.4, 1), Press(1, 0.2)]
 
     // MARK: 動かす
 
@@ -463,6 +502,9 @@ private final class ScapeRange {
     private var sum = 0.0
     private var heard = 0
     private var pieces: [Int: (body: CAShapeLayer, edge: CAShapeLayer)] = [:]
+    /// 山 1 つずつの、しわ。どの山まで描いたか。
+    private var folds: [Int: CAShapeLayer] = [:]
+    private var folded = 0
     /// 1 枚の layer に描く、山の数
     private static let count = 8
     /// 1 回の動きの長さ（秒）
@@ -502,6 +544,7 @@ private final class ScapeRange {
         layer.position.x = front + travel(start)
         let last = peaks.count / ScapeRange.count, first = max(0, Int((travel(start) - Double(size.width)) / band.gap) / ScapeRange.count)
         for number in first...max(last, first) { draw(number, grows: false) }
+        fold(isFresh: false)
     }
 
     // MARK: 声
@@ -514,21 +557,53 @@ private final class ScapeRange {
         let height = 0.1 + 0.9 * min(1, loud * 0.62 + sum / Double(max(heard, 1)) * 0.6) * Double.random(in: 0.72...1)
         while Double(peaks.count) * band.gap <= travel(seconds) { peaks.append(height) }
         (loud, sum, heard) = (0, 0, 0)
-        let newest = peaks.count - 1
-        for number in Set([max(newest - 4, 0) / ScapeRange.count, newest / ScapeRange.count, (newest + 3) / ScapeRange.count]) { draw(number, grows: true) }
+        let newest = peaks.count - 1, reach = Ridge.reach(band, tall: tall)
+        for number in Set([max(newest - reach, 0) / ScapeRange.count, newest / ScapeRange.count, (newest + reach) / ScapeRange.count]) { draw(number, grows: true) }
+        fold(isFresh: true)
         // 右へ出ていった山は外す
         for (number, piece) in pieces where travel(seconds) - Double((number + 1) * ScapeRange.count) * band.gap + front > Double(size.width) + 20 {
             piece.body.removeFromSuperlayer()
             piece.edge.removeFromSuperlayer()
             pieces[number] = nil
         }
+        for (index, fold) in folds where travel(seconds) - Double(index + 1) * band.gap + front > Double(size.width) + 20 {
+            fold.removeFromSuperlayer()
+            folds[index] = nil
+        }
+    }
+
+    private var tall: Double { Double(size.height) * band.high }
+
+    private var ridge: Ridge {
+        let peaks = self.peaks
+        return Ridge(band: band, sea: sea, tall: tall) { index in peaks.indices.contains(index) ? peaks[index] : 0 }
+    }
+
+    /// もう形が変わらない山に、しわを描く
+    private func fold(isFresh: Bool) {
+        guard band.hasFolds else { return }
+        let last = peaks.count - 1 - Ridge.reach(band, tall: tall), first = max(folded, Int((travel(start) - Double(size.width)) / band.gap), 1)
+        guard last >= first else { return }
+        let ridge = self.ridge
+        for index in first...last {
+            let shape = CAShapeLayer()
+            shape.path = ridge.folds(from: Double(index) - 0.5, to: Double(index) + 0.5).cgPath
+            shape.fillColor = palette.cg("sumi").copy(alpha: 0.45)
+            layer.addSublayer(shape)
+            folds[index] = shape
+            guard isFresh else { continue }
+            let appear = CABasicAnimation(keyPath: "opacity")
+            appear.fromValue = 0
+            appear.toValue = 1
+            appear.duration = 1.6
+            shape.add(appear, forKey: "appear")
+        }
+        folded = last + 1
     }
 
     /// number 番目の 1 枚を描く。grows なら、今の形から、ゆっくりもり上がる。
     private func draw(_ number: Int, grows: Bool) {
-        let first = number * ScapeRange.count, peaks = self.peaks
-        let ridge = Ridge(band: band, sea: sea, tall: Double(size.height) * band.high) { index in peaks.indices.contains(index) ? peaks[index] : 0 }
-        let shapes = ridge.shapes(from: first, to: first + ScapeRange.count)
+        let first = number * ScapeRange.count, shapes = ridge.shapes(from: first, to: first + ScapeRange.count)
         let piece = pieces[number] ?? make(first)
         pieces[number] = piece
         for (part, path) in [(piece.body, shapes.body.cgPath), (piece.edge, shapes.edge.cgPath)] {
@@ -548,9 +623,10 @@ private final class ScapeRange {
         let body = CAShapeLayer(), edge = CAShapeLayer()
         body.fillColor = palette.cg(band.fill).copy(alpha: band.fillAlpha)
         edge.fillColor = palette.cg(band.edge).copy(alpha: band.edgeAlpha)
-        for part in [body, edge] {
+        for part in [edge, body] {
             part.position = CGPoint(x: -Double(first) * band.gap, y: 0)
-            layer.addSublayer(part)
+            // 後から描き足した山も、しわより下に置く
+            layer.insertSublayer(part, at: 0)
         }
         return (body, edge)
     }

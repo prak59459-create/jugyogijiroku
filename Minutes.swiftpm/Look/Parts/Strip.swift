@@ -22,7 +22,6 @@ public struct StripLabel: View {
         case .stars: StarsTab(title: title, icon: icon, isSelected: isSelected, showsIcon: showsIcon)
         case .tape: TapeTab(title: title, icon: icon, isSelected: isSelected, showsIcon: showsIcon)
         case .ink: InkTab(title: title, icon: icon, isSelected: isSelected, showsIcon: showsIcon)
-        default: plain
         }
     }
 
@@ -35,18 +34,6 @@ public struct StripLabel: View {
         .padding(.horizontal, 17).frame(minHeight: 46)
         .background { if isSelected { ChalkWriting(seconds: 0.35) { [ChalkStroke(path: Rough.loop($0.insetBy(dx: 1, dy: 2), 5), color: Paper.accent, width: 3)] } } }
         .contentShape(.rect)
-    }
-
-    private var plain: some View {
-        HStack(spacing: 6) {
-            if showsIcon { LookIcon(icon) }
-            Text(title).lineLimit(1).fixedSize()
-        }
-        .fontWeight(isSelected ? .semibold : .regular)
-        .foregroundStyle(isSelected ? Paper.accent : Paper.ink)
-        .padding(.horizontal, 16).frame(minHeight: 44)
-        .background(isSelected ? Paper.accent.opacity(0.14) : Color.clear, in: .capsule)
-        .contentShape(.capsule)
     }
 }
 
@@ -64,7 +51,6 @@ public struct StripShelf<Content: View>: View {
         case .stars: StarsShelf(content: content)
         case .tape: TapeShelf(content: content)
         case .ink: InkShelf(content: content)
-        default: content.padding(.horizontal, 4).background(Paper.card, in: .rect(cornerRadius: 26)).frame(maxWidth: .infinity).padding(.vertical, 4)
         }
     }
 }

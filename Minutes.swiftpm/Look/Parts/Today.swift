@@ -233,32 +233,6 @@ public struct TodayFrame<Badge: View, Notices: View, Lessons: View, Tools: View,
         case .stars: StarsToday(frame: self)
         case .tape: TapeToday(frame: self)
         case .ink: InkToday(frame: self)
-        default: plain
-        }
-    }
-
-    private var plain: some View {
-        let layout = isWide ? AnyLayout(HStackLayout(alignment: .top, spacing: 24)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 24))
-        return LookScroll {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack {
-                    LookTitle(day.label, .page)
-                    Spacer()
-                    badge
-                }
-                layout {
-                    VStack(spacing: 16) {
-                        notices
-                        VStack(spacing: 0) {
-                            lessons
-                            tools.padding(16)
-                        }
-                        .lookCard()
-                    }
-                    homework
-                }
-            }
-            .padding(24)
         }
     }
 }
@@ -307,13 +281,6 @@ public struct LessonTable: View {
         case .stars: StarsLessons(table: self)
         case .tape: TapeLessons(table: self)
         case .ink: InkLessons(table: self)
-        default:
-            VStack(spacing: 0) {
-                ForEach(items) { item in
-                    PlainLesson(item: item, table: self)
-                    Divider()
-                }
-            }
         }
     }
 
@@ -349,24 +316,5 @@ public struct LessonTable: View {
                 .padding(.vertical, -4)
             }
         }
-    }
-}
-
-private struct PlainLesson: View {
-    var item: LessonItem
-    var table: LessonTable
-
-    var body: some View {
-        HStack(spacing: 16) {
-            Text(item.number.map { String($0) } ?? "–").font(.title2.bold()).frame(width: 44)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(item.subject).font(.title3.bold())
-                Text(item.time + "　" + item.place).font(.look(.subheadline)).foregroundStyle(Paper.faint)
-                table.recordLinks(item, font: .subheadline)
-            }
-            Spacer()
-            table.recordButton(item)
-        }
-        .padding(16)
     }
 }

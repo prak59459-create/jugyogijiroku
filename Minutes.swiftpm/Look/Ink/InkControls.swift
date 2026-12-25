@@ -11,18 +11,19 @@ struct InkSlab: View {
     var body: some View {
         let shape = InkSwath(seed: seed, tail: tail)
         shape.fill(color ?? Paper.named("sumi"))
-            .overlay { if let hairs = Grain.paint("sumi", "page", scale: 0.42) { shape.fill(hairs).opacity(0.2) } }
+            .overlay { if let hairs = Grain.paint("sumi", "page", scale: 0.42) { shape.fill(hairs).opacity(0.09) } }
     }
 }
 
 /// 左から右へ、一気に引いて見せる
 struct InkSweep: View {
     var seed = 2
+    var tail: Double = 0.36
     @State private var reach = 0.0
 
     var body: some View {
         let shown: Double = Look.shared.moves ? reach : 1
-        InkSlab(seed: seed)
+        InkSlab(seed: seed, tail: tail)
             .mask(alignment: .leading) { Rectangle().scaleEffect(x: shown, anchor: .leading) }
             .onAppear { withAnimation(.timingCurve(0.3, 0.1, 0.3, 1, duration: 0.42)) { reach = 1 } }
     }
@@ -55,7 +56,7 @@ struct InkButton: View {
             .foregroundStyle(ink)
             // 枠だけのボタンの絵は、墨と朱の 2 色のままにする
             .environment(\.lookIconColor, isMain || color != nil ? ink : nil)
-            .padding(.leading, side).padding(.trailing, side + (isBlack ? 10 : 0))
+            .padding(.leading, side).padding(.trailing, side + (isBlack ? 14 : 0))
             .frame(minHeight: isLarge ? 54 : 42)
             .background { back(isPressed) }
             .contentShape(.rect)
@@ -73,7 +74,7 @@ struct InkButton: View {
 
     @ViewBuilder private func back(_ isPressed: Bool) -> some View {
         if isBlack {
-            InkSlab().opacity(isPressed ? 0.8 : 1)
+            InkSlab(tail: 0.4).opacity(isPressed ? 0.8 : 1)
         } else if isMain {
             InkSealBack(color: color ?? Paper.accent).opacity(isPressed ? 0.8 : 1)
         } else {
@@ -134,9 +135,10 @@ struct InkSegment: View {
 
     var body: some View {
         Text(title).font(Look.shared.font(18.5)).foregroundStyle(isOn ? Paper.named("onSumi") : Paper.ink)
-            .padding(.leading, 17).padding(.trailing, 24)
+            .lineLimit(1).fixedSize()
+            .padding(.leading, 15).padding(.trailing, 25)
             .frame(minHeight: 42)
-            .background { if isOn { InkSweep(seed: 4) } }
+            .background { if isOn { InkSweep(seed: 4, tail: 0.3) } }
             .contentShape(.rect)
     }
 }
@@ -258,7 +260,7 @@ struct InkTab: View {
             Text(title).font(Look.shared.font(21)).lineLimit(1).fixedSize()
         }
         .foregroundStyle(ink)
-        .padding(.leading, 20).padding(.trailing, 32)
+        .padding(.leading, 20).padding(.trailing, 34)
         .frame(minHeight: 50)
         .background { if isSelected { InkSweep() } }
         .contentShape(.rect)

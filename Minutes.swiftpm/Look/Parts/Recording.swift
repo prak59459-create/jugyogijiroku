@@ -19,7 +19,6 @@ public struct LookClock: View {
             case .stars: StarsDigits(text: text)
             case .tape: TapeCounter(text: text)
             case .ink: InkClock(text: text)
-            default: Text(text).font(.system(size: 64, weight: .medium, design: .rounded)).monospacedDigit()
             }
         }
         .accessibilityElement(children: .ignore)
@@ -46,9 +45,6 @@ public struct LookWave: View {
         case .stars: Corona(level: level, isRunning: isRunning)
         case .tape: NeedleMeter(kind: .average, level: level, isRunning: isRunning)
         case .ink: InkScape(level: level, isRunning: isRunning)
-        default:
-            Capsule().fill(Paper.rule).frame(width: 280, height: 8)
-                .overlay(alignment: .leading) { Capsule().fill(isRunning ? Paper.record : Paper.faint).frame(width: 280 * level) }
         }
     }
 }
@@ -67,7 +63,6 @@ public struct LookLamp: View {
         switch Look.shared.design {
         case .board, .note, .stars, .tape, .ink: ArtLamp(text: text, isRunning: isRunning)
         case .station: StationLamp(text: text, isRunning: isRunning)
-        default: Text(text).foregroundStyle(isRunning ? Paper.record : Paper.faint)
         }
     }
 }
@@ -103,15 +98,6 @@ struct MarkTile: View {
         case .stars: StarsMark(name: name, label: label, count: count, isPressed: isPressed)
         case .tape: TapeMark(name: name, label: label, count: count, isPressed: isPressed)
         case .ink: InkMark(name: name, label: label, count: count, isPressed: isPressed)
-        default:
-            VStack(spacing: 8) {
-                Text(label).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.5)
-                Text("\(count)").font(.title3).monospacedDigit()
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle(.white)
-            .background(Paper.named(name), in: .rect(cornerRadius: 20))
-            .opacity(isPressed ? 0.6 : 1)
         }
     }
 }

@@ -56,12 +56,6 @@ private struct SliderTrack: View {
         case .stars: StarsSlider(ratio: ratio, width: width, isHeld: isHeld)
         case .tape: TapeSlider(ratio: ratio, width: width, isHeld: isHeld)
         case .ink: InkSlider(ratio: ratio, width: width, isHeld: isHeld)
-        default:
-            ZStack(alignment: .leading) {
-                Capsule().fill(Paper.rule).frame(height: 5)
-                Capsule().fill(Paper.accent).frame(width: width * ratio, height: 5)
-                Circle().fill(Paper.accent).frame(width: isHeld ? 28 : 22).offset(x: width * ratio - (isHeld ? 14 : 11))
-            }
         }
     }
 }

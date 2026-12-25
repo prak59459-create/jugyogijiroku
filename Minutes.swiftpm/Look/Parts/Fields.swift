@@ -18,7 +18,6 @@ public struct LookFieldBack: View {
         case .stars: Notched(notch: 6).fill(Paper.card).overlay { Notched(notch: 6).stroke(Paper.margin, lineWidth: 1.3) }
         case .tape: TapeField()
         case .ink: InkField()
-        default: RoundedRectangle(cornerRadius: 10).fill(Paper.card).overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.rule) }
         }
     }
 }
@@ -66,7 +65,6 @@ public struct LookTag: View {
         case .stars: Notched(notch: 4.5).fill(Paper.named(color))
         case .tape: DymoBack(color: Paper.named(color))
         case .ink: SealShape(seed: text.count + 3, chips: 4).fill(Paper.named(color))
-        default: Capsule().fill(Paper.named(color))
         }
     }
 }
@@ -113,7 +111,6 @@ private struct RoundButton: View {
         case .stars: StarsDisc()
         case .tape: TapeRound(isPressed: configuration.isPressed)
         case .ink: InkRound()
-        default: Circle().fill(Paper.accent)
         }
     }
 }

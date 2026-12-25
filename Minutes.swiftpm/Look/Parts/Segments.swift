@@ -33,7 +33,6 @@ public struct LookSegments<Value: Hashable>: View {
         case .stars: Notched(notch: 8).stroke(Paper.margin, lineWidth: 1.3)
         case .tape: KeySlot(radius: 8)
         case .station: RoundedRectangle(cornerRadius: 8).fill(Paper.named("plate")).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.18), lineWidth: 1) }
-        default: Capsule().fill(Paper.rule.opacity(0.5))
         }
     }
 }
@@ -66,11 +65,6 @@ private struct Segment: View {
                 .contentShape(.rect)
         case .tape: TapeSegment(title: title, isOn: isOn)
         case .ink: InkSegment(title: title, isOn: isOn)
-        default:
-            Text(title).fontWeight(isOn ? .semibold : .regular).foregroundStyle(isOn ? Paper.onAccent : Paper.ink)
-                .padding(.horizontal, 16).frame(minHeight: 36)
-                .background(isOn ? Paper.accent : Color.clear, in: .capsule)
-                .contentShape(.capsule)
         }
     }
 }
