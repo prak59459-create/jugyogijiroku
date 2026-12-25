@@ -103,7 +103,7 @@ struct LookScroll<Content: View>: View {
 
     var body: some View {
         if Look.shared.isPicture {
-            content.frame(maxHeight: .infinity, alignment: .top).clipped()
+            Color.clear.overlay(alignment: .top) { content }.clipped()
         } else {
             ScrollView { content }
         }

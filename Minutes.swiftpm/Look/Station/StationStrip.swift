@@ -80,7 +80,7 @@ private struct StationRail: View {
                 ForEach(stops.indices, id: \.self) { index in
                     StationDot(color: Paper.named(index == here ? "sign" : "faceW")).position(x: stops[index].x, y: y)
                 }
-                train.position(x: stops[here].x, y: y - 12)
+                train.position(x: stops[here].x, y: y - 10)
                     .animation(Look.shared.moves ? .smooth(duration: 0.62) : nil, value: stops[here].x)
             }
             .onChange(of: here) { old, new in isBack = new < old }
@@ -88,6 +88,6 @@ private struct StationRail: View {
     }
 
     private var train: some View {
-        ArtImage("train").frame(width: 64, height: 25.2).scaleEffect(x: isBack ? -1 : 1)
+        ArtImage("train").frame(width: 53, height: 20.9).scaleEffect(x: isBack ? -1 : 1)
     }
 }

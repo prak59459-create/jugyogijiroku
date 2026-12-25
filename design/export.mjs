@@ -3,8 +3,11 @@ import fs from 'fs'; import path from 'path'; import { pathToFileURL } from 'url
 const here = path.dirname(new URL(import.meta.url).pathname), out = path.join(here, '../Minutes.swiftpm/Look/Art');
 const designs = ['note', 'board', 'station', 'stars', 'tape', 'ink'].filter((n) => fs.existsSync(path.join(here, n + '.js')));
 const tidy = (v) => typeof v === 'number' ? +v.toFixed(3) : typeof v === 'string' && /^[Mm]/.test(v) && /\d/.test(v) ? v.replace(/-?\d*\.\d+/g, (n) => String(+(+n).toFixed(1))).replace(/\s*,\s*/g, ' ').replace(/ -/g, '-').replace(/ ?([A-Za-z]) ?/g, '$1') : Array.isArray(v) ? v.map(tidy) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => [k, tidy(x)])) : v;
-for (const name of designs) {
-  const d = await import(pathToFileURL(path.join(here, name + '.js'))), type = name[0].toUpperCase() + name.slice(1) + 'Art';
+for (const name of [...designs]) {
+  const d = await import(pathToFileURL(path.join(here, name + '.js')));
+  // 描いている途中のデザインは、まだアプリに入れない
+  if (d.ready === false) { designs.splice(designs.indexOf(name), 1); continue; }
+  const type = name[0].toUpperCase() + name.slice(1) + 'Art';
   const raw = (v) => { const s = JSON.stringify(tidy(v)); if (s.includes('"##')) throw new Error('区切りとぶつかる'); return `##"${s}"##`; };
   let text = `// design/${name}.js から作ったもの。絵を直す時は、元のファイルを直してから node design/export.mjs を動かす。\n\nenum ${type} {\n    static let colors = ${raw(d.colors)}\n\n    static let scenes: [String: String] = [\n`;
   for (const [k, v] of Object.entries(d.scenes)) text += `        "${k}": ${raw(v)},\n`;

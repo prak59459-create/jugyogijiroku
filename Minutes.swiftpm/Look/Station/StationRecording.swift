@@ -73,7 +73,8 @@ struct StationRecording<Header: View, Clock: View, Note: View, Live: View, Marks
             frame.live.environment(\.lookIsBare, true)
         }
         .clipShape(.rect(cornerRadius: 9))
-        .shadow(color: .black.opacity(0.15), radius: 5, y: 3)
+        // 影は、文字に付かないように、後ろの板だけに付ける
+        .background { RoundedRectangle(cornerRadius: 9).fill(Paper.card).shadow(color: .black.opacity(0.15), radius: 5, y: 3) }
     }
 
     private var controls: some View {

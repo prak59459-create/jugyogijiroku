@@ -21,7 +21,7 @@ export const colors = {
     spot: '#FFB637', hlSign: '#FFD200', dark: '#171C20', onMark: '#14181B', sign: '#FFD200', onSign: '#171C20', plate: '#23292E', plateLight: '#3B454D', plateDark: '#101316', onPlate: '#F5F7F8', plateFaint: '#9EABB3',
     led: '#FFB02E', ledRed: '#FF5F52', ledGreen: '#79E08A', ledBlue: '#8FD0FF', ledDim: '#352D21', ledBack: '#0A0C0E',
     body: '#DCE3E7', bodyShade: '#A9B5BC', bodyDark: '#74828B', glass: '#1A242B', glassLight: '#48626F', line: '#00915F', lineLight: '#14A874', lineDark: '#00553A', lamp: '#FFF0B8', lampDim: '#A79F7E',
-    steel: '#7E8B93', steelLight: '#B9C5CC', steelDark: '#46525A', tie: '#4E4035', tieDark: '#32281F', tactile: '#C99A17', tactileDark: '#8F690A', concrete: '#59646B', concreteDark: '#3C464C', white: '#FFFFFF', shade: '#000000', stand: '#66747D', standLight: '#A3B0B8', wall: '#26343C', wallDark: '#141C21', skyLow: '#33485A', sun: '#F4E7B8', city: '#0E151B', cityFar: '#22323F', grout: '#171C20', cityLit: '#FFCB5C', ground: '#0A0E11', groundLight: '#26333B', flapTop: '#4B565F', flapMid: '#333C43', flapLow: '#262D33', flapEnd: '#1B2125', cityShade: '#080D11', cityDim: '#1D2933', cityRed: '#FF6B5E', tree: '#16261F', treeDark: '#0E1A15', wire: '#2E3A42', signBack: '#1C2329', signInk: '#F5F7F8', signal: '#FF5147', faceW: '#EEF1F2', seatA: '#C76F22', seatAd: '#8F4712', seatB: '#1C78AE', seatBd: '#114E75', bird: '#A67B53', birdDark: '#5B3D27', birdLight: '#D9CAB4', catLine: '#1D1713', capLight: '#46598F', goldDark: '#7A5510', cat: '#EDE7DB', catDark: '#8C7A66', cap: '#2A3A63', gold: '#D9AA3A', skin: '#E79A94', sky: '#16212D', ticket: '#EBC6B9', ticketInk: '#A2452F', ticketB: '#B4CDD9', ticketC: '#C3D0A5', ticketD: '#CDBCD3',
+    steel: '#7E8B93', steelLight: '#B9C5CC', steelDark: '#46525A', tie: '#4E4035', tieDark: '#32281F', tactile: '#C99A17', tactileDark: '#8F690A', concrete: '#59646B', concreteDark: '#3C464C', white: '#FFFFFF', shade: '#000000', stand: '#66747D', standLight: '#A3B0B8', wall: '#26343C', wallDark: '#141C21', skyLow: '#33485A', sun: '#F4E7B8', city: '#0E151B', cityFar: '#22323F', grout: '#171C20', cityLit: '#FFCB5C', ground: '#0A0E11', groundLight: '#26333B', flapTop: '#4B565F', flapMid: '#333C43', flapLow: '#262D33', flapEnd: '#1B2125', cityShade: '#080D11', cityDim: '#1D2933', cityRed: '#FF6B5E', tree: '#16261F', treeDark: '#0E1A15', wire: '#2E3A42', signBack: '#1C2329', signInk: '#F5F7F8', signal: '#FF5147', faceW: '#EEF1F2', seatA: '#C76F22', seatAd: '#8F4712', seatB: '#1C78AE', seatBd: '#114E75', bird: '#A67B53', birdDark: '#5B3D27', birdLight: '#D9CAB4', catLine: '#1D1713', capLight: '#46598F', goldDark: '#7A5510', cat: '#EDE7DB', catDark: '#8C7A66', cap: '#2A3A63', gold: '#D9AA3A', skin: '#E79A94', sky: '#16212D', ticket: '#CDA598', ticketInk: '#8F3A26', ticketB: '#9FB9C5', ticketC: '#ADBA90', ticketD: '#B7A6BE',
   },
 };
 export const scenes = {};
@@ -375,8 +375,8 @@ scenes['empty.homework'] = (() => {
   const upper = [F('M4 -13L-34 -10Q-39 -9 -39 -4V-1H4Z', lin(0, -13, 0, 0, 'steelLight', 'steel')), F('M-4 3C12 8 34 24 62 40Q76 47 80 38Q82 30 71 26C44 16 22 -8 6 -13Q-6 -14 -10 -7Z', lin(0, -13, 40, 40, 'steelLight', 'steel', 'steelDark')), L('M-2 -9C16 -8 34 14 66 29', 1.600, 'white/0.6')];
   const lower = [F('M4 13L-34 10Q-39 9 -39 4V1H4Z', lin(0, 0, 0, 13, 'steel', 'steelDark')), F('M-4 -3C12 -8 34 -24 62 -40Q76 -47 80 -38Q82 -30 71 -26C44 -16 22 8 6 13Q-6 14 -10 7Z', lin(0, 13, 40, -40, 'steel', 'steelLight', 'steel')), L('M4 8C20 4 36 -14 64 -30', 1.600, 'white/0.45')];
   const chip = (x, y, r, b, c) => g([F(poly([-7, -8], [0, -8], [5, -3], [8, -3], [8, 3], [5, 3], [0, 8], [-7, 8]), c)], { x, y, s: 0.780, o: 0, a: { o: { b, d: 4.600, t: [0, 0.02, 0.4, 0.5, 1], v: [0, 1, 1, 0, 0], n: 0 }, y: { b, d: 4.600, t: [0, 0.4, 1], v: [y, 214, 214], e: ['in', 'lin'], n: 0 }, x: { b, d: 4.600, t: [0, 0.1, 0.2, 0.3, 0.4, 1], v: [x, x + 9, x - 5, x + 7, x, x], e: 'sine', n: 0 }, r: { b, d: 4.600, t: [0, 0.4, 1], v: [0, r, r], n: 0 } } });
-  return { size: [276, 240], still: 4, nodes: [
-    F(disc(122, 214, 96, 8), 'shade/0.12'),
+  return { size: [296, 240], still: 4, nodes: [
+    F(disc(132, 214, 100, 8), 'shade/0.12'),
     // 下に重なった切符
     g([F(ticketPaper(false), 'ticketB'), L('M12 20H70M12 34H112', 3, 'dark/0.35', { cap: 'b' })], { x: 40, y: 40, r: 9, px: 69, py: 42 }), g([F(ticketPaper(false), 'ticketC'), L('M12 20H70M12 34H112', 3, 'dark/0.35', { cap: 'b' })], { x: 24, y: 52, r: -15, px: 69, py: 42 }),
     g([F(ticketPaper(true), 'shade/0.2', { x: 2 }), ...ticket(true).map((n) => n)], { x: 22, y: 62, r: -5, px: 69, py: 42 }),
@@ -515,7 +515,7 @@ scenes['clock.face'] = { size: [200, 200], still: 0, nodes: [
 scenes['clock.hour'] = { size: [200, 200], still: 0, nodes: [F(poly([94.800, 114], [96.200, 54], [103.800, 54], [105.200, 114]), 'dark')] };
 scenes['clock.minute'] = { size: [200, 200], still: 0, nodes: [F(poly([96, 118], [97.200, 28], [102.800, 28], [104, 118]), 'dark')] };
 scenes['clock.second'] = { size: [200, 200], still: 0, nodes: [L('M100 126V24', 1.900, 'ledRed', { cap: 'b' }), F(box(97.200, 112, 5.600, 20, 2.800), 'ledRed'), F(disc(100, 100, 5.400), 'ledRed'), F(disc(100, 100, 1.900), 'faceW')] };
-scenes['clock.glass'] = { size: [200, 200], still: 0, nodes: [F('M34 62C50 30 84 16 118 20C82 26 54 48 42 86C34 82 31 72 34 62Z', 'white/0.5'), L(disc(100, 100, 84), 1.400, 'shade/0.25')] };
+scenes['clock.glass'] = { size: [200, 200], still: 0, nodes: [F('M34 62C50 30 84 16 118 20C82 26 54 48 42 86C34 82 31 72 34 62Z', 'white/0.2'), L(disc(100, 100, 84), 1.400, 'shade/0.25')] };
 
 // ---- 録音の画面の窓。声の大きさの分だけ、建物が地面からのび上がる。上の端が y = 0 で、下は地面に隠れる。 ----
 /// 体。x0 から x1 まで、上の端が top。窓は cols × 8pt おきで、seed によって明かりのつき方が変わる。
