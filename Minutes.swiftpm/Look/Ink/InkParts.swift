@@ -14,13 +14,6 @@ struct InkBackdrop: View {
     }
 }
 
-extension Grain {
-    /// 形を、模様で塗る時に使う
-    static func paint(_ name: String, _ tint: String, scale: CGFloat = 0.5) -> ImagePaint? {
-        ArtShelf.tile(name, Look.shared.palette.cg(tint)).map { ImagePaint(image: Image(decorative: $0, scale: 1 / scale)) }
-    }
-}
-
 /// 手ですいた和紙 1 枚
 struct InkPaper: View {
     var seed = 2

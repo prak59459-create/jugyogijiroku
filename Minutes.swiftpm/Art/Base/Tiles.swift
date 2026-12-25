@@ -54,6 +54,11 @@ public struct Grain: View {
             Color.black
         }
     }
+
+    /// 形を、模様で塗る時に使う
+    public static func paint(_ name: String, _ tint: String, scale: CGFloat = 0.5) -> ImagePaint? {
+        ArtShelf.tile(name, Look.shared.palette.cg(tint)).map { ImagePaint(image: Image(decorative: $0, scale: 1 / scale)) }
+    }
 }
 
 /// 絵を、すき間なく敷きつめる

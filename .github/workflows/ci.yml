@@ -174,6 +174,7 @@ jobs:
       matrix:
         include:
           - { part: main, name: 画面 }
+          - { part: look, name: 着せかえ }
           - { part: access, name: 大きな文字と読み上げ }
           - { part: keyboard, name: キーボードと省電力 }
           - { part: backup, name: 外への保存と復元 }
