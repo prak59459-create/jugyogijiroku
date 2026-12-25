@@ -71,7 +71,7 @@ final class CoronaHost: UIView {
     private var palette: Palette?
     private var running: Task<Void, Never>?
     /// 次に書くすじ
-    private var next = 0
+    private var upcoming = 0
     private static let tick = 0.1
     /// 書いてから消えるまでの時間
     private static var lap: Double { tick * Double(Corona.count) }
@@ -121,7 +121,7 @@ final class CoronaHost: UIView {
         comet.bounds = CGRect(origin: .zero, size: size)
         comet.anchorPoint = CGPoint(x: 92.0 / 120, y: 0.5 + near * 0.9 / size.height)
         comet.position = CGPoint(x: bounds.midX, y: bounds.midY)
-        comet.transform = CATransform3DMakeRotation(angle(next), 0, 0, 1)
+        comet.transform = CATransform3DMakeRotation(angle(upcoming), 0, 0, 1)
         CATransaction.commit()
     }
 
@@ -147,10 +147,10 @@ final class CoronaHost: UIView {
         guard bounds.width > 0 else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let ray = rays[next], old = half * lengths[next]
-        lengths[next] = Corona.length(peak * Double.random(in: 0.7...1))
+        let ray = rays[upcoming], old = half * lengths[upcoming]
+        lengths[upcoming] = Corona.length(peak * Double.random(in: 0.7...1))
         peak = 0
-        let tall = half * lengths[next]
+        let tall = half * lengths[upcoming]
         ray.bounds.size.height = tall
         let grow = CASpringAnimation(keyPath: "bounds.size.height"), fade = CAKeyframeAnimation(keyPath: "opacity")
         grow.fromValue = old
@@ -164,9 +164,9 @@ final class CoronaHost: UIView {
         fade.duration = CoronaHost.lap
         ray.add(fade, forKey: "fade")
 
-        let from = comet.presentation()?.value(forKeyPath: "transform.rotation.z") as? CGFloat ?? angle(next)
-        next = (next + 1) % Corona.count
-        let to = angle(next), start = from > to + .pi ? from - 2 * .pi : from < to - .pi ? from + 2 * .pi : from
+        let from = comet.presentation()?.value(forKeyPath: "transform.rotation.z") as? CGFloat ?? angle(upcoming)
+        upcoming = (upcoming + 1) % Corona.count
+        let to = angle(upcoming), start = from > to + .pi ? from - 2 * .pi : from < to - .pi ? from + 2 * .pi : from
         comet.transform = CATransform3DMakeRotation(to, 0, 0, 1)
         let move = CABasicAnimation(keyPath: "transform.rotation.z")
         move.fromValue = start

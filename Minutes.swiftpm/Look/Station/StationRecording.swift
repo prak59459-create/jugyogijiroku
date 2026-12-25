@@ -16,7 +16,7 @@ struct StationRecording<Header: View, Clock: View, Note: View, Live: View, Marks
                 } else {
                     VStack(spacing: 18) {
                         VStack(spacing: 14) { sound }
-                        controls.frame(height: (frame.size.height * 0.42).rounded())
+                        controls.frame(height: (frame.size.height * 0.37).rounded())
                     }
                 }
             }

@@ -9,27 +9,38 @@ public struct LookLine: View {
 
     public var body: some View {
         if LookLine.hasMark(text) {
-            let isDrawn = !Look.shared.moves
-            LookLine.marked(text)
-                .textRenderer(MarkRenderer(design: Look.shared.design, color: Look.shared.markColor, progress: isDrawn ? 1 : progress, grain: Tiles.image("chalk").map { Image(decorative: $0, scale: 2) }))
+            // なぞって選べる文字には TextRenderer が効かないので、印は、後ろに重ねた同じ文に描く
+            LookLine.inked(text)
+                .background(alignment: .topLeading) { marks.textSelection(.disabled).accessibilityHidden(true) }
                 .onAppear { withAnimation(.easeOut(duration: 0.7).delay(0.25)) { progress = 1 } }
         } else {
             Text(text)
         }
     }
 
+    private var marks: some View {
+        let look = Look.shared, grain = Tiles.image("chalk").map { Image(decorative: $0, scale: 2) }
+        return LookLine.marked(text).textRenderer(MarkRenderer(design: look.design, color: look.markColor, progress: look.moves ? progress : 1, grain: grain))
+    }
+
     private static func isStrong(_ intent: InlinePresentationIntent?) -> Bool { intent?.contains(.stronglyEmphasized) == true }
 
     private static func hasMark(_ text: AttributedString) -> Bool { text.runs.contains { isStrong($0.inlinePresentationIntent) } }
+
+    /// 太字の所の、字の色を替える
+    private static func inked(_ text: AttributedString) -> Text {
+        guard let ink = Look.shared.markInk else { return Text(text) }
+        var text = text
+        for range in text.runs.filter({ isStrong($0.inlinePresentationIntent) }).map(\.range) { text[range][AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = ink }
+        return Text(text)
+    }
 
     /// 太字の所に、目印を付ける。目印は MarkRenderer が見る。
     private static func marked(_ text: AttributedString) -> Text {
         var result: Text?
         for run in text.runs {
-            var piece = AttributedString(text[run.range])
-            let isMarked = isStrong(run.inlinePresentationIntent)
-            if isMarked, let ink = Look.shared.markInk { piece[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = ink }
-            let part: Text = isMarked ? Text(piece).customAttribute(MarkedWord()) : Text(piece)
+            let piece = Text(AttributedString(text[run.range]))
+            let part: Text = isStrong(run.inlinePresentationIntent) ? piece.customAttribute(MarkedWord()) : piece
             result = result.map { Text("\($0)\(part)") } ?? part
         }
         return result ?? Text(text)
@@ -63,7 +74,7 @@ extension Look {
 /// 目立たせる言葉の目印
 private struct MarkedWord: TextAttribute {}
 
-/// 目印の付いた言葉の下に、マーカーやチョークの線を描いてから、字を描く
+/// 目印の付いた言葉の所に、マーカーやチョークの線だけを描く。字は、前に重ねた文が見せる。
 private struct MarkRenderer: TextRenderer {
     var design: Design
     var color: Color
@@ -82,7 +93,6 @@ private struct MarkRenderer: TextRenderer {
         for line in layout {
             for (index, box) in words(line).enumerated() { mark(box, index, in: context) }
             if design == .ink { dots(line, in: context) }
-            for run in line { context.draw(run) }
         }
     }
 
