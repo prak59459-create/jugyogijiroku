@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import MinutesCore
+@testable import MinutesEngine
 
 private let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Fixtures")
 

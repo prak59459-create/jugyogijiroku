@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import Testing
 @testable import MinutesCore
+@testable import MinutesEngine
 
 @Suite struct GenerationControlTests {
     @Test func waitsAndCancels() async throws {

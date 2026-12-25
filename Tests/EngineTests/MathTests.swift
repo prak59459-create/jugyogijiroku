@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import MinutesCore
+@testable import MinutesEngine
 
 /// まとめて計算する部品（iPad と Mac では Accelerate）が、1 つずつの計算と同じになるか確かめる。
 /// 短い長さや、入力と同じ場所への書き込みは、CPU の種類によって別の作りになっている。

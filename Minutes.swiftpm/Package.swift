@@ -37,12 +37,58 @@ let package = Package(
             appCategory: .productivity
         )
     ],
+    // Swift Playground は、部分ごとにまとめて組み立てる。使えるメモリは 1 GB までで、アプリが 1 つのままだと足りず「Build failed」になるので、分けてある。
+    // MemberImportVisibility は、各ファイルが import した部品だけを探すので、ビルドが速くなる。
     targets: [
+        // 端末内の AI のモデルを動かす
+        .target(
+            name: "MinutesEngine",
+            path: "Engine",
+            swiftSettings: [
+                .enableUpcomingFeature("MemberImportVisibility")
+            ]
+        ),
+        // データの保存、同期、文字起こし、議事録づくり
+        .target(
+            name: "MinutesCore",
+            dependencies: ["MinutesEngine"],
+            path: "Core",
+            swiftSettings: [
+                .enableUpcomingFeature("MemberImportVisibility")
+            ]
+        ),
+        // かな漢字変換
+        .target(
+            name: "MinutesTyping",
+            path: "Typing",
+            swiftSettings: [
+                .enableUpcomingFeature("MemberImportVisibility")
+            ]
+        ),
+        // 録音、処理の順番、設定、アプリの中のキーボード
+        .target(
+            name: "MinutesModel",
+            dependencies: ["MinutesEngine", "MinutesCore", "MinutesTyping"],
+            path: "Model",
+            swiftSettings: [
+                .enableUpcomingFeature("MemberImportVisibility")
+            ]
+        ),
+        // 授業のノートと勉強の画面
+        .target(
+            name: "MinutesNotebook",
+            dependencies: ["MinutesEngine", "MinutesCore", "MinutesModel"],
+            path: "Notebook",
+            swiftSettings: [
+                .enableUpcomingFeature("MemberImportVisibility")
+            ]
+        ),
+        // そのほかの画面と、アプリの始まり
         .executableTarget(
             name: "AppModule",
+            dependencies: ["MinutesEngine", "MinutesCore", "MinutesModel", "MinutesNotebook"],
             path: "Sources",
             swiftSettings: [
-                // 各ファイルが import した部品だけを探すので、iPad でのビルドが速くなる
                 .enableUpcomingFeature("MemberImportVisibility")
             ]
         )

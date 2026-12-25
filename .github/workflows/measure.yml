@@ -1,4 +1,4 @@
-name: コンパイラのメモリを測る
+name: 部分に分ける
 
 on:
   pull_request:
@@ -7,35 +7,20 @@ permissions:
   contents: read
 
 concurrency:
-  group: measure-${{ github.ref }}
+  group: parts-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  parts:
-    runs-on: macos-26-intel
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-      - run: |
-          set -o pipefail
-          cd Tests/ci/BunkatsuTest.swiftpm
-          xcodebuild build -scheme BunkatsuTest -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/test" > ../test.log || { tail -40 ../test.log; exit 1; }
-          grep -E "error|warning:|BUILD" ../test.log | sort -u | head -20
-
-  measure:
-    name: 測る（${{ matrix.what }}、${{ matrix.on }}）
+  fix:
+    name: 組み立てる（${{ matrix.on }}）
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 40
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { on: macos-26, what: split=split }
-          - { on: macos-26-intel, what: split=split }
-          - { on: macos-26, what: f8bfbbb=f8bfbbb now=now }
-          - { on: macos-26, what: 24b669e=24b669e 00ac003=00ac003 llm=llm }
+        on: [macos-26, macos-26-intel]
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - run: python3 Tests/ci/build_measure.py ${{ matrix.what }}
+      - run: python3 Tests/ci/autofix.py
+      - if: always()
+        run: git diff | gzip -9 | base64 | sed 's/^/PATCH /'

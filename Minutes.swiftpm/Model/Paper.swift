@@ -1,0 +1,25 @@
+import MinutesCore
+import SwiftUI
+import UIKit
+
+/// ノート風の見た目に使う色
+public enum Paper {
+    public static let page = color(0xFBFAF5, dark: 0x1A1B1E)
+    public static let card = color(0xFFFFFF, dark: 0x26282C)
+    public static let rule = color(0xCFE0EE, dark: 0x2E3A46)
+    public static let margin = color(0xE9A8A2, dark: 0x7A4343)
+    public static let ink = color(0x2A2D31, dark: 0xE6E4DE)
+    /// 自分で書いた文
+    public static let pen = color(0x1F4E9E, dark: 0x9BBCF5)
+    /// 授業で話されていない補足
+    public static let supplement = color(0xFFF3D1, dark: 0x3A3322)
+
+    private static func color(_ light: Int, dark: Int) -> Color {
+        Color(uiColor: UIColor { traits in
+            let value = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(
+                red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+                blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+        })
+    }
+}

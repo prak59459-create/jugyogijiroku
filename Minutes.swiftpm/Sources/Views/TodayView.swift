@@ -1,3 +1,7 @@
+import MinutesCore
+import MinutesEngine
+import MinutesModel
+import MinutesNotebook
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -441,26 +445,6 @@ private struct BackupNotice: View {
                 FolderButton(title: "保存先を選び直す").buttonStyle(.bordered)
             }
         }
-    }
-}
-
-/// データの保存先にするフォルダを選ぶ
-struct FolderButton: View {
-    var title: String
-    /// もう 1 か所の保存先を選ぶ
-    var isMirror = false
-    @Environment(AppModel.self) private var model
-    @State private var isPicking = false
-
-    var body: some View {
-        Button(title) { isPicking = true }
-            .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
-                model.attempt {
-                    if isMirror { return try model.mirror.choose(result.get(), other: model.backup) }
-                    try model.backup.choose(result.get())
-                    model.collector.collect()
-                }
-            }
     }
 }
 

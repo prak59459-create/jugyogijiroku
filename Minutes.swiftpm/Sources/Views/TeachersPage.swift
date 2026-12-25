@@ -1,3 +1,6 @@
+import MinutesCore
+import MinutesEngine
+import MinutesModel
 import SwiftUI
 
 /// 声で話している人を見分ける設定と、先生ごとに覚えた声と言葉

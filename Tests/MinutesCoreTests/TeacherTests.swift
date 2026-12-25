@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import MinutesCore
+@testable import MinutesEngine
 
 /// 声で見分けた人と、先生ごとに覚える声と言葉
 @Suite struct TeacherTests {

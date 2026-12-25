@@ -1,3 +1,7 @@
+import MinutesCore
+import MinutesEngine
+import MinutesModel
+import MinutesNotebook
 import SwiftUI
 
 /// 端末内の AI のモデルを入れ、動くかを確かめるページ
