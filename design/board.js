@@ -240,3 +240,30 @@ scenes.jishu = { size: [360, 190], still: 5, nodes: chalk([360, 190], jishu.flat
 // 正の字。印を付けた数。
 export const tally = ['M7 9Q24 7 42 7', 'M24 8Q25 26 24 42', 'M25 24Q32 23 39 23', 'M12 21Q12 32 12 42', 'M4 43Q24 41 45 42'];
 for (let n = 1; n <= 5; n++) scenes['tally.' + n] = { size: [48, 50], still: 1, nodes: chalk([48, 50], tally.slice(0, n).map((d, i) => [d, { w: 5, c: 'white', ...(i === n - 1 ? { at: 0.02, du: 0.16, e: 'out' } : {}) }]), { k: 0.7 }) };
+
+// ---- 議事録を書いている間と、何もない画面 ----
+/// 字のように見える、くねくねした線。1 行分。
+function scrawl(x0, x1, y, seed, h = 9) {
+  let s = seed; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; let d = '', x = x0;
+  while (x < x1 - 14) { const word = 26 + r() * 52, end = Math.min(x + word, x1); d += `M${x.toFixed(1)} ${(y + (r() - 0.5) * 3).toFixed(1)}`; let up = 1; while (x < end) { const w = 5 + r() * 5; d += `Q${(x + w * 0.4).toFixed(1)} ${(y - up * h * (0.5 + r() * 0.7)).toFixed(1)} ${(x + w).toFixed(1)} ${(y + (r() - 0.5) * 4).toFixed(1)}`; x += w; up = -up; } x += 9 + r() * 6; }
+  return d;
+}
+// 花丸の線で囲んだ見出しと、書き進む 4 行。input の progress で、書いた所までが決まる。
+scenes.writing = (() => {
+  const size = [420, 190], rows = [[30, 380], [54, 396], [54, 340], [54, 372]], lines = rows.map(([a, b], i) => [scrawl(a, b, 38 + i * 40, 100 + i * 37, i ? 8 : 12), a, b, 38 + i * 40]);
+  const part = (i, w, c) => ({ d: lines[i][0], st: c, w, bind: { d1: ['row' + i, 0, 1] } });
+  const list = (grow) => lines.map((_, i) => part(i, (i ? 3.4 : 5) * grow, i ? 'white' : 'yellow'));
+  const dots = [78, 118, 158].map((y) => `M34 ${y - 3}Q38 ${y - 5} 40 ${y}Q38 ${y + 4} 35 ${y + 3}Q31 ${y} 34 ${y - 3}`).join('');
+  const grain = [['chalk-light', 1.3], ['chalk', 0.92]].map(([tile, k]) => ({ c: list(k), mask: { d: ALL(...size), f: { tile, tint: 'white', k: 0.5 } } }));
+  return { size, still: 0, nodes: [...grain, ...chalk(size, [[dots, { w: 3.4, c: 'faint' }]])] };
+})();
+// 議事録がまだない: 何も書いていない小さな黒板と、チョーク
+scenes['empty.minutes'] = { size: [260, 200], still: 0, nodes: [...boil((i) => chalk([260, 200], [S('M24 30Q130 24 236 30Q240 84 236 138Q130 144 24 138Q20 84 24 30', 'white', 5), S('M34 40Q130 35 226 40Q229 84 226 128Q130 133 34 128Q31 84 34 40', 'faint', 2.6), S('M70 140Q60 166 50 188', 'white', 4.6), S('M190 140Q200 166 210 188', 'white', 4.6), S('M64 162Q130 158 196 162', 'white', 3.4)].map(([d, p]) => [i ? wob(d, i * 7 + d.length, 0.7) : d, p]), { k: 0.6, dust: 1.35 })), { c: chalk([260, 200], [['M66 74Q96 72 126 74', { w: 4, c: 'yellow', at: 0.3, du: 0.4 }], ['M66 96Q112 93 158 97', { w: 3.4, c: 'white', at: 0.8, du: 0.5 }]], { k: 0.6 }) }, { x: 158, y: 49, c: chalkTip, a: { y: { d: 1.6, v: [49, 45, 49], e: 'sine', n: 0 } } }] };
+// 宿題がない: 全部終わった大きな花丸
+scenes['empty.homework'] = { size: [240, 240], still: 4, nodes: chalk([240, 240], [[move(hanamaru.dot, 0.58, 4, 4), { w: 8, c: 'red', at: 0.05, du: 0.15 }], [move(hanamaru.spiral, 0.58, 4, 4), { w: 8, c: 'red', at: 0.2, du: 0.5, e: [0.4, 0.05, 0.6, 0.9] }], [move('M168 150' + hanamaru.petals, 0.58, 4, 4), { w: 8, c: 'red', at: 0.7, du: 0.7, e: [0.35, 0.2, 0.35, 1] }]]) };
+// 勉強: 三角定規とコンパス
+scenes['empty.study'] = doodle([260, 200], [S('M24 172Q25 96 26 26Q96 98 172 172Q98 175 24 172', 'white', 5), S('M50 148Q51 116 52 88Q80 116 110 148Q80 150 50 148', 'white', 3.6), S('M34 172V164M48 173V166M62 173V164M76 173V166M90 173V164M104 173V166M118 173V164M132 173V166M146 173V164', 'yellow', 2.8), S('M198 24Q204 18 208 24Q210 30 204 32Q198 32 198 24', 'white', 4.6), S('M200 32Q190 92 176 150', 'white', 4.6), S('M207 32Q220 92 232 146', 'white', 4.6), S('M190 86Q206 80 219 86', 'white', 3.4), S('M232 146Q236 158 233 166', 'yellow', 5)]);
+// 探しても見つからない: 虫めがね
+scenes['empty.search'] = doodle([220, 200], [S('M92 26C54 26 30 52 30 88C31 126 58 150 94 149C130 148 154 122 153 86C152 50 126 26 90 27', 'white', 5.4), S('M136 132Q164 158 192 182', 'white', 9), S('M58 84Q60 60 82 52', 'blue', 4), S('M80 80Q81 84 80 88', 'white', 5.6), S('M108 80Q109 84 108 88', 'white', 5.6), S('M84 112Q94 104 104 112', 'white', 3.8)]);
+// 鍵をかけている
+scenes.locked = { size: [200, 220], still: 0, nodes: [...boil((i) => chalk([200, 220], [S('M36 98Q100 92 164 98Q168 150 164 200Q100 206 36 200Q32 150 36 98', 'white', 6), S('M58 95Q54 28 100 26Q146 28 142 95', 'white', 6), S('M100 132Q112 132 112 144Q112 152 105 156Q106 168 108 178H92Q94 168 95 156Q88 152 88 144Q88 132 100 132', 'yellow', 4.6)].map(([d, p]) => [i ? wob(d, i * 7 + d.length, 0.8) : d, p]), { k: 0.6, dust: 1.35 }))] };

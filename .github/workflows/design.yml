@@ -10,8 +10,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   art:
-    runs-on: macos-26
-    timeout-minutes: 20
+    # 空いている方が先に終わる
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       # 着せかえの部分だけを組み立てる
@@ -38,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: art
+          name: art-${{ matrix.runner }}
           path: art
           if-no-files-found: ignore
