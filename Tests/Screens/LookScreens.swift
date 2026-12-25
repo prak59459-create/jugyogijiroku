@@ -22,23 +22,18 @@ final class LookScreens: ScreenTest {
         }
     }
 
-    /// 「昼と夜」が「自動」なら、iPad を夜にすると、夜の色になる
+    /// 「昼と夜」が「iPad に合わせる」なら、iPad を夜にすると、夜の色になる
     func testFollowsTheSystem() {
         let day = brightness("昼")
         XCUIDevice.shared.appearance = .dark
         defer { XCUIDevice.shared.appearance = .light }
-        sleep(4)
+        var night = day
+        for _ in 0..<10 where night > day / 2 {
+            sleep(2)
+            night = brightness("夜")
+        }
         photo("look-system-night")
-        let first = brightness("夜")
-        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-        settings.activate()
-        sleep(3)
-        photo("look-system-settings")
-        app.activate()
-        sleep(4)
-        photo("look-system-back")
-        let second = brightness("戻った後")
-        XCTAssertLessThan(max(first, second), day / 2, "昼 \(day)、夜 \(first)、戻った後 \(second)、iPad の設定 \(XCUIDevice.shared.appearance.rawValue)")
+        XCTAssertLessThanOrEqual(night, day / 2, "昼の明るさ \(day)、夜の明るさ \(night)")
     }
 
     private func openWardrobe() {

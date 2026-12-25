@@ -140,6 +140,8 @@ jobs:
         env:
           MINUTES_SERVER: http://127.0.0.1:8799
           MINUTES_PASSWORD: test-password-1234
+          # 動く絵が、動き終わると止まった絵と同じになるかも確かめる
+          ART_SHOTS: ""
         run: |
           cd server
           npm ci
