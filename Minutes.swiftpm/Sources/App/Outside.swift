@@ -29,38 +29,6 @@ enum DeadlineNotifier {
     }
 }
 
-/// 宿題を「リマインダー」に入れる
-enum ReminderMaker {
-    enum Failure: Guided {
-        case denied, noList
-
-        var errorDescription: String? {
-            switch self {
-            case .denied: "リマインダーを使うことが許可されていません。設定アプリの Playgrounds で許可してください。"
-            case .noList: "リマインダーのリストがありません。「リマインダー」でリストを作ってください。"
-            }
-        }
-
-        var step: NextStep? { self == .denied ? .permission : nil }
-    }
-
-    /// 入れた数を返す
-    static func add(_ homework: [Homework]) async throws -> Int {
-        let store = EKEventStore()
-        guard try await store.requestFullAccessToReminders() else { throw Failure.denied }
-        guard let list = store.defaultCalendarForNewReminders() else { throw Failure.noList }
-        for item in homework {
-            let reminder = EKReminder(eventStore: store)
-            reminder.title = "\(item.subject): \(item.text)"
-            reminder.calendar = list
-            if let due = item.due { reminder.dueDateComponents = Day.calendar.dateComponents([.year, .month, .day], from: due.date) }
-            try store.save(reminder, commit: false)
-        }
-        try store.commit()
-        return homework.count
-    }
-}
-
 /// 「カレンダー」の予定を作る画面。許可を聞かずに、本人が確かめてから入れる。
 struct CalendarEditor: UIViewControllerRepresentable {
     var title: String
@@ -113,7 +81,11 @@ struct CalendarExport: Transferable {
 struct CameraPicker: UIViewControllerRepresentable {
     var onPick: (UIImage?) -> Void
 
-    static var isAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
+    /// Package.swift にカメラを使う理由がない時に開くと、iPadOS がアプリを終わらせる
+    static var isAvailable: Bool {
+        let reason: Any? = Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription")
+        return reason != nil && UIImagePickerController.isSourceTypeAvailable(.camera)
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
 

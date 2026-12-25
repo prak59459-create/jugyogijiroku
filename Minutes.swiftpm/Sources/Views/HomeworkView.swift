@@ -54,7 +54,7 @@ struct HomeworkView: View {
         }
         if !item.done { Menu("進み具合", systemImage: "chart.bar") { progressChoices(item) } }
         if item.due != nil { Button("カレンダーに入れる", systemImage: "calendar.badge.plus") { adding = item } }
-        Button("リマインダーに入れる", systemImage: "checklist") { remind([item]) }
+        ShareLink(item: HomeworkView.line(item)) { Label("リマインダーなどに送る", systemImage: "checklist") }
     }
 
     @ViewBuilder private func progressChoices(_ item: Homework) -> some View {
@@ -70,13 +70,28 @@ struct HomeworkView: View {
         ShareLink(item: CalendarExport(events: events), preview: SharePreview("宿題とテスト")) {
             Label("まとめてカレンダーに入れる", systemImage: "calendar")
         }
-        Button("まだの宿題をリマインダーに入れる", systemImage: "checklist") { remindAll() }
+        let text = unfinished
+        ShareLink(item: text) { Label("まだの宿題をリマインダーなどに送る", systemImage: "checklist") }.disabled(text.isEmpty)
         Button("終えた宿題の記録", systemImage: "clock.arrow.circlepath") { showsHistory = true }
     }
 
-    private func remindAll() {
-        let reminded = Set(model.study.data.reminded ?? [])
-        remind(model.library.homework.values.filter { !$0.done && !reminded.contains($0.id) })
+    /// ほかのアプリに送る文
+    private static func line(_ item: Homework) -> String {
+        let text: String = "\(item.subject): \(item.text)"
+        guard let due = item.due else { return text }
+        return "\(text)（\(due.label)まで）"
+    }
+
+    /// まだの宿題を、締切の近い順に 1 行ずつ
+    private var unfinished: String {
+        let items: [Homework] = model.library.homework.values.filter { !$0.done }
+        return items.sorted(by: HomeworkView.isEarlier).map { HomeworkView.line($0) }.joined(separator: "\n")
+    }
+
+    /// 締切の近い順
+    private static func isEarlier(_ a: Homework, _ b: Homework) -> Bool {
+        let first: String = a.due?.description ?? "9999", second: String = b.due?.description ?? "9999"
+        return first == second ? a.id < b.id : first < second
     }
 
     private func calendarEditor(_ item: Homework) -> some View {
@@ -103,23 +118,8 @@ struct HomeworkView: View {
         } }
     }
 
-    private func remind(_ items: [Homework]) {
-        guard !items.isEmpty else { return model.trouble = Trouble("リマインダーに入れる宿題はありません。") }
-        Task {
-            do {
-                let count = try await ReminderMaker.add(items)
-                try model.study.change { data in data.reminded = Array(Set((data.reminded ?? []) + items.map(\.id))).sorted() }
-                model.trouble = Trouble("\(count)件をリマインダーに入れました。")
-            } catch {
-                model.report(error)
-            }
-        }
-    }
-
     private func groups(_ today: Day) -> [(title: String, items: [Homework])] {
-        let sorted = model.library.homework.values.sorted {
-            ($0.due?.description ?? "9999", $0.id) < ($1.due?.description ?? "9999", $1.id)
-        }
+        let sorted: [Homework] = model.library.homework.values.sorted(by: HomeworkView.isEarlier)
         func title(_ item: Homework) -> String {
             if item.done { return "終わった" }
             guard let due = item.due else { return "期限なし" }

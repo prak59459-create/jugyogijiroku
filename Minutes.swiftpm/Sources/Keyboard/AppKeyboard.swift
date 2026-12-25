@@ -49,11 +49,6 @@ final class AppKeyboard: NSObject {
         let file = data.appending(path: "typing.json")
         memoryFile = file
         saved = JSONFile.readOrSetAside([TypingMemory.Word].self, at: file).value ?? []
-        // 辞書を読めない時も、かなと英数字は打てる
-        if let url = Bundle.resource("kana", "dictionary"), let dictionary = try? KanaDictionary(url: url) {
-            composer.converter = KanaConverter(dictionary: dictionary, memory: TypingMemory(saved))
-            composer.converter?.terms = terms
-        }
         view.keys.onPress = { [weak self] in self?.press($0) }
         view.keys.pad.onRead = { [weak self] texts in
             self?.written = texts
@@ -69,6 +64,13 @@ final class AppKeyboard: NSObject {
         for name in [UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification] {
             center.addObserver(self, selector: #selector(ended), name: name, object: nil)
         }
+    }
+
+    /// かな漢字変換の辞書を使い始める。辞書がない間も、かなと英数字は打てる。
+    func use(dictionary url: URL?) {
+        guard composer.converter == nil, let url, let dictionary = try? KanaDictionary(url: url) else { return }
+        composer.converter = KanaConverter(dictionary: dictionary, memory: TypingMemory(saved))
+        composer.converter?.terms = terms
     }
 
     // MARK: 入力欄
@@ -263,7 +265,11 @@ final class AppKeyboard: NSObject {
     }
 
     private func saveMemory() {
-        guard let memoryFile, let words = composer.converter?.memory.words, words != saved else { return }
+        if let words = composer.converter?.memory.words { keep(words) }
+    }
+
+    private func keep(_ words: [TypingMemory.Word]) {
+        guard let memoryFile, words != saved else { return }
         // 書けなくても、打つことはできる
         try? JSONFile.write(words, to: memoryFile)
         saved = words
@@ -272,10 +278,12 @@ final class AppKeyboard: NSObject {
 
     /// 前に覚えた変換を戻す
     func remember(_ old: [TypingMemory.Word]) {
-        guard let words = composer.converter?.memory.words else { return }
-        let known = Set(words)
-        composer.converter?.memory = TypingMemory(Array((old.filter { !known.contains($0) } + words).suffix(2_000)))
-        saveMemory()
+        // 辞書がまだない時は、前に書いた分に足しておく
+        let words: [TypingMemory.Word] = composer.converter?.memory.words ?? saved
+        let known: Set<TypingMemory.Word> = Set(words)
+        let all: [TypingMemory.Word] = Array((old.filter { !known.contains($0) } + words).suffix(2_000))
+        composer.converter?.memory = TypingMemory(all)
+        keep(all)
     }
 
     // MARK: 出す・しまう
@@ -345,18 +353,5 @@ final class AppKeyboard: NSObject {
             }
             parent = current.superview
         }
-    }
-}
-
-extension Bundle {
-    /// アプリに入れたファイル。Swift Playground と Xcode で置き場所が違うので、順に探す。
-    static func resource(_ name: String, _ type: String) -> URL? {
-        if let url = main.url(forResource: name, withExtension: type) ?? main.url(forResource: name, withExtension: type, subdirectory: "Resources") {
-            return url
-        }
-        for inner in main.urls(forResourcesWithExtension: "bundle", subdirectory: nil) ?? [] {
-            if let url = Bundle(url: inner)?.url(forResource: name, withExtension: type) { return url }
-        }
-        return nil
     }
 }

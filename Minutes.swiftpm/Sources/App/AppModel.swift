@@ -32,6 +32,8 @@ final class AppModel {
     let player = Player()
     let narrator = Narrator()
     let lock = AppLock()
+    /// 初めて開いた時に受け取るファイル
+    let parts: PartStore
     /// この iPad での、速さとメモリの記録
     let device: DeviceStore
     @ObservationIgnored private(set) var processor: Processor!
@@ -111,6 +113,7 @@ final class AppModel {
         transcriber = try ModelStore(.transcriber, data: data)
         recorder = Recorder(store: lessons)
         device = DeviceStore(data: data)
+        parts = PartStore(data: data)
         Journal.shared.open(data.appending(path: "journal.txt"))
         processor = Processor(model: self, device: device)
         let source = BackupSource(documents: documents, data: data)
@@ -137,6 +140,8 @@ final class AppModel {
         recorder.onFinish = { [weak self] lesson in self?.finished(lesson) }
         for store in models { store.onFinish = { [weak self, weak store] in self?.installed(store) } }
         AppKeyboard.shared.start(data: data)
+        AppKeyboard.shared.use(dictionary: parts[.kana])
+        parts.onArrival = { [weak self] in AppKeyboard.shared.use(dictionary: self?.parts[.kana]) }
         AppKeyboard.shared.onLearn = { [weak self] in self?.scheduleBackup() }
         AppKeyboard.shared.onBegin = { [weak self] in self?.hints.refresh() }
         AppKeyboard.shared.isEnabled = settings.appKeyboard
@@ -233,6 +238,7 @@ final class AppModel {
             finishOldRecordings()
             recorder.becameActive()
             for store in models { store.becameActive() }
+            parts.fetch()
             processor.becameActive()
             backup.becameActive()
             mirror.becameActive()

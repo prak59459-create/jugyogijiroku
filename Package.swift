@@ -23,7 +23,7 @@ let targets: [Target] = common + [
 let targets: [Target] = common + [
     .target(
         name: "MinutesCore", path: sources,
-        exclude: ["App", "Views", "Recording", "Keyboard", "Typing", "Resources", "Assets.xcassets"], swiftSettings: settings),
+        exclude: ["App", "Views", "Recording", "Keyboard", "Typing", "Assets.xcassets"], swiftSettings: settings),
     .testTarget(name: "MinutesCoreTests", dependencies: ["MinutesCore"], path: "Tests/MinutesCoreTests", exclude: ["Samples"]),
 ]
 #endif

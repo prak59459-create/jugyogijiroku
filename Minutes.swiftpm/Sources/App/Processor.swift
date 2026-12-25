@@ -610,7 +610,7 @@ final class Processor {
 
     /// 声の違いから、先生と生徒を分ける。times は、発言の始まりと終わり。
     private func sortVoices(at times: [ClosedRange<Double>], of lesson: Lesson, audio: URL) async throws -> Told? {
-        guard let weights = Bundle.resource("voices", "gguf") else { return nil }
+        guard let weights = await model.parts.file(.voices) else { return nil }
         let (control, report) = start(.telling, of: lesson.id, "話している人を見分けています")
         let voices = try await VoiceTeller.listen(audio, to: VoiceTeller.spans(of: times), weights: weights, control: control, progress: report)
         let known = model.teachers.book.voice(for: lesson, in: model.settings.timetable)
@@ -627,7 +627,7 @@ final class Processor {
         let speakers = told?.speakers, parts = VoiceTeller.parts(of: speakers, in: heard.pieces)
         guard !parts.isEmpty else { return }
         var voice: LocalTranscriber.Voice?
-        if let speakers, let printer = Bundle.resource("focus", "gguf") {
+        if let speakers, let printer = await model.parts.file(.focus) {
             voice = .init(
                 samples: VoiceTeller.samples(of: speakers, in: heard.pieces),
                 known: model.teachers.book.focus(for: lesson, in: model.settings.timetable), printer: printer)

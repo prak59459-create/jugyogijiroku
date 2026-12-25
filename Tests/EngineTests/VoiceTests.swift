@@ -31,7 +31,7 @@ private func sound(_ number: Int) throws -> [Float] {
 }
 
 private func resource(_ name: String) -> URL {
-    tests.deletingLastPathComponent().appending(path: "Minutes.swiftpm/Sources/Resources/\(name).gguf")
+    tests.deletingLastPathComponent().appending(path: "Parts/\(name).gguf")
 }
 
 /// 声を追うためのモデルの計算が、もとの PyTorch の答えと同じになるか確かめる。

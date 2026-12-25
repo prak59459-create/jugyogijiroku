@@ -136,7 +136,7 @@ struct AppSettings: Codable, Equatable {
     var lineGap = NoteLineGap.standard
     /// 常用漢字にない漢字の言葉に、ふりがなを付ける
     var showsReadings = false
-    /// アプリを開く時に、Touch ID か Face ID、パスコードで確かめる
+    /// アプリを開く時に、Touch ID かパスコードで確かめる
     var locksApp = false
     /// 外の AI に送る前に、送る文を見て、名前の見落としを確かめる
     var confirmsSending = false

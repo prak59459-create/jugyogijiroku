@@ -3,7 +3,7 @@ import Foundation
 /// アプリの版。GitHub の version.json と比べて、新しい版が出たことを知らせる。
 struct AppVersion: Codable, Equatable, Sendable {
     /// 出すたびに 1 つ増やす。version.json の build も同じにする。
-    static let build = 6
+    static let build = 7
 
     var build: Int
     /// 出した日

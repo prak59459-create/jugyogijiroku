@@ -96,4 +96,37 @@ private final class FlakyServer: URLProtocol, @unchecked Sendable {
         #expect(FlakyServer.requests.count == 1)
         #expect(!FileManager.default.fileExists(atPath: destination.path))
     }
+
+    // MARK: 初めて開いた時に受け取るファイル
+
+    private func fetch(sha256: String) async throws {
+        let part = AppPart(file: "model.gguf", bytes: Int64(FlakyServer.file.count), sha256: sha256, url: source)
+        try await part.fetch(into: folder.url, configuration: FlakyServer.configuration)
+    }
+
+    /// 壊れていないか確かめてから置き、次からは受け取らない
+    @Test func placesCheckedPart() async throws {
+        let copy = folder.url.appending(path: "copy")
+        try FlakyServer.file.write(to: copy)
+        let sha256 = try Fingerprint.of(file: copy)
+        try await fetch(sha256: sha256)
+        try await fetch(sha256: sha256)
+        #expect(try Data(contentsOf: destination) == FlakyServer.file)
+        #expect(FlakyServer.requests.count == 1)
+    }
+
+    @Test func throwsBrokenPartAway() async throws {
+        await #expect(throws: AppPart.Failure.self) { try await fetch(sha256: "0000") }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.url.path).isEmpty)
+    }
+
+    /// アプリに書いてある大きさと目印が、置いてあるファイルと合っている
+    @Test func describesSharedParts() throws {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        for part in AppPart.all {
+            let file = root.appending(path: "Parts/\(part.file)")
+            #expect(ResumableDownload.size(of: file) == part.bytes)
+            #expect(try Fingerprint.of(file: file) == part.sha256)
+        }
+    }
 }

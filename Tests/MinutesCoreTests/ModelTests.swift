@@ -373,7 +373,7 @@ struct HaasFileTests {
         let speakers: [VoiceGroups.Speaker?] = heard.pieces.map { $0.end < start ? .teacher : nil }
         let teacher = LocalTranscriber.Voice(
             samples: VoiceTeller.samples(of: speakers, in: heard.pieces), known: nil,
-            printer: tests.deletingLastPathComponent().appending(path: "Minutes.swiftpm/Sources/Resources/focus.gguf"))
+            printer: tests.deletingLastPathComponent().appending(path: "Parts/focus.gguf"))
         func hearAgain(_ voice: LocalTranscriber.Voice?) async throws -> LocalTranscriber.Again {
             let again = try await LocalTranscriber.hearAgain(
                 parts, following: voice, in: audio, heard, weights: weights, options: .init(), control: GenerationControl()) { _ in }

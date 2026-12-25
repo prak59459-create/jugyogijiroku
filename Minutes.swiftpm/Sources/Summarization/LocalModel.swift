@@ -63,14 +63,7 @@ struct LocalModel: Sendable, Equatable {
 
     /// 途中で切れたり書き換えられたりしていないか確かめる
     func verify(_ file: URL) throws {
-        let handle = try FileHandle(forReadingFrom: file)
-        defer { try? handle.close() }
-        var hash = SHA256()
-        while let data = try autoreleasepool(invoking: { try handle.read(upToCount: 4 << 20) }), !data.isEmpty {
-            try Task.checkCancellation()
-            hash.update(data: data)
-        }
-        guard Fingerprint.text(hash.finalize()) == sha256 else { throw Failure.broken }
+        guard try Fingerprint.of(file: file) == sha256 else { throw Failure.broken }
     }
 
     // MARK: 入れる前に確かめる
@@ -112,6 +105,18 @@ struct LocalModel: Sendable, Equatable {
 enum Fingerprint {
     static func of(_ text: String) -> String { self.text(SHA256.hash(data: Data(text.utf8))) }
     static func text(_ digest: SHA256.Digest) -> String { digest.map { String(format: "%02x", $0) }.joined() }
+
+    /// 大きなファイルを、少しずつ読んで調べる。Task を取り消すと止まる。
+    static func of(file: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        var hash = SHA256()
+        while let data = try autoreleasepool(invoking: { try handle.read(upToCount: 4 << 20) }), !data.isEmpty {
+            try Task.checkCancellation()
+            hash.update(data: data)
+        }
+        return text(hash.finalize())
+    }
 }
 
 /// 議事録を書くモデルの選び方

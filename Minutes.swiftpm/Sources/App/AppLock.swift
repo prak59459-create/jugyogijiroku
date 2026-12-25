@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 import UIKit
 
-/// アプリ全体の鍵と、授業ごとの鍵。Touch ID か Face ID、なければ iPad のパスコードで開く。
+/// アプリ全体の鍵と、授業ごとの鍵。Touch ID か、iPad のパスコードで開く。
 @MainActor @Observable
 final class AppLock {
     private(set) var isLocked = false

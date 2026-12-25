@@ -132,8 +132,6 @@ struct StudyData: Codable, Equatable, Sendable {
     var progress: [String: Int]?
     /// 宿題を終えた日
     var finished: [String: Day]?
-    /// リマインダーに入れた宿題
-    var reminded: [String]?
 
     /// 保存先から戻した記録と、今の記録を合わせる。同じカードは、たくさん答えた方を残す。
     mutating func merge(_ other: StudyData) {
@@ -142,7 +140,6 @@ struct StudyData: Codable, Equatable, Sendable {
         for plan in other.plans where !plans.contains(where: { $0.id == plan.id }) { plans.append(plan) }
         progress = (other.progress ?? [:]).merging(progress ?? [:]) { _, mine in mine }
         finished = (other.finished ?? [:]).merging(finished ?? [:]) { _, mine in mine }
-        reminded = Array(Set((reminded ?? []) + (other.reminded ?? []))).sorted()
         results.sort { $0.date < $1.date }
     }
 }

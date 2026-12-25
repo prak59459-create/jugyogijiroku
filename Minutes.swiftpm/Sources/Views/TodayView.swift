@@ -195,6 +195,23 @@ private struct EntryLink: View {
     }
 }
 
+/// 初めて開いた時に受け取るファイルが、まだそろっていない
+private struct PartsNotice: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let problem = model.parts.problem {
+            Notice(icon: "exclamationmark.triangle", title: "キーボードの辞書などを受け取れていません", message: problem) {
+                Button("もう一度") { model.parts.fetch() }.buttonStyle(.bordered)
+            }
+        } else if model.parts.isFetching {
+            Notice(icon: "arrow.down.circle", title: "キーボードの辞書などを受け取っています", message: "初めて開いた時だけです（42 MB）。終わると、漢字に変換できます。") {
+                ProgressView()
+            }
+        }
+    }
+}
+
 /// 利用者の返事や操作を待っているもの
 private struct Notices: View {
     var now: Date
@@ -240,6 +257,7 @@ private struct Notices: View {
             }
         }
         TiredNotice()
+        PartsNotice()
         if let update = model.update { UpdateNotice(update: update) }
         if model.transcriber.state != .ready {
             Notice(icon: "waveform", title: "文字起こしのモデルを入れてください", message: "授業の後の文字起こしが正確になります。") {

@@ -6,5 +6,5 @@ build/
 xcuserdata/
 *.gguf
 !Tests/Fixtures/*.gguf
-!Minutes.swiftpm/Sources/Resources/*.gguf
+!Parts/*.gguf
 __pycache__/
