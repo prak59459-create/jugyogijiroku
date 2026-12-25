@@ -36,6 +36,12 @@ public enum LocalTranscriber {
         public var known: [Float]?
         /// 声紋を作るモデル focus.gguf
         public var printer: URL
+
+        public init(samples: [Range<Double>], known: [Float]? = nil, printer: URL) {
+            self.samples = samples
+            self.known = known
+            self.printer = printer
+        }
     }
 
     /// もう 1 度聞いた結果

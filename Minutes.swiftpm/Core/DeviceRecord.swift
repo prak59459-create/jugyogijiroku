@@ -67,6 +67,40 @@ public struct DeviceRecord: Codable, Equatable {
         /// 終わりまでは、落ちたことにしておく
         public var end = End.crashed
 
+        public init(
+            id: UUID = UUID(),
+            lessonID: String,
+            kind: Kind,
+            engine: String,
+            date: Date = Date(),
+            length: Double,
+            isContinued: Bool = false,
+            isOnce: Bool? = nil,
+            stages: [Stage: Double] = [:],
+            written: Int = 0,
+            peak: Int64 = 0,
+            least: Int64? = nil,
+            isHot: Bool = false,
+            isAway: Bool = false,
+            end: End = End.crashed
+        ) {
+            self.id = id
+            self.lessonID = lessonID
+            self.kind = kind
+            self.engine = engine
+            self.date = date
+            self.length = length
+            self.isContinued = isContinued
+            self.isOnce = isOnce
+            self.stages = stages
+            self.written = written
+            self.peak = peak
+            self.least = least
+            self.isHot = isHot
+            self.isAway = isAway
+            self.end = end
+        }
+
         public var seconds: Double { stages.values.reduce(0, +) }
         public var isAsked: Bool { lessonID == Run.asked || lessonID == Run.trial }
     }

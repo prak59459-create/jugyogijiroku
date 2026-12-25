@@ -157,6 +157,11 @@ public struct Lesson: Codable, Identifiable, Equatable {
     public struct SpeakerChange: Codable, Equatable {
         public var time: Double
         public var speaker: Speaker
+
+        public init(time: Double, speaker: Speaker) {
+            self.time = time
+            self.speaker = speaker
+        }
     }
 
     public var id = UUID().uuidString.lowercased()

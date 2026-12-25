@@ -166,7 +166,7 @@ public struct AppSettings: Codable, Equatable {
 
 extension AppSettings {
     /// 項目が増えても古い設定を読めるように、ない項目は標準の値にする
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         self.init()
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         func read<T: Decodable>(_ key: CodingKeys, _ value: inout T) throws {

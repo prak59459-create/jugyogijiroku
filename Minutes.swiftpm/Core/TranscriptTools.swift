@@ -67,6 +67,12 @@ public enum TranscriptComparer {
         public var start: Double
         public var end: Double
         public var text: String
+
+        public init(start: Double, end: Double, text: String) {
+            self.start = start
+            self.end = end
+            self.text = text
+        }
     }
 
     /// 別のやり方で聞いた文を、時間がいちばん重なる発言に付ける。ほとんど同じなら付けない。
