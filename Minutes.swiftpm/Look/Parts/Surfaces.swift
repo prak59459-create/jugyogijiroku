@@ -35,6 +35,8 @@ extension View {
 }
 
 private struct LookWearer: ViewModifier {
+    @Environment(\.colorScheme) private var systemScheme
+
     func body(content: Content) -> some View {
         let look = Look.shared
         content
@@ -43,6 +45,7 @@ private struct LookWearer: ViewModifier {
             .tint(Paper.accent)
             .progressViewStyle(LookProgressStyle())
             .preferredColorScheme(look.scheme)
+            .onChange(of: systemScheme) { Look.shared.whenSystemChanges?() }
     }
 }
 

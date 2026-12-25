@@ -21,6 +21,7 @@ final class LookKeeper {
                 MainActor.assumeIsolated { self?.update() }
             }
         }
+        Look.shared.whenSystemChanges = { [weak self] in self?.update() }
         addFonts()
         update()
     }
@@ -28,7 +29,11 @@ final class LookKeeper {
     func becameActive() {
         if scene == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
             self.scene = scene
-            _ = scene.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (_: UIWindowScene, _: UITraitCollection) in self?.update() }
+            _ = scene.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (_: UIWindowScene, _: UITraitCollection) in
+                self?.update()
+                // 画面を映す機械の方は、少し遅れて変わることがある
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { MainActor.assumeIsolated { self?.update() } }
+            }
         }
         update()
     }
@@ -39,7 +44,10 @@ final class LookKeeper {
         look.writesText = settings.writesText
         look.reducesMotion = UIAccessibility.isReduceMotionEnabled
         look.isResting = isDimmed || PowerState.shouldSave
+        let isDark = self.isDark
         look.wear(settings.design, isNight: settings.tone == .auto ? isDark : settings.tone == .night)
+        let follows = settings.tone == .auto && look.isDark == isDark
+        if look.followsSystem != follows { look.followsSystem = follows }
         dressBars()
     }
 
@@ -81,8 +89,10 @@ final class LookKeeper {
 
     private var fonts: Set<String> = []
 
-    /// iPad の設定が、暗い方になっている。画面には、このアプリの昼と夜を付けてあるので、画面を映す機械の方を見る。
+    /// iPad の設定が、暗い方になっている。画面にこのアプリの昼夜を付けている間は、画面を映す機械の方を見る。
     private var isDark: Bool {
-        (scene?.screen.traitCollection ?? UITraitCollection.current).userInterfaceStyle == .dark
+        let traits: UITraitCollection
+        if Look.shared.followsSystem, let window = UIWindow.current { traits = window.traitCollection } else { traits = scene?.screen.traitCollection ?? UITraitCollection.current }
+        return traits.userInterfaceStyle == .dark
     }
 }

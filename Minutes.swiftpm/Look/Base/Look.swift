@@ -60,8 +60,14 @@ public final class Look {
         return try work()
     }
 
-    /// 黒板は、昼でも地の色が濃い
-    public var scheme: ColorScheme { palette.isDark ? .dark : .light }
+    /// 今の色の明るさが、iPad の昼と夜に合っている。その間は、画面の昼夜を iPad に任せる。
+    public var followsSystem = false
+    /// iPad の昼と夜が変わった時に呼ぶ
+    @ObservationIgnored public var whenSystemChanges: (() -> Void)?
+    /// 今の色が、暗い方か。黒板は、昼でも地の色が濃い。
+    public var isDark: Bool { palette.isDark }
+    /// 画面に付ける昼夜。nil なら iPad のまま。
+    var scheme: ColorScheme? { followsSystem ? nil : palette.isDark ? .dark : .light }
 
     // MARK: 字
 

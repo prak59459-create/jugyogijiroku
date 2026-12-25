@@ -119,7 +119,7 @@ export class Player {
       }
     }
     if (n.t != null) {
-      const f = this.fonts[n.font] ?? n.font ?? 'sans-serif';
+      const f = this.fonts[n.font] ?? n.font ?? this.fonts.look ?? 'sans-serif';
       ctx.font = `${n.weight ?? ''} ${n.size}px ${f}`; ctx.textAlign = { l: 'left', c: 'center', r: 'right' }[n.al ?? 'c']; ctx.textBaseline = 'alphabetic';
       if (n.sp) ctx.letterSpacing = n.sp + 'px';
       ctx.fillStyle = this.paint(ctx, V('f', n.f)); ctx.fillText(n.t, 0, 0); ctx.letterSpacing = '0px';

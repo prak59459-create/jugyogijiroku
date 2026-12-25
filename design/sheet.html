@@ -4,12 +4,15 @@ import { mount, q, tiles, design } from './lab.js';
 const d = await design(q.get('d')), tone = q.get('tone') ?? 'day', palette = d.colors[tone], w = +(q.get('w') ?? 300);
 const all = await tiles((q.get('tiles') ?? 'chalk,chalk-light,smear').split(','));
 document.body.style.background = palette[q.get('bg') ?? 'page'];
+// アプリと同じ字で見る
+const face = { note: 'KleeOne-600', board: 'YuseiMagic-400', station: 'ZenKakuGothicNew-900', stars: 'ZenAntique-400', tape: 'DelaGothicOne-400', ink: 'YujiSyuku-400' }[q.get('d')];
+try { const f = new FontFace('look', `url(/fonts/${face}.ttf)`); await f.load(); document.fonts.add(f); } catch (e) { console.log('字の形を読めない', face); }
 const inputs = Object.fromEntries((q.get('in') ?? '').split(',').filter(Boolean).map((p) => p.split(':')).map(([k, v]) => [k, +v]));
 for (const name of q.get('s').split(',')) for (const t of (q.get('t') ?? '99').split(',')) {
   const scene = d.scenes[name], f = document.createElement('figure'), c = document.createElement('canvas');
   c.style.width = w + 'px'; c.style.height = (w * scene.size[1]) / scene.size[0] + 'px';
   if (!q.has('bare')) f.innerHTML = `<figcaption>${name} ${t}</figcaption>`; f.append(c); document.body.append(f);
-  mount(c, scene, palette, { tiles: all, fonts: d.fonts ?? {}, time: +t, inputs });
+  mount(c, scene, palette, { tiles: all, fonts: { look: 'look', ...d.fonts }, time: +t, inputs });
 }
 window.ready = true;
 </script>
