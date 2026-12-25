@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -17,7 +18,7 @@ struct TrimView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section {
                     Waveform(levels: levels, kept: kept, now: model.player.lessonID == id ? model.player.time / max(length, 1) : nil)
                         .frame(height: 120)
@@ -108,16 +109,17 @@ private struct Waveform: View {
     var now: Double?
 
     var body: some View {
+        let bright: Color = Paper.accent, dull: Color = Paper.faint.opacity(0.4), line: Color = Paper.record
         if let levels {
             Canvas { context, size in
                 let width = size.width / CGFloat(max(levels.count, 1))
                 for (index, level) in levels.enumerated() {
                     let place = Double(index) / Double(levels.count), height = size.height * CGFloat(level)
                     let bar = CGRect(x: CGFloat(index) * width, y: (size.height - height) / 2, width: max(width * 0.7, 1), height: height)
-                    context.fill(Path(bar), with: .color(kept.contains(place) ? .accentColor : .gray.opacity(0.35)))
+                    context.fill(Path(bar), with: .color(kept.contains(place) ? bright : dull))
                 }
                 if let now {
-                    context.fill(Path(CGRect(x: size.width * CGFloat(now), y: 0, width: 2, height: size.height)), with: .color(.red))
+                    context.fill(Path(CGRect(x: size.width * CGFloat(now), y: 0, width: 2, height: size.height)), with: .color(line))
                 }
             }
             .accessibilityHidden(true)

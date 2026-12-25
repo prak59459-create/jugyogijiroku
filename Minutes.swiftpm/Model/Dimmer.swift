@@ -99,6 +99,7 @@ final class Dimmer {
         cover.show(in: window)
         tick()
         model.recorder.setDimmed(true)
+        model.look.isDimmed = true
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -123,6 +124,7 @@ final class Dimmer {
         cover.removeFromSuperview()
         restoreBrightness()
         model.recorder.setDimmed(false)
+        model.look.isDimmed = false
         update()
     }
 

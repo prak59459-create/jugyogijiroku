@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -12,12 +13,12 @@ struct ExtraEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section {
                     TextField("単元（例: 光の性質）", text: $unit)
                     if !model.extras.units.isEmpty {
                         ScrollView(.horizontal) {
-                            HStack { ForEach(model.extras.units, id: \.self) { name in Button(name) { unit = name }.buttonStyle(.bordered) } }
+                            HStack { ForEach(model.extras.units, id: \.self) { name in Button(name) { unit = name }.buttonStyle(.look) } }
                         }
                     }
                 } header: {
@@ -105,7 +106,7 @@ public struct CalendarPage: View {
     }
 
     private func dayButton(_ day: Day, _ entries: [AppModel.Entry]) -> some View {
-        let back: Color = chosen == day ? Color.accentColor.opacity(0.2) : Color.clear
+        let back: Color = chosen == day ? Paper.accent.opacity(0.2) : Color.clear
         return Button { chosen = day } label: {
             VStack(spacing: 2) {
                 Text(String(day.day)).font(.callout)
@@ -146,7 +147,7 @@ public struct BookPage: View {
             Picker("科目", selection: $subject) { ForEach(model.settings.subjects, id: \.self) { Text($0).tag($0) } }
                 .pickerStyle(.segmented).padding()
             if pages.isEmpty {
-                ContentUnavailableView("この科目の議事録はありません", systemImage: "book.closed")
+                LookEmpty("この科目の議事録はありません", systemImage: "book.closed")
             } else {
                 TabView(selection: $page) {
                     ForEach(Array(pages.enumerated()), id: \.element.id) { index, minutes in
@@ -157,7 +158,7 @@ public struct BookPage: View {
                 Text("\(min(page + 1, pages.count)) / \(pages.count)").font(.footnote).foregroundStyle(.secondary).padding(6)
             }
         }
-        .background(Paper.page)
+        .onBackdrop()
         .navigationTitle("1 冊で読む")
         .onAppear { if subject.isEmpty { subject = model.settings.subjects.first ?? "" } }
         .onChange(of: subject) { page = 0 }
@@ -185,7 +186,7 @@ public struct TermIndexPage: View {
             if entries == nil {
                 ProgressView()
             } else if entries?.isEmpty == true {
-                ContentUnavailableView("まだ用語はありません", systemImage: "character.book.closed", description: Text("辞書の語と、カードの問いが、どの授業に出てきたかを並べます。"))
+                LookEmpty("まだ用語はありません", systemImage: "character.book.closed", description: Text("辞書の語と、カードの問いが、どの授業に出てきたかを並べます。"))
             }
         }
         .safeAreaInset(edge: .top) {
@@ -321,7 +322,7 @@ public struct QuickAskSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section {
                     HStack {
                         TextField("例: 先週の理科の宿題なに", text: $question).onSubmit(ask)
@@ -336,7 +337,7 @@ public struct QuickAskSheet: View {
                         } label: {
                             Image(systemName: voice.isListening ? "mic.fill" : "mic").font(.title2)
                         }
-                        .foregroundStyle(voice.isListening ? Color.red : .accentColor)
+                        .foregroundStyle(voice.isListening ? Paper.record : Paper.accent)
                         .accessibilityLabel(voice.isListening ? "話し終えた" : "話して聞く")
                         .disabled(model.recorder.isActive)
                     }

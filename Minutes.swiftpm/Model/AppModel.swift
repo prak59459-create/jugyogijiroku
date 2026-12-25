@@ -1,5 +1,6 @@
 import MinutesCore
 import MinutesEngine
+import MinutesLook
 import MinutesTyping
 import Observation
 import PhotosUI
@@ -50,12 +51,14 @@ public final class AppModel {
     @ObservationIgnored public private(set) var editor: AudioEditor!
     @ObservationIgnored public private(set) var placement: PlacementTest!
     @ObservationIgnored private var hints: TermHints!
+    @ObservationIgnored private(set) var look: LookKeeper!
 
     public var settings: AppSettings {
         didSet {
             guard settings != oldValue else { return }
             attempt { try JSONFile.write(settings, to: settingsFile) }
             AppKeyboard.shared.isEnabled = settings.appKeyboard
+            look.update()
             scheduleBackup()
             dimmer.update()
             bell.check()
@@ -129,6 +132,7 @@ public final class AppModel {
         editor = AudioEditor(model: self)
         placement = PlacementTest(model: self)
         hints = TermHints(model: self)
+        look = LookKeeper(model: self)
 
         library.onChange = { [weak self] in
             self?.scheduleSync()
@@ -144,7 +148,10 @@ public final class AppModel {
         for store in models { store.onFinish = { [weak self, weak store] in self?.installed(store) } }
         AppKeyboard.shared.start(data: data)
         AppKeyboard.shared.use(dictionary: parts[.kana])
-        parts.onArrival = { [weak self] in AppKeyboard.shared.use(dictionary: self?.parts[.kana]) }
+        parts.onArrival = { [weak self] in
+            AppKeyboard.shared.use(dictionary: self?.parts[.kana])
+            self?.look.addFonts()
+        }
         AppKeyboard.shared.onLearn = { [weak self] in self?.scheduleBackup() }
         AppKeyboard.shared.onBegin = { [weak self] in self?.hints.refresh() }
         AppKeyboard.shared.isEnabled = settings.appKeyboard
@@ -248,6 +255,7 @@ public final class AppModel {
             snapshots.becameActive()
             KeepAwake.refresh()
             dimmer.becameActive()
+            look.becameActive()
             bell.start()
             collector.collect()
             scheduleSync(after: .zero)

@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import MinutesNotebook
 import SwiftUI
@@ -70,7 +71,7 @@ private struct SnapshotDetail: View {
                 WrapLayout(spacing: 10, lineSpacing: 2) {
                     SubjectLabel(subject: item.minutes.subject)
                     Text("\(item.minutes.date.label) \(periodLabel(item.minutes.period))").foregroundStyle(.secondary)
-                    if item.isGone { Text("消した").foregroundStyle(.red) }
+                    if item.isGone { Text("消した").foregroundStyle(Paper.record) }
                 }
                 .font(.subheadline)
                 Text(model.title(of: item.minutes)).font(.headline)
@@ -80,7 +81,7 @@ private struct SnapshotDetail: View {
                 model.snapshots.restore(item.minutes)
                 Task { await load() }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.look)
         }
     }
 

@@ -1,3 +1,4 @@
+import MinutesLook
 import MinutesModel
 import MinutesNotebook
 import SwiftUI
@@ -13,7 +14,7 @@ struct MinutesApp: App {
             case .success(let model):
                 RootView().environment(model)
             case .failure(let error):
-                ContentUnavailableView("データを開けません", systemImage: "exclamationmark.triangle", description: Text(error.localizedDescription))
+                LookEmpty("データを開けません", systemImage: "exclamationmark.triangle", description: Text(error.localizedDescription))
             }
         }
         .onChange(of: phase, initial: true) { _, phase in

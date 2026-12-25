@@ -153,6 +153,28 @@ struct BoardTitle: View {
     }
 }
 
+/// 議事録の見出し。色のチョークを寝かせて塗った上に、白で書く。
+struct BoardHeading: View {
+    var text: String
+
+    var body: some View {
+        Text(text).font(Look.shared.font(23, relativeTo: .title3)).foregroundStyle(Paper.ink).chalked()
+            .padding(.horizontal, 10).padding(.vertical, 2)
+            .background {
+                ChalkWriting(seconds: 0.3) { rect in
+                    let y = rect.maxY - rect.height * 0.24
+                    let line = Rough.line(CGPoint(x: rect.minX + 4, y: y), CGPoint(x: rect.maxX - 2, y: y - 1), text.count + 70)
+                    return [ChalkStroke(path: line, color: BoardHeading.color(text).opacity(0.75), width: rect.height * 0.42)]
+                }
+            }
+    }
+
+    private static func color(_ text: String) -> Color {
+        let names = ["deep", "deep", "deep"]
+        return Paper.named(names[text.count % names.count])
+    }
+}
+
 /// 宿題の印。四角の中に印を書き、終わったものは花丸にする。
 struct BoardCheck: View {
     var isOn: Bool

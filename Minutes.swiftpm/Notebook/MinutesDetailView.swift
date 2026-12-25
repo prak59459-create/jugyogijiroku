@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 import UniformTypeIdentifiers
@@ -56,7 +57,7 @@ private struct MinutesDetail: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Paper.page)
+        .onBackdrop()
         .safeAreaInset(edge: .top, spacing: 0) { status }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.lessons.audioURL(id) != nil { PlayerBar(id: id) }
@@ -276,17 +277,13 @@ private struct Unwritten: View {
 
     var body: some View {
         let lesson = model.lessons.lessons[id]
-        ContentUnavailableView {
-            Label("議事録はまだありません", systemImage: "waveform")
-        } description: {
-            Text(model.status(of: id) ?? "")
-        } actions: {
+        LookEmpty("議事録はまだありません", systemImage: "waveform", description: Text(model.status(of: id) ?? "")) {
             if lesson?.failure != nil {
                 HStack(spacing: 12) { FailureButtons(id: id) }
             } else if lesson?.stage == .recorded {
-                Button("文字起こしをする") { model.processor.request(.transcribe, for: id) }.buttonStyle(.borderedProminent)
+                Button("文字起こしをする") { model.processor.request(.transcribe, for: id) }.buttonStyle(.lookMain)
             } else {
-                WriteMenu(id: id, title: "議事録を作る").menuStyle(.button).buttonStyle(.borderedProminent)
+                WriteMenu(id: id, title: "議事録を作る").menuStyle(.button).buttonStyle(.lookMain)
             }
         }
     }
@@ -340,7 +337,7 @@ private struct MinutesEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 TextField("題名", text: $item.title)
                 SubjectPicker(subject: $item.subject)
                 DatePicker("日付", selection: Binding(get: { item.date.date }, set: { item.date = Day($0) }), displayedComponents: .date)

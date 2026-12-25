@@ -2,7 +2,7 @@
 // sheet.html?d=board&tone=day&s=opening&t=0,0.2,1&w=300&bg=page
 import { mount, q, tiles, design } from './lab.js';
 const d = await design(q.get('d')), tone = q.get('tone') ?? 'day', palette = d.colors[tone], w = +(q.get('w') ?? 300);
-const all = await tiles((q.get('tiles') ?? 'chalk,chalk-light').split(','));
+const all = await tiles((q.get('tiles') ?? 'chalk,chalk-light,smear').split(','));
 document.body.style.background = palette[q.get('bg') ?? 'page'];
 const inputs = Object.fromEntries((q.get('in') ?? '').split(',').filter(Boolean).map((p) => p.split(':')).map(([k, v]) => [k, +v]));
 for (const name of q.get('s').split(',')) for (const t of (q.get('t') ?? '99').split(',')) {

@@ -19,6 +19,7 @@ public struct LookClock: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text)
+        .accessibilityAddTraits(.isStaticText)
     }
 }
 
@@ -61,20 +62,29 @@ public struct LookLamp: View {
 }
 
 /// 録音中に押す、大きな印のボタン。name は Mark.Kind の名前。
-public struct MarkTile: View {
+public struct MarkTileStyle: ButtonStyle {
+    var name: String
+    var label: String
+    var count: Int
+
+    public init(name: String, label: String, count: Int) {
+        self.name = name
+        self.label = label
+        self.count = count
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        MarkTile(name: name, label: label, count: count, isPressed: configuration.isPressed).contentShape(.rect)
+    }
+}
+
+struct MarkTile: View {
     var name: String
     var label: String
     var count: Int
     var isPressed: Bool
 
-    public init(name: String, label: String, count: Int, isPressed: Bool) {
-        self.name = name
-        self.label = label
-        self.count = count
-        self.isPressed = isPressed
-    }
-
-    public var body: some View {
+    var body: some View {
         switch Look.shared.design {
         case .board: BoardMark(name: name, label: label, count: count, isPressed: isPressed)
         default:
@@ -83,8 +93,8 @@ public struct MarkTile: View {
                 Text("\(count)").font(.title3).monospacedDigit()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle(Paper.onAccent)
-            .background(Paper.accent, in: .rect(cornerRadius: 20))
+            .foregroundStyle(.white)
+            .background(Paper.named(name), in: .rect(cornerRadius: 20))
             .opacity(isPressed ? 0.6 : 1)
         }
     }

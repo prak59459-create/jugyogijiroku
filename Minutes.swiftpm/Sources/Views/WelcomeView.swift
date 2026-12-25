@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -17,7 +18,7 @@ struct WelcomeView: View {
                     text: "時間割を入れると、今の授業をボタン 1 つで録音できます。録音した授業の科目と時限も、自動で付きます。\n配られた時間割の紙を、写真に撮って読み取ることもできます。",
                     action: "時間割を入れる", run: { leave { model.show(.timetable) } }
                 ) {
-                    Button("前に使っていたデータを戻す") { leave { model.take(.folder) } }.buttonStyle(.bordered)
+                    Button("前に使っていたデータを戻す") { leave { model.take(.folder) } }.buttonStyle(.look)
                 }
                 .tag(0)
                 WelcomePage(
@@ -40,17 +41,17 @@ struct WelcomeView: View {
             .tabViewStyle(.page(indexDisplayMode: .always))
             .indexViewStyle(.page(backgroundDisplayMode: .always))
             HStack(spacing: 20) {
-                if page > 0 { Button("戻る") { withAnimation { page -= 1 } }.buttonStyle(.bordered) }
+                if page > 0 { Button("戻る") { withAnimation { page -= 1 } }.buttonStyle(.look) }
                 Button(page < WelcomeView.last ? "次へ" : "はじめる") {
                     if page < WelcomeView.last { withAnimation { page += 1 } } else { dismiss() }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.lookMain)
             }
             .controlSize(.large)
         }
         .padding(.vertical, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Paper.page)
+        .onBackdrop()
     }
 
     /// 案内を閉じてから、その設定を開く
@@ -71,11 +72,11 @@ private struct WelcomePage<Extra: View>: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                Image(systemName: icon).font(.largeTitle).imageScale(.large).foregroundStyle(Color.accentColor).padding(.top, 40).accessibilityHidden(true)
+                Image(systemName: icon).font(.largeTitle).imageScale(.large).foregroundStyle(Paper.accent).padding(.top, 40).accessibilityHidden(true)
                 Text(title).font(.largeTitle.bold()).multilineTextAlignment(.center)
                 Text(text).font(.title3).lineSpacing(6)
                 VStack(spacing: 12) {
-                    Button(action, action: run).buttonStyle(.borderedProminent)
+                    Button(action, action: run).buttonStyle(.lookMain)
                     extra
                 }
                 .controlSize(.large)

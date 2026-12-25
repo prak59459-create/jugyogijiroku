@@ -25,6 +25,9 @@ extension View {
     /// 知らせを囲む
     public func lookNotice(seed: Int = 3) -> some View { modifier(NoticeStyle(seed: seed)) }
 
+    /// 画面の下に出す帯
+    public func lookBar() -> some View { modifier(BarStyle()) }
+
     /// 画面のいちばん外に付ける。字の色、押せる所の色、昼と夜。
     public func wearsLook() -> some View { modifier(LookWearer()) }
 }
@@ -35,6 +38,7 @@ private struct LookWearer: ViewModifier {
         content
             .foregroundStyle(Paper.ink, Paper.faint)
             .tint(Paper.accent)
+            .progressViewStyle(LookProgressStyle())
             .preferredColorScheme(look.scheme)
     }
 }
@@ -46,6 +50,18 @@ private struct CardStyle: ViewModifier {
         switch Look.shared.design {
         case .board: content.background(Paper.card.opacity(0.45)).chalkBox(Paper.faint, seed: seed)
         default: content.background(Paper.card, in: .rect(cornerRadius: 14))
+        }
+    }
+}
+
+private struct BarStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        switch Look.shared.design {
+        case .board:
+            content.background {
+                Paper.card.overlay(alignment: .top) { BoardRule(isThick: true, seed: 401).padding(.horizontal, 10) }.ignoresSafeArea()
+            }
+        default: content.background(.bar)
         }
     }
 }
@@ -86,7 +102,7 @@ public struct LookTitle: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text)
-        .accessibilityAddTraits(.isHeader)
+        .accessibilityAddTraits([.isHeader, .isStaticText])
     }
 }
 

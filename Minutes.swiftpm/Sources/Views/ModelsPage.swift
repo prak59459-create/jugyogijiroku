@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import MinutesNotebook
 import SwiftUI
@@ -9,7 +10,7 @@ struct ModelsPage: View {
 
     var body: some View {
         @Bindable var model = model
-        Form {
+        LookForm {
             Section {
                 LocalModelStatus(store: model.transcriber)
                 ModelTrial(store: model.transcriber)
@@ -57,7 +58,7 @@ private struct PartsStatus: View {
         } else if AppPart.all.allSatisfy({ parts[$0] != nil }) {
             Label("入っています", systemImage: "checkmark.circle.fill")
         } else {
-            if let problem = parts.problem { Text(problem).foregroundStyle(.red) }
+            if let problem = parts.problem { Text(problem).foregroundStyle(Paper.record) }
             Button("受け取る（42 MB）") { parts.fetch() }
         }
     }
@@ -70,9 +71,9 @@ private struct ModelCheck: View {
 
     var body: some View {
         if !store.isSuitable {
-            Label(advice, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            Label(advice, systemImage: "exclamationmark.triangle").foregroundStyle(Paper.named("orange"))
         } else if store.lack > 0 {
-            Label("空き容量が、あと \(DeviceStore.size(store.lack)) 足りません。", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            Label("空き容量が、あと \(DeviceStore.size(store.lack)) 足りません。", systemImage: "exclamationmark.triangle").foregroundStyle(Paper.named("orange"))
             StepButton(step: .storage)
         } else {
             Label("この iPad の空き容量、メモリ、GPU で動く見込みです。", systemImage: "checkmark.circle").foregroundStyle(.secondary)
@@ -94,7 +95,7 @@ private struct ModelTrial: View {
     var body: some View {
         if store.state == .ready {
             if model.isTired(store) {
-                Label("この iPad では最後まで動かなかったので、使っていません。", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Label("この iPad では最後まで動かなかったので、使っていません。", systemImage: "exclamationmark.triangle").foregroundStyle(Paper.named("orange"))
                 StepButton(step: .forgive)
             } else if let run = model.device.record.trial(of: store.model.name) {
                 Label(DeviceStore.summary(run), systemImage: run.end == .done ? "checkmark.circle" : "exclamationmark.triangle").foregroundStyle(.secondary)
@@ -154,7 +155,7 @@ struct LocalModelStatus: View {
                 Text("文字起こしと議事録は消えません。使う時は、もう一度ダウンロードします。")
             }
         case .failed(let reason):
-            Text(reason).foregroundStyle(.red)
+            Text(reason).foregroundStyle(Paper.record)
             Button("もう一度") { store.install() }
         }
     }

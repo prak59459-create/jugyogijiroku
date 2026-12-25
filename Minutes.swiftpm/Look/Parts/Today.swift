@@ -65,17 +65,23 @@ public struct TodayDay {
     public var label: String
     /// まだ終わっていない授業の数
     public var left: Int
+    /// 今日の授業の数
+    public var count: Int
     /// 今の時刻（0 時からの分）
     public var minutes: Int
 
-    public init(month: Int, day: Int, weekday: String, label: String, left: Int, minutes: Int) {
+    public init(month: Int, day: Int, weekday: String, label: String, left: Int, count: Int, minutes: Int) {
         self.month = month
         self.day = day
         self.weekday = weekday
         self.label = label
         self.left = left
+        self.count = count
         self.minutes = minutes
     }
+
+    /// 全部の授業が終わった
+    var isOver: Bool { count > 0 && left == 0 }
 }
 
 /// 漢字の数字（99 まで）
@@ -87,20 +93,23 @@ func kanji(_ number: Int) -> String {
 }
 
 /// 「今日」の画面の並べ方。中身は、アプリの側で作って渡す。
-public struct TodayFrame<Notices: View, Lessons: View, Tools: View, Homework: View>: View {
+public struct TodayFrame<Badge: View, Notices: View, Lessons: View, Tools: View, Homework: View>: View {
     var day: TodayDay
     var size: CGSize
+    /// 続けて録った日数
+    var badge: Badge
     var notices: Notices
     var lessons: Lessons
     var tools: Tools
     var homework: Homework
 
     public init(
-        day: TodayDay, size: CGSize, @ViewBuilder notices: () -> Notices, @ViewBuilder lessons: () -> Lessons,
-        @ViewBuilder tools: () -> Tools, @ViewBuilder homework: () -> Homework
+        day: TodayDay, size: CGSize, @ViewBuilder badge: () -> Badge, @ViewBuilder notices: () -> Notices,
+        @ViewBuilder lessons: () -> Lessons, @ViewBuilder tools: () -> Tools, @ViewBuilder homework: () -> Homework
     ) {
         self.day = day
         self.size = size
+        self.badge = badge()
         self.notices = notices()
         self.lessons = lessons()
         self.tools = tools()
@@ -120,13 +129,17 @@ public struct TodayFrame<Notices: View, Lessons: View, Tools: View, Homework: Vi
         let layout = isWide ? AnyLayout(HStackLayout(alignment: .top, spacing: 24)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 24))
         return LookScroll {
             VStack(alignment: .leading, spacing: 20) {
-                LookTitle(day.label, .page)
+                HStack {
+                    LookTitle(day.label, .page)
+                    Spacer()
+                    badge
+                }
                 layout {
                     VStack(spacing: 16) {
                         notices
                         VStack(spacing: 0) {
                             lessons
-                            tools
+                            tools.padding(16)
                         }
                         .lookCard()
                     }
@@ -135,6 +148,27 @@ public struct TodayFrame<Notices: View, Lessons: View, Tools: View, Homework: Vi
             }
             .padding(24)
         }
+    }
+}
+
+/// 授業がない日や、時間割がまだない時
+public struct LookNoLessons<Actions: View>: View {
+    var text: String
+    var actions: Actions
+
+    public init(_ text: String, @ViewBuilder actions: () -> Actions) {
+        self.text = text
+        self.actions = actions()
+    }
+
+    public var body: some View {
+        VStack(spacing: 18) {
+            if ArtBook.has(Look.shared.design.rawValue, "empty.today") { ArtView("empty.today").frame(maxWidth: 380, maxHeight: 240).accessibilityHidden(true) }
+            Text(text).font(Look.shared.font(20, relativeTo: .title3)).multilineTextAlignment(.center)
+            actions
+        }
+        .padding(.vertical, 28)
+        .frame(maxWidth: .infinity)
     }
 }
 

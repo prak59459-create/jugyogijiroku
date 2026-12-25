@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import MinutesNotebook
 import SwiftUI
@@ -32,9 +33,9 @@ struct MinutesListView: View {
             }
             .overlay {
                 if let hits, hits.isEmpty {
-                    ContentUnavailableView.search(text: query)
+                    LookEmpty("見つかりませんでした", systemImage: "magnifyingglass", description: Text("「\(query)」のある議事録や文字起こしはありません。"))
                 } else if model.library.minutes.isEmpty, model.entries.isEmpty {
-                    ContentUnavailableView("議事録はまだありません", systemImage: "book", description: Text("「今日」から授業を録音してください。"))
+                    LookEmpty("議事録はまだありません", systemImage: "book", description: Text("「今日」から授業を録音してください。"))
                 }
             }
             .safeAreaBar(edge: .top, spacing: 0) { SearchField(text: $query, isFocused: $isTyping, voice: voice) }
@@ -57,7 +58,7 @@ struct MinutesListView: View {
             if let id = model.opened {
                 MinutesDetailView(id: id).id(id)
             } else {
-                ContentUnavailableView("議事録を選んでください", systemImage: "book")
+                LookEmpty("議事録を選んでください", systemImage: "book")
             }
         }
         .task(id: query) { await search() }
@@ -241,7 +242,7 @@ private struct SearchField: View {
             } label: {
                 Image(systemName: voice.isListening ? "mic.fill" : "mic").padding(10).contentShape(.rect)
             }
-            .buttonStyle(.plain).foregroundStyle(voice.isListening ? Color.red : .secondary).padding(.trailing, -10)
+            .buttonStyle(.plain).foregroundStyle(voice.isListening ? Paper.record : Paper.faint).padding(.trailing, -10)
             .accessibilityLabel(voice.isListening ? "話し終えた" : "話して探す")
             .disabled(model.recorder.isActive)
             .onChange(of: voice.text) { if !voice.text.isEmpty { text = voice.text } }
@@ -261,11 +262,11 @@ private struct EntryRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             WrapLayout(spacing: 8, lineSpacing: 2) {
-                if model.extras[entry.id].favorite { Image(systemName: "star.fill").foregroundStyle(.orange).accessibilityLabel("お気に入り") }
+                if model.extras[entry.id].favorite { Image(systemName: "star.fill").foregroundStyle(Paper.named("orange")).accessibilityLabel("お気に入り") }
                 SubjectLabel(subject: entry.subject)
                 Text(periodLabel(entry.period)).foregroundStyle(.secondary)
                 if let unit = model.extras[entry.id].unit { Text(unit).foregroundStyle(.secondary) }
-                if model.library.minutes[entry.id]?.conflictOf != nil { Text("別の版").foregroundStyle(.orange) }
+                if model.library.minutes[entry.id]?.conflictOf != nil { Text("別の版").foregroundStyle(Paper.named("orange")) }
             }
             .font(.subheadline)
             let isShut = model.isShut(entry.id)

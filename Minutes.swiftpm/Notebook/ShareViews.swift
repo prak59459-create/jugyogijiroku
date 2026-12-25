@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 import UIKit
@@ -27,7 +28,7 @@ struct ShareSheet: View {
     var body: some View {
         @Bindable var model = model
         NavigationStack {
-            Form {
+            LookForm {
                 Section("形") {
                     Picker("形", selection: $kind) {
                         ForEach(kinds) { Label($0.label, systemImage: $0.symbol).tag($0) }
@@ -69,7 +70,7 @@ struct ShareSheet: View {
                             model.printMinutes(id, absent: kind == .absent, hidesNames: hidesNames)
                         }
                     }
-                    if let problem { Text(problem).foregroundStyle(.red) }
+                    if let problem { Text(problem).foregroundStyle(Paper.record) }
                 }
                 if model.library.minutes[id] != nil {
                     Section {
@@ -175,7 +176,7 @@ public struct PackageImportButton: View {
 
     public var body: some View {
         Button("受け取った授業を開く", systemImage: "shippingbox") { isPicking = true }
-            .buttonStyle(.bordered)
+            .buttonStyle(.look)
             .fileImporter(isPresented: $isPicking, allowedContentTypes: [.zip], allowsMultipleSelection: true) { result in
                 model.attempt {
                     var count = 0
@@ -230,7 +231,7 @@ private struct ClassPageSection: View {
                 }
                 .disabled(isMaking || password.count < 4)
             }
-            if let problem { Text(problem).foregroundStyle(.red) }
+            if let problem { Text(problem).foregroundStyle(Paper.record) }
         } header: {
             Text("クラスに見せるページ")
         } footer: {

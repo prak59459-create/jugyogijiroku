@@ -1,5 +1,6 @@
 import Charts
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 import UIKit
@@ -33,7 +34,7 @@ struct StreakPage: View {
             .padding(28)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Paper.page)
+        .onBackdrop()
         .navigationTitle("続いた日数")
     }
 
@@ -82,7 +83,7 @@ private struct HeatMap: View {
     }
 
     static func color(_ count: Int) -> Color {
-        count == 0 ? Color.secondary.opacity(0.14) : Color.green.opacity(min(0.3 + Double(count) * 0.16, 1))
+        count == 0 ? Color.secondary.opacity(0.14) : Paper.named("green").opacity(min(0.3 + Double(count) * 0.16, 1))
     }
 }
 
@@ -133,7 +134,7 @@ struct WordRankingPage: View {
     private var chart: some View {
         Chart(words.prefix(20)) { word in
             BarMark(x: .value("回数", word.count), y: .value("言葉", word.text))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Paper.accent)
                 .annotation(position: .trailing) { Text("\(word.count)").font(.caption).foregroundStyle(.secondary) }
         }
         .chartXAxis(.hidden)
@@ -196,10 +197,10 @@ struct NewspaperPage: View {
             } else if made == nil {
                 ProgressView().padding(.top, 80).frame(maxWidth: .infinity)
             } else {
-                ContentUnavailableView("まだ授業新聞はありません", systemImage: "newspaper", description: Text("議事録ができると、その週に習ったことを1枚にまとめます。")).padding(.top, 80)
+                LookEmpty("まだ授業新聞はありません", systemImage: "newspaper", description: Text("議事録ができると、その週に習ったことを1枚にまとめます。")).padding(.top, 80)
             }
         }
-        .background(Paper.page)
+        .onBackdrop()
         .navigationTitle("授業新聞")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -315,10 +316,10 @@ struct TermPage: View {
                         SheetShareButton(name: "ふりかえり_\(shown.label)") { TermSheet(review: review).padding(28) }
                     }
             } else {
-                ContentUnavailableView("まだふりかえるものがありません", systemImage: "flag.checkered", description: Text("授業を録ると、学期ごとに、聞いた時間や覚えた言葉をまとめます。")).padding(.top, 80)
+                LookEmpty("まだふりかえるものがありません", systemImage: "flag.checkered", description: Text("授業を録ると、学期ごとに、聞いた時間や覚えた言葉をまとめます。")).padding(.top, 80)
             }
         }
-        .background(Paper.page)
+        .onBackdrop()
         .navigationTitle("学期のふりかえり")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -343,7 +344,7 @@ private struct TermSheet: View {
                     Text("科目ごとの回数").font(.headline)
                     Chart(review.subjects) { subject in
                         BarMark(x: .value("回数", subject.lessons), y: .value("科目", subject.name))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(Paper.accent)
                             .annotation(position: .trailing) { Text("\(subject.lessons)回").font(.caption).foregroundStyle(.secondary) }
                     }
                     .chartXAxis(.hidden)
@@ -394,8 +395,19 @@ private struct SheetShareButton<Sheet: View>: View {
     private func make() {
         let page = CGRect(x: 0, y: 0, width: 595, height: 842)
         // 科目の色を使うので、アプリのデータも渡す
-        let content = sheet().frame(width: 760, alignment: .topLeading).environment(model).environment(\.colorScheme, .light).background(Color.white)
         let data = NSMutableData()
+        Look.shared.printed { print(into: data, page) }
+        model.attempt {
+            guard data.length > 0 else { throw CocoaError(.fileWriteUnknown) }
+            let url = FileManager.default.temporaryDirectory.appending(path: "\(name).pdf")
+            try (data as Data).write(to: url)
+            file = SharedFile(url: url)
+        }
+    }
+
+    private func print(into data: NSMutableData, _ page: CGRect) {
+        let content = sheet().frame(width: 760, alignment: .topLeading).environment(model).environment(\.colorScheme, .light)
+            .foregroundStyle(Paper.ink, Paper.faint).background(Color.white)
         ImageRenderer(content: content).render { size, draw in
             var box = page
             guard size.width > 0, size.height > 0, let consumer = CGDataConsumer(data: data as CFMutableData), let canvas = CGContext(consumer: consumer, mediaBox: &box, nil) else { return }
@@ -408,12 +420,6 @@ private struct SheetShareButton<Sheet: View>: View {
             canvas.endPDFPage()
             canvas.closePDF()
         }
-        model.attempt {
-            guard data.length > 0 else { throw CocoaError(.fileWriteUnknown) }
-            let url = FileManager.default.temporaryDirectory.appending(path: "\(name).pdf")
-            try (data as Data).write(to: url)
-            file = SharedFile(url: url)
-        }
     }
 }
 
@@ -425,7 +431,7 @@ struct ActivityView: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
-/// 「今日」の上に出す、続いた日数
+/// 「今日」に出す、続いた日数
 public struct StreakButton: View {
     public init() {}
 
@@ -434,7 +440,8 @@ public struct StreakButton: View {
     public var body: some View {
         let streak = Records.streak(Set(model.lessons.lessons.values.map(\.date)), timetable: model.settings.timetable, until: Day())
         if streak.current > 1 {
-            NavigationLink { StreakPage() } label: { Label("\(streak.current)日", systemImage: "flame.fill").labelStyle(.titleAndIcon) }
+            NavigationLink { StreakPage() } label: { LookStreak(days: streak.current) }
+                .buttonStyle(.plain)
                 .accessibilityLabel("\(streak.current)日続けて録っています")
         }
     }

@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -21,7 +22,7 @@ struct StoragePage: View {
     var body: some View {
         @Bindable var model = model
         let idle = model.idleModels, old = model.oldAudio
-        Form {
+        LookForm {
             Section { LabeledContent("iPad の空き", value: DeviceStore.size(free)) }
             Section {
                 let installed = model.models.filter { $0.state == .ready }

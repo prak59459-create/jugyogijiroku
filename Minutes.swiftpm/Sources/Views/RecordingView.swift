@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import MinutesNotebook
 import SwiftUI
@@ -6,64 +7,39 @@ import SwiftUI
 /// 録音中の画面。授業中はほとんど触らないので、見ないでも押せる大きさのボタンを並べる。
 struct RecordingView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var size = CGSize.zero
 
     var body: some View {
-        Group {
-            if typeSize.isAccessibilitySize {
-                // とても大きい文字では 1 画面に入らないので、操作を先に出し、残りは送って見る
-                ScrollView {
-                    VStack(spacing: 20) {
-                        RecordingHeader()
-                        RecordingClock()
-                        StopButtons()
-                        MarkButtons().frame(height: 640)
-                        RecordingNote()
-                        SpeakerPicker()
-                        MicrophoneMenu()
-                        BoardCameraButton()
-                        LiveTranscript().frame(height: 480)
-                    }
-                }
-            } else if size.width > size.height {
-                VStack(spacing: 20) {
-                    RecordingHeader()
-                    HStack(spacing: 24) {
-                        VStack(spacing: 16) {
-                            RecordingClock()
-                            RecordingNote()
-                            LiveTranscript()
-                        }
-                        controls.frame(width: max(400, size.width * 0.42))
-                    }
-                }
-            } else {
-                VStack(spacing: 20) {
-                    RecordingHeader()
-                    RecordingClock()
-                    RecordingNote()
-                    LiveTranscript()
-                    controls.frame(height: size.height * 0.45)
-                }
-            }
-        }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-        .background(Paper.page)
-    }
-
-    private var controls: some View {
-        VStack(spacing: 16) {
-            MarkButtons()
-            HStack(spacing: 16) {
+        TimelineView(.everyMinute) { context in
+            RecordingFrame(size: size, progress: progress(context.date)) {
+                RecordingHeader()
+            } clock: {
+                RecordingClock()
+            } note: {
+                RecordingNote()
+            } live: {
+                LiveTranscript()
+            } marks: {
+                MarkButtons()
+            } tools: {
                 SpeakerPicker()
                 MicrophoneMenu()
                 BoardCameraButton()
+            } stops: {
+                StopButtons()
             }
-            StopButtons()
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        .onBackdrop()
+        .wearsLook()
+    }
+
+    /// 授業のどこまで来たか。時間割にない時は nil。
+    private func progress(_ now: Date) -> Double? {
+        guard let lesson = model.recorder.lesson, let slot = model.settings.timetable.slots(on: lesson.date).first(where: { $0.id == lesson.period }) else { return nil }
+        let start = Double(slot.period.start), length = Double(max(slot.period.end - slot.period.start, 1))
+        return min(max((Double(Timetable.minutes(of: now)) - start) / length, 0), 1)
     }
 }
 
@@ -71,17 +47,22 @@ private struct RecordingHeader: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            if let lesson = model.recorder.lesson {
-                SubjectLabel(subject: lesson.subject).font(.title.bold())
+        let recorder = model.recorder
+        HStack(spacing: 14) {
+            if let lesson = recorder.lesson {
+                if let icon = SubjectLabel.icon(of: lesson.subject, in: model.settings.templates) {
+                    LookIcon(icon).font(.title).foregroundStyle(SubjectLabel.color(of: lesson.subject, in: model.settings.templates))
+                }
+                LookTitle(lesson.subject, .page)
                 Text(periodLabel(lesson.period)).foregroundStyle(.secondary)
+                LookLamp(text: recorder.label, isRunning: recorder.state == .recording && !recorder.isResting)
                 Spacer(minLength: 0)
                 if let end = lesson.autoStopAt {
                     Text("\(end.formatted(date: .omitted, time: .shortened)) に自動で終わります").foregroundStyle(.secondary)
                 }
             }
             Button("小さくする", systemImage: "chevron.down") { model.showsRecorder = false }
-                .labelStyle(.iconOnly).buttonStyle(.bordered).buttonBorderShape(.circle)
+                .labelStyle(.iconOnly).buttonStyle(.look)
         }
     }
 }
@@ -90,17 +71,13 @@ private struct RecordingClock: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let recorder = model.recorder
-        VStack(spacing: 8) {
-            Text(Clock.text(recorder.seconds)).font(.system(size: 64, weight: .medium, design: .rounded)).monospacedDigit()
-            Capsule().fill(Paper.rule).frame(width: 280, height: 8)
-                .overlay(alignment: .leading) {
-                    Capsule().fill(recorder.state == .recording ? Color.red : .gray).frame(width: 280 * CGFloat(recorder.level))
-                }
-                .accessibilityElement()
+        let recorder = model.recorder, isRunning = recorder.state == .recording
+        VStack(spacing: 6) {
+            LookClock(text: Clock.text(recorder.seconds), isRunning: isRunning)
+            LookWave(level: Double(recorder.level), isRunning: isRunning)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("音の大きさ")
                 .accessibilityValue("\(Int(recorder.level * 100))%")
-            Text(recorder.label).foregroundStyle(recorder.state == .recording && !recorder.isResting ? Color.red : .secondary)
         }
     }
 }
@@ -112,9 +89,9 @@ private struct RecordingNote: View {
     var body: some View {
         let recorder = model.recorder
         if let problem = recorder.problem {
-            box(problem, icon: "exclamationmark.triangle.fill", color: .red)
+            box(problem, icon: "exclamationmark.triangle.fill", color: Paper.record)
         } else if let warning = recorder.warning {
-            box(warning, icon: "ear", color: .orange)
+            box(warning, icon: "ear", color: Paper.named("orange"))
         } else {
             Text(recorder.isResting
                 ? "声がしなくなったので、書くのを休んでいます。声がしたら、その少し前から続きを録ります。"
@@ -124,7 +101,7 @@ private struct RecordingNote: View {
     }
 
     private func box(_ text: String, icon: String, color: Color) -> some View {
-        Label { Text(text) } icon: { Image(systemName: icon).foregroundStyle(color) }
+        Label { Text(text) } icon: { LookIcon(icon).foregroundStyle(color) }
             .font(.headline)
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -152,33 +129,13 @@ private struct MarkButton: View {
 
     var body: some View {
         let recorder = model.recorder, count = recorder.count(of: kind)
-        Button { recorder.mark(kind) } label: {
-            VStack(spacing: 8) {
-                Image(systemName: kind.icon).font(.largeTitle)
-                Text(kind.label).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.5)
-                Text("\(count)").font(.title3).monospacedDigit()
+        Button(kind.label) { recorder.mark(kind) }
+            .buttonStyle(MarkTileStyle(name: kind.rawValue, label: kind.label, count: count))
+            .accessibilityLabel("\(kind.label) \(count)")
+            .accessibilityHint("今の所に印を付けます")
+            .contextMenu {
+                if count > 0 { Button("1つ消す", systemImage: "arrow.uturn.backward") { recorder.unmark(kind) } }
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(.rect)
-        }
-        .buttonStyle(MarkStyle(color: kind.color))
-        .accessibilityLabel("\(kind.label) \(count)")
-        .accessibilityHint("今の所に印を付けます")
-        .contextMenu {
-            if count > 0 { Button("1つ消す", systemImage: "arrow.uturn.backward") { recorder.unmark(kind) } }
-        }
-    }
-}
-
-private struct MarkStyle: ButtonStyle {
-    var color: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(.white)
-            .background(color, in: .rect(cornerRadius: 20))
-            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
@@ -187,10 +144,7 @@ private struct SpeakerPicker: View {
 
     var body: some View {
         let recorder = model.recorder
-        Picker("話している人", selection: Binding(get: { recorder.speaker }, set: { recorder.setSpeaker($0) })) {
-            ForEach(Speaker.allCases, id: \.self) { Text($0.label) }
-        }
-        .pickerStyle(.segmented)
+        LookSegments(label: "話している人", choices: Speaker.allCases.map { ($0, $0.label) }, selection: Binding(get: { recorder.speaker }, set: { recorder.setSpeaker($0) }))
     }
 }
 
@@ -206,9 +160,9 @@ private struct MicrophoneMenu: View {
                 }
             }
         } label: {
-            Label(current?.name ?? "マイク", systemImage: current?.icon ?? "mic").lineCap(1).frame(maxWidth: .infinity, minHeight: 32)
+            LookLabel(current?.name ?? "マイク", icon: current?.icon ?? "mic").lineCap(1).frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .menuStyle(.button).buttonStyle(.look)
         .accessibilityLabel("マイク: \(current?.name ?? "なし")")
     }
 }
@@ -223,7 +177,7 @@ private struct StopButtons: View {
             HStack(spacing: 16) { buttons }
             VStack(spacing: 12) { buttons }
         }
-        .font(.headline)
+        .controlSize(.large)
         .confirmationDialog("録音を終えますか？", isPresented: $confirmsStop, titleVisibility: .visible) {
             Button("録音を終える", role: .destructive) { model.recorder.stop() }
         }
@@ -233,19 +187,19 @@ private struct StopButtons: View {
         let recorder = model.recorder
         if recorder.state == .recording {
             Button { recorder.pause() } label: {
-                Label("一時停止", systemImage: "pause.fill").frame(maxWidth: .infinity, minHeight: 48)
+                LookLabel("一時停止", icon: "pause.fill").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.look)
         } else {
             Button { recorder.resume() } label: {
-                Label("再開", systemImage: "record.circle").frame(maxWidth: .infinity, minHeight: 48)
+                LookLabel("再開", icon: "record.circle").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent).tint(.red)
+            .buttonStyle(.lookMain(Paper.record))
         }
         Button { confirmsStop = true } label: {
-            Label("終える", systemImage: "stop.fill").frame(maxWidth: .infinity, minHeight: 48)
+            LookLabel("終える", icon: "stop.fill").frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered).tint(.red)
+        .buttonStyle(.look(Paper.record))
     }
 }
 
@@ -269,7 +223,7 @@ private struct LiveTranscript: View {
             .padding(20)
         }
         .defaultScrollAnchor(.bottom)
-        .background(Paper.card, in: .rect(cornerRadius: 14))
+        .lookCard(seed: 21)
     }
 
     private var note: String? {
@@ -291,14 +245,13 @@ struct RecordingBar: View {
         let recorder = model.recorder
         VStack(alignment: .leading, spacing: 8) {
             if let text = recorder.problem ?? recorder.warning {
-                Label { Text(text) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }.font(.subheadline)
+                Label { Text(text) } icon: { LookIcon("exclamationmark.triangle.fill").foregroundStyle(Paper.named("orange")) }.font(.subheadline)
             }
             HStack(spacing: 16) {
                 Button { model.showsRecorder = true } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: recorder.state == .recording ? "record.circle" : "pause.circle")
-                            .foregroundStyle(.red).font(.title2)
-                        Text(recorder.lesson?.subject ?? "").font(.headline)
+                        LookIcon(recorder.state == .recording ? "record.circle" : "pause.fill").foregroundStyle(Paper.record).font(.title2)
+                        Text(recorder.lesson?.subject ?? "").font(Look.shared.font(20, relativeTo: .headline))
                         Text(recorder.state == .recording ? "録音中" : "停止中").foregroundStyle(.secondary)
                         Text(Clock.text(recorder.seconds)).monospacedDigit()
                         Spacer(minLength: 0)
@@ -306,17 +259,17 @@ struct RecordingBar: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                Button("大事な所", systemImage: Mark.Kind.important.icon) { recorder.mark() }.buttonStyle(.bordered).tint(.orange)
+                Button("大事な所", systemImage: Mark.Kind.important.icon) { recorder.mark() }.buttonStyle(.look)
                 Menu("ほかの印", systemImage: "ellipsis") {
                     ForEach(Mark.Kind.allCases.filter { $0 != .important }, id: \.self) { kind in
                         Button("\(kind.label) \(recorder.count(of: kind))", systemImage: kind.icon) { recorder.mark(kind) }
                     }
                 }
-                .labelStyle(.iconOnly).buttonStyle(.bordered)
+                .labelStyle(.iconOnly).buttonStyle(.look)
             }
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
-        .background(.bar)
+        .lookBar()
     }
 }
 
@@ -339,15 +292,15 @@ struct BellBar: View {
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.bar)
+        .lookBar()
     }
 
     private var question: some View {
-        Label("\(periodLabel(slot.period.number))、\(slot.subject)の時間です。録音しますか？", systemImage: "bell.fill").font(.headline)
+        LookLabel("\(periodLabel(slot.period.number))、\(slot.subject)の時間です。録音しますか？", icon: "bell.fill").font(.headline)
     }
 
     @ViewBuilder private var buttons: some View {
-        Button("今回はしない") { model.bell.skip() }.buttonStyle(.bordered)
-        Button("録音する", systemImage: "mic.fill") { model.bell.accept() }.buttonStyle(.borderedProminent).tint(.red)
+        Button("今回はしない") { model.bell.skip() }.buttonStyle(.look)
+        Button { model.bell.accept() } label: { LookLabel("録音する", icon: "mic.fill") }.buttonStyle(.lookMain(Paper.record))
     }
 }

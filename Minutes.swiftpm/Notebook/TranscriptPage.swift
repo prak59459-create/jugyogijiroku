@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -50,7 +51,7 @@ struct TranscriptView: View {
         }
         .overlay {
             if utterances.allSatisfy(\.text.isEmpty) {
-                ContentUnavailableView("文字起こしはまだありません", systemImage: "text.quote", description: Text(model.status(of: id) ?? ""))
+                LookEmpty("文字起こしはまだありません", systemImage: "text.quote", description: Text(model.status(of: id) ?? ""))
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { learnedBar }
@@ -95,12 +96,12 @@ struct TranscriptView: View {
                     Button("\(Clock.text(topic.start)) \(topic.title)") { withAnimation { reader.scrollTo(topic, anchor: .top) } }
                 }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.look)
         }
         Toggle("「えー」なども出す", isOn: Binding(get: { !model.settings.omitsFillers }, set: { model.settings.omitsFillers = !$0 }))
-            .toggleStyle(.button).buttonStyle(.bordered)
+            .toggleStyle(.button).buttonStyle(.look)
         if asides > 0 {
-            Toggle("関係ない会話（\(asides)）", isOn: $showsAsides).toggleStyle(.button).buttonStyle(.bordered)
+            Toggle("関係ない会話（\(asides)）", isOn: $showsAsides).toggleStyle(.button).buttonStyle(.look)
         }
         Menu("直す", systemImage: "wand.and.sparkles") {
             let engines = SummaryEngine.allCases.filter { model.canSummarize(with: $0) }
@@ -113,7 +114,7 @@ struct TranscriptView: View {
             Button("話している人を見分け直す", systemImage: "person.2.wave.2") { model.processor.request(.voices, for: id) }
                 .disabled(model.lessons.audioURL(id) == nil)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.look)
         .disabled(transcript?.complete != true || model.processor.activity?.lessonID == id)
     }
 
@@ -133,18 +134,18 @@ struct TranscriptView: View {
                 }
                 textButton(utterance)
                 if let other = utterance.other {
-                    Text("もう 1 つの聞き方: \(other)").font(.subheadline).foregroundStyle(.orange)
+                    Text("もう 1 つの聞き方: \(other)").font(.subheadline).foregroundStyle(Paper.named("orange"))
                 }
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(utterance.id == current ? Color.yellow.opacity(0.2) : Color.clear)
+        .background(utterance.id == current ? Paper.named("yellow").opacity(0.2) : Color.clear)
         .contextMenu { menu(utterance) }
     }
 
     private func speakerButton(_ utterance: Utterance, voices: [Int]) -> some View {
-        let tint: Color = utterance.speaker == .teacher ? Color.secondary : Color.green
+        let tint: Color = utterance.speaker == .teacher ? Paper.faint : Paper.named("green")
         let hint: String = voices.isEmpty ? "話した人を切り替えます" : "話した人を直します"
         let isNaming = Binding<Bool>(get: { naming == utterance.id }, set: { if !$0 { naming = nil } })
         return Button {
@@ -232,7 +233,7 @@ struct TranscriptView: View {
             for change in TextDiff.changes(from: text, to: other) where !change.place.isEmpty {
                 let start = characters.index(characters.startIndex, offsetBy: change.place.lowerBound)
                 let end = characters.index(characters.startIndex, offsetBy: change.place.upperBound)
-                result[start..<end].backgroundColor = Color.orange.opacity(0.25)
+                result[start..<end].backgroundColor = Paper.named("orange").opacity(0.25)
             }
         }
         return result
@@ -309,8 +310,8 @@ struct TranscriptView: View {
                     model.settings.glossary = learned.before
                     self.learned = nil
                 }
-                .buttonStyle(.bordered)
-                Button("閉じる") { self.learned = nil }.buttonStyle(.bordered)
+                .buttonStyle(.look)
+                Button("閉じる") { self.learned = nil }.buttonStyle(.look)
             }
             .font(.subheadline)
             .padding(.horizontal, 20).padding(.vertical, 10)
@@ -330,13 +331,13 @@ private struct UtteranceEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section {
                     TextField("文", text: $text, axis: .vertical).lineLimit(3...10)
                     Button("この所を聞く", systemImage: "play.circle") { model.play(id, from: max(utterance.start - 1, 0)) }
                 }
                 if let doubts = utterance.doubts, !doubts.isEmpty {
-                    Section("聞き取りに自信がない言葉") { Text(doubts.joined(separator: "、")).foregroundStyle(.orange) }
+                    Section("聞き取りに自信がない言葉") { Text(doubts.joined(separator: "、")).foregroundStyle(Paper.named("orange")) }
                 }
                 if let other = utterance.other {
                     Section("もう 1 つの聞き方") {

@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -10,7 +11,7 @@ struct TeachersPage: View {
     var body: some View {
         @Bindable var model = model
         let book = model.teachers.book
-        Form {
+        LookForm {
             Section {
                 Toggle("声で、先生と生徒を見分ける", isOn: $model.settings.tellsVoices)
             } footer: {

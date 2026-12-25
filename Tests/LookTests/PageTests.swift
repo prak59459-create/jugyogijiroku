@@ -74,7 +74,9 @@ enum Sample {
         var body: some View {
             VStack(spacing: 0) {
                 Strip(selected: "today")
-                TodayFrame(day: TodayDay(month: 12, day: 25, weekday: "金", label: "12月25日（金）", left: 4, minutes: 652), size: size) {
+                TodayFrame(day: TodayDay(month: 12, day: 25, weekday: "金", label: "12月25日（金）", left: 4, count: 6, minutes: 652), size: size) {
+                    LookStreak(days: 12)
+                } notices: {
                     VStack(alignment: .leading, spacing: 10) {
                         LookLabel("今週のまとめを作れます", icon: "calendar.badge.checkmark").font(.headline)
                         Text("今週の議事録を、科目ごとに短くまとめます。").font(.subheadline).foregroundStyle(.secondary)
@@ -149,7 +151,9 @@ enum Sample {
                     }
                 }
             } tools: {
-                Button("iPad のマイク") {}.buttonStyle(.look)
+                LookSegments(label: "話している人", choices: [("teacher", "先生"), ("student", "生徒")], selection: .constant("teacher"))
+                Button {} label: { LookLabel("iPad のマイク", icon: "mic").frame(maxWidth: .infinity) }.buttonStyle(.look)
+                Button {} label: { LookLabel("板書を撮る", icon: "camera").frame(maxWidth: .infinity) }.buttonStyle(.look)
             } stops: {
                 HStack(spacing: 16) {
                     Button {} label: { LookLabel("一時停止", icon: "pause.fill").frame(maxWidth: .infinity) }.buttonStyle(.look)

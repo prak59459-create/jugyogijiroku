@@ -44,7 +44,7 @@ let package = Package(
         // そのほかの画面と、アプリの始まり
         .executableTarget(
             name: "AppModule",
-            dependencies: ["MinutesEngine", "MinutesCore", "MinutesModel", "MinutesNotebook"],
+            dependencies: ["MinutesEngine", "MinutesCore", "MinutesLook", "MinutesModel", "MinutesNotebook"],
             path: "Sources",
             swiftSettings: [
                 .enableUpcomingFeature("MemberImportVisibility")
@@ -67,6 +67,14 @@ let package = Package(
                 .enableUpcomingFeature("MemberImportVisibility")
             ]
         ),
+        // 着せかえのデザイン。色、絵、動き、ボタンなど
+        .target(
+            name: "MinutesLook",
+            path: "Look",
+            swiftSettings: [
+                .enableUpcomingFeature("MemberImportVisibility")
+            ]
+        ),
         // かな漢字変換
         .target(
             name: "MinutesTyping",
@@ -78,7 +86,7 @@ let package = Package(
         // 録音、処理の順番、設定、アプリの中のキーボード
         .target(
             name: "MinutesModel",
-            dependencies: ["MinutesEngine", "MinutesCore", "MinutesTyping"],
+            dependencies: ["MinutesEngine", "MinutesCore", "MinutesLook", "MinutesTyping"],
             path: "Model",
             swiftSettings: [
                 .enableUpcomingFeature("MemberImportVisibility")
@@ -87,7 +95,7 @@ let package = Package(
         // 授業のノートと勉強の画面
         .target(
             name: "MinutesNotebook",
-            dependencies: ["MinutesEngine", "MinutesCore", "MinutesModel"],
+            dependencies: ["MinutesEngine", "MinutesCore", "MinutesLook", "MinutesModel"],
             path: "Notebook",
             swiftSettings: [
                 .enableUpcomingFeature("MemberImportVisibility")

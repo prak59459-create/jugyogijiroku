@@ -46,3 +46,31 @@ jobs:
           name: art-${{ matrix.runner }}
           path: art
           if-no-files-found: ignore
+  app:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: 時刻を昼にする
+        run: |
+          offset=$(( (46 - 10#$(date -u +%H)) % 24 - 12 ))
+          sudo ln -sf "/var/db/timezone/zoneinfo/$(printf 'Etc/GMT%+d' $((-offset)))" /etc/localtime
+      - run: |
+          set -o pipefail
+          UDID=$(Tests/ci/simulator.sh)
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          cd Minutes.swiftpm
+          xcodebuild build -scheme Minutes -destination "id=$UDID" -derivedDataPath ../build/playground | tee ../playground.log | grep -E "error:|BUILD" || { tail -50 ../playground.log; exit 1; }
+      - if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          if grep -E "Minutes\.swiftpm/.*\.swift:[0-9]+:[0-9]+: warning:" playground.log | sort -u; then exit 1; fi
+      - run: DESIGNS="$(cat design/pages.txt)" Tests/ci/screens.sh "$(find build/playground/Build/Products -maxdepth 2 -name '*.app' | head -1)" look
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: screens
+          path: |
+            screens
+            screens.log
+          if-no-files-found: ignore

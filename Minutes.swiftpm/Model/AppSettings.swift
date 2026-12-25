@@ -1,5 +1,6 @@
 import Foundation
 import MinutesCore
+import MinutesLook
 import Security
 
 public enum SummaryEngine: String, Codable, CaseIterable, Identifiable {
@@ -158,6 +159,14 @@ public struct AppSettings: Codable, Equatable {
     /// 1 日に新しく出すカードの数
     public var newCards = 20
 
+    /// 着せかえのデザインと、昼と夜
+    public var design = Design.note
+    public var tone = Tone.auto
+    /// 絵や、ページの切り替えを動かす
+    public var movesLook = true
+    /// 開いた時に、ロゴの動きを見せる
+    public var showsOpening = true
+
     public var serverURL: URL?
     var deviceID: String?
 
@@ -210,6 +219,10 @@ extension AppSettings {
         try read(.onlyWhileCharging, &onlyWhileCharging)
         try read(.audioDays, &audioDays)
         try read(.newCards, &newCards)
+        try read(.design, &design)
+        try read(.tone, &tone)
+        try read(.movesLook, &movesLook)
+        try read(.showsOpening, &showsOpening)
         serverURL = try fields.decodeIfPresent(URL.self, forKey: .serverURL)
         deviceID = try fields.decodeIfPresent(String.self, forKey: .deviceID)
     }
@@ -260,6 +273,10 @@ extension AppSettings {
         take(\.onlyWhileCharging)
         take(\.audioDays)
         take(\.newCards)
+        take(\.design)
+        take(\.tone)
+        take(\.movesLook)
+        take(\.showsOpening)
         take(\.serverURL)
     }
 }

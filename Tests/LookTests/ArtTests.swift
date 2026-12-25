@@ -47,6 +47,36 @@ struct ArtRoom {
 @Suite struct ArtTests {
     static let designs = ArtBook.all.keys.sorted()
 
+    /// 画面が名前で選ぶ色
+    private static let names: Set<String> = [
+        "page", "card", "rule", "margin", "ink", "faint", "pen", "supplement", "accent", "onAccent", "record", "onRecord", "paperAccent",
+        "red", "blue", "green", "orange", "purple", "teal", "brown", "pink", "indigo", "mint", "yellow", "important", "exam", "homework", "unclear",
+    ]
+
+    /// 画面に使う色がそろっていて、字が読める濃さになっている
+    @Test(arguments: designs) func colorsAreReadable(_ design: String) throws {
+        for (tone, colors) in ArtBook.colors(design) {
+            #expect(ArtTests.names.subtracting(colors.keys) == [], "\(design) \(tone)")
+            func contrast(_ front: String, _ back: String) throws -> Double {
+                let a = ArtTests.light(try #require(colors[front])), b = ArtTests.light(try #require(colors[back]))
+                return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+            }
+            for back in ["page", "card"] {
+                #expect(try contrast("ink", back) >= 7, "\(design) \(tone) ink \(back)")
+                for front in ["faint", "accent", "pen", "record"] { #expect(try contrast(front, back) >= 4.5, "\(design) \(tone) \(front) \(back)") }
+            }
+            #expect(try contrast("onAccent", "accent") >= 4.5, "\(design) \(tone) onAccent")
+            #expect(try contrast("onRecord", "record") >= 4.5, "\(design) \(tone) onRecord")
+        }
+    }
+
+    /// 明るさ（WCAG の相対輝度）
+    private static func light(_ hex: String) -> Double {
+        let parts = ArtBook.color(hex: hex).components ?? [0, 0, 0]
+        let linear = parts.prefix(3).map { value -> Double in value <= 0.04045 ? Double(value) / 12.92 : pow((Double(value) + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    }
+
     /// どの絵も読めて、使っている色と模様がそろっている
     @Test(arguments: designs) func drawsEveryScene(_ design: String) throws {
         let colors = ArtBook.colors(design)

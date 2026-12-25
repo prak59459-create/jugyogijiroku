@@ -1,5 +1,6 @@
 import Charts
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -81,7 +82,7 @@ struct ReviewSession: View {
                 Text(card.front).font(.title.bold()).multilineTextAlignment(.center).accessibilityIdentifier("question")
                 if writes {
                     TextField("答えを書く", text: $answer, axis: .vertical).lineLimit(2...6).textFieldStyle(.roundedBorder)
-                    Button("AI に見てもらう") { grade(card) }.buttonStyle(.bordered).disabled(answer.isEmpty || isGrading)
+                    Button("AI に見てもらう") { grade(card) }.buttonStyle(.look).disabled(answer.isEmpty || isGrading)
                     if isGrading { ProgressView() }
                     if let feedback { Text(feedback).padding(12).background(Paper.card, in: .rect(cornerRadius: 10)) }
                 }
@@ -95,12 +96,12 @@ struct ReviewSession: View {
                     }
                 } else {
                     HStack(spacing: 12) {
-                        Button("答えを見る") { shows = true }.buttonStyle(.borderedProminent)
-                        Toggle("書いて答える", isOn: $writes).toggleStyle(.button).buttonStyle(.bordered)
+                        Button("答えを見る") { shows = true }.buttonStyle(.lookMain)
+                        Toggle("書いて答える", isOn: $writes).toggleStyle(.button).buttonStyle(.look)
                     }
                 }
             } else {
-                ContentUnavailableView("終わりました", systemImage: "checkmark.circle", description: Text("\(cards.count)枚を見ました。"))
+                LookEmpty("終わりました", systemImage: "checkmark.circle", description: Text("\(cards.count)枚を見ました。"))
             }
         }
         .cardPage()
@@ -108,8 +109,8 @@ struct ReviewSession: View {
     }
 
     private func button(_ card: Card, _ grade: Card.Grade) -> some View {
-        let color: Color = grade == .again ? Color.red : Color.accentColor
-        return Button(grade.label) { review(card, grade) }.buttonStyle(.borderedProminent).tint(color)
+        let color: Color = grade == .again ? Paper.record : Paper.accent
+        return Button(grade.label) { review(card, grade) }.buttonStyle(.look(color))
     }
 
     private func review(_ card: Card, _ grade: Card.Grade) {
@@ -146,7 +147,7 @@ private extension View {
     func cardPage() -> some View {
         ScrollView { padding(32).frame(maxWidth: 720).frame(maxWidth: .infinity) }
             .defaultScrollAnchor(.center, for: .alignment)
-            .background(Paper.page)
+            .onBackdrop()
     }
 }
 
@@ -157,7 +158,7 @@ private struct QuizSetup: View {
 
     var body: some View {
         let pool = model.readableCards
-        Form {
+        LookForm {
             Picker("科目", selection: $subject) {
                 Text("全科目").tag("")
                 ForEach(model.settings.subjects, id: \.self) { Text($0).tag($0) }
@@ -188,7 +189,7 @@ private struct QuizSession: View {
             if self.questions == nil {
                 ProgressView()
             } else if questions.isEmpty {
-                ContentUnavailableView("問題を作れません", systemImage: "list.bullet.rectangle", description: Text("同じ科目のカードが 4 枚より多く要ります。"))
+                LookEmpty("問題を作れません", systemImage: "list.bullet.rectangle", description: Text("同じ科目のカードが 4 枚より多く要ります。"))
             } else if index < questions.count {
                 let question = questions[index]
                 Text("\(index + 1) / \(questions.count)").foregroundStyle(.secondary)
@@ -202,10 +203,10 @@ private struct QuizSession: View {
                         chosen = nil
                         if index == questions.count { save(questions) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.lookMain)
                 }
             } else {
-                ContentUnavailableView("\(questions.count)問中 \(correct)問 正解", systemImage: "rosette", description: Text("間違えた問題は、「間違えた問題だけ」で、また出ます。"))
+                LookEmpty("\(questions.count)問中 \(correct)問 正解", systemImage: "rosette", description: Text("間違えた問題は、「間違えた問題だけ」で、また出ます。"))
             }
         }
         .cardPage()
@@ -265,7 +266,7 @@ private struct ChoiceButton: View {
         switch verdict {
         case .right, .wrong: .white
         case .other: .secondary
-        case nil: .accentColor
+        case nil: Paper.accent
         }
     }
 
@@ -274,7 +275,7 @@ private struct ChoiceButton: View {
         case .right: Color(red: 0.08, green: 0.45, blue: 0.20)
         case .wrong: Mark.Kind.exam.color
         case .other: Paper.rule.opacity(0.4)
-        case nil: Color.accentColor.opacity(0.14)
+        case nil: Paper.accent.opacity(0.14)
         }
     }
 }
@@ -297,7 +298,7 @@ private struct WordBookPage: View {
         }
         .overlay {
             if words.isEmpty {
-                ContentUnavailableView("まだありません", systemImage: "character.book.closed", description: Text("英語の議事録の「単語・熟語」から作ります。"))
+                LookEmpty("まだありません", systemImage: "character.book.closed", description: Text("英語の議事録の「単語・熟語」から作ります。"))
             }
         }
         .navigationTitle("英単語帳")
@@ -313,7 +314,7 @@ private struct AskAllPage: View {
     @State private var isAsking = false
 
     var body: some View {
-        Form {
+        LookForm {
             Section {
                 TextField("例: 先週の理科の宿題は何だった？", text: $question, axis: .vertical)
                 Button("聞く", systemImage: "paperplane") { ask() }.disabled(question.trimmingCharacters(in: .whitespaces).isEmpty || isAsking)
@@ -361,7 +362,7 @@ private struct ExamPrepPage: View {
         let lessons = model.readableMinutes
             .filter { $0.subject == subject && $0.date >= Day(from) && !MinutesDigest.isDigest($0.id) }.sorted { $0.date < $1.date }
         let ids = Set(lessons.map(\.id)), cards = model.readableCards.filter { ids.contains($0.minutesId) }
-        Form {
+        LookForm {
             Section {
                 SubjectPicker(subject: $subject)
                 DatePicker("テストの日", selection: $exam, displayedComponents: .date)
@@ -449,7 +450,7 @@ struct AskSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 ForEach(Array(talk.enumerated()), id: \.offset) { _, turn in
                     Section {
                         Text(turn.question).font(.headline)
@@ -496,7 +497,7 @@ struct ExplainSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section("議事録の行") { Text(NoteLine(line).plain) }
                 Section(easier ? "やさしく言いかえると" : "くわしく説明すると") {
                     if let answer { Text(answer).textSelection(.enabled) } else { ProgressView() }

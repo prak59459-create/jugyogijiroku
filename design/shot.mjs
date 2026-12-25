@@ -7,6 +7,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
 const server = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split('?')[0]), f = u.startsWith('/fonts/') ? path.join(process.env.FONTS ?? root, path.basename(u)) : path.join(root, u); fs.readFile(f, (e, b) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' }); r.end(b); }); }).listen(0);
 await new Promise((d) => server.on('listening', d));
 const browser = await chromium.launch(); const tab = await browser.newPage({ viewport: { width: +w, height: +h }, deviceScaleFactor: +k });
-tab.on('console', (m) => console.log(m.text())); tab.on('pageerror', (e) => console.log('エラー', e.message, e.stack?.split('\n')[1] ?? ''));
-await tab.goto(`http://localhost:${server.address().port}/${page}`); await tab.waitForFunction('window.ready === true', null, { timeout: 20000 }).catch(() => console.log('ready にならない')); await tab.waitForTimeout(+wait);
+tab.on('console', (m) => console.log(m.text())); let broken = null; const fail = new Promise((d) => (broken = d));
+tab.on('pageerror', (e) => { console.log('エラー', e.message, e.stack?.split('\n')[1] ?? ''); broken(); });
+await tab.goto(`http://localhost:${server.address().port}/${page}`); await Promise.race([tab.waitForFunction('window.ready === true', null, { timeout: 20000 }).catch(() => console.log('ready にならない')), fail]); await tab.waitForTimeout(+wait);
 await tab.screenshot({ path: out }); await browser.close(); server.close();

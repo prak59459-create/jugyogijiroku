@@ -1,5 +1,6 @@
 import CoreTransferable
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 import UIKit
@@ -11,7 +12,7 @@ struct DevicePage: View {
     @State private var isLatest = false
 
     var body: some View {
-        Form {
+        LookForm {
             Section {
                 ShareLink(item: DeviceReport(head: report), preview: SharePreview(DeviceReport.name)) {
                     Label("動作の記録を書き出す", systemImage: "square.and.arrow.up")
@@ -118,10 +119,10 @@ private struct WakeSection: View {
                 }
                 Button("やめる") { test.stop() }
             case .passed(let seconds):
-                Label("\(Int(seconds / 60))分、画面は消えませんでした。", systemImage: "checkmark.circle").foregroundStyle(.green)
+                Label("\(Int(seconds / 60))分、画面は消えませんでした。", systemImage: "checkmark.circle").foregroundStyle(Paper.named("green"))
                 start
             case .failed(let seconds):
-                Label("\(Int(seconds / 60))分で画面が消えました。\(advice)", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Label("\(Int(seconds / 60))分で画面が消えました。\(advice)", systemImage: "exclamationmark.triangle").foregroundStyle(Paper.named("orange"))
                 start
             case .stopped:
                 Text("途中で終わりました。始めたら、触らずに置いておいてください。").foregroundStyle(.secondary)

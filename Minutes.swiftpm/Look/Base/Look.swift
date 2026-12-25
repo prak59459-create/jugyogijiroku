@@ -3,6 +3,9 @@ import CoreText
 import Foundation
 import Observation
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// 今の見た目。どの画面も、色と絵をここから受け取る。デザインを替えると、開いている画面もその場で変わる。
 @MainActor @Observable
@@ -29,16 +32,28 @@ public final class Look {
     /// 絵や画面の切り替えを動かしてよい
     public var moves: Bool { !reducesMotion && !isResting && !isStill }
 
-    init() { palette = Palette(.note, isNight: false) }
+    init() { palette = Palette.of(.note, isNight: false) }
 
     /// 見た目を替える。同じなら何もしない。
     public func wear(_ design: Design, isNight: Bool) {
         guard design != self.design || isNight != self.isNight else { return }
         self.design = design
         self.isNight = isNight
-        palette = Palette(design, isNight: isNight)
+        palette = Palette.of(design, isNight: isNight)
         ArtTile.forget()
         ArtShelf.forget()
+    }
+
+    /// 紙や PDF にする間だけ、昼のノートの見た目にする。黒板の白い字は、白い紙に刷ると読めない。
+    public func printed<Result>(_ work: () throws -> Result) rethrows -> Result {
+        let before = (design: design, isNight: isNight, isPicture: isPicture)
+        wear(.note, isNight: false)
+        isPicture = true
+        defer {
+            isPicture = before.isPicture
+            wear(before.design, isNight: before.isNight)
+        }
+        return try work()
     }
 
     /// 黒板は、昼でも地の色が濃い
@@ -61,6 +76,13 @@ public final class Look {
         return Font.custom(design.fontName, size: size, relativeTo: style)
     }
 
+    #if canImport(UIKit)
+    /// UIKit の部品に使う、見出しの字体。まだ受け取っていなければ nil。
+    public func uiFont(_ size: CGFloat, relativeTo style: UIFont.TextStyle) -> UIFont? {
+        UIFont(name: design.fontName, size: size).map { UIFontMetrics(forTextStyle: style).scaledFont(for: $0) }
+    }
+    #endif
+
     static func has(_ font: String) -> Bool {
         CTFontCopyPostScriptName(CTFontCreateWithName(font as CFString, 12, nil)) as String == font
     }
@@ -82,6 +104,16 @@ public final class Look {
 
 /// デザイン 1 つ分の色。昼か夜の片方。
 struct Palette: Sendable {
+    @MainActor private static var made: [String: Palette] = [:]
+
+    @MainActor static func of(_ design: Design, isNight: Bool) -> Palette {
+        let key = design.rawValue + (isNight ? "/night" : "/day")
+        if let palette = made[key] { return palette }
+        let palette = Palette(design, isNight: isNight)
+        made[key] = palette
+        return palette
+    }
+
     let design: Design
     let isNight: Bool
     private let colors: [String: CGColor]

@@ -10,26 +10,32 @@ public struct ArtView: View {
     var inputs: [String: Double]
     /// 変わると、初めから動かし直す
     var turn: Int
+    /// 今と違うデザインの絵
+    var design: Design?
+    var isNight: Bool?
 
-    public init(_ name: String, inputs: [String: Double] = [:], turn: Int = 0) {
+    public init(_ name: String, inputs: [String: Double] = [:], turn: Int = 0, of design: Design? = nil, isNight: Bool? = nil) {
         self.name = name
         self.inputs = inputs
         self.turn = turn
+        self.design = design
+        self.isNight = isNight
     }
 
     public var body: some View {
         #if canImport(UIKit)
         let look = Look.shared
-        if look.moves, let art = ArtShelf.art(name, look.design) {
-            LiveArt(name: name, palette: look.palette, fontCount: look.fontCount, inputs: inputs, turn: turn)
+        let palette = design == nil && isNight == nil ? look.palette : Palette.of(design ?? look.design, isNight: isNight ?? look.isNight)
+        if look.moves, let art = ArtShelf.art(name, palette.design) {
+            LiveArt(name: name, palette: palette, fontCount: look.fontCount, inputs: inputs, turn: turn)
                 .aspectRatio(art.size[0] / art.size[1], contentMode: .fit)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         } else {
-            ArtImage(name)
+            ArtImage(name, of: design, isNight: isNight)
         }
         #else
-        ArtImage(name)
+        ArtImage(name, of: design, isNight: isNight)
         #endif
     }
 }

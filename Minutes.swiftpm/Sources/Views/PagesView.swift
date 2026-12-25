@@ -1,3 +1,4 @@
+import MinutesLook
 import MinutesModel
 import MinutesNotebook
 import SwiftUI
@@ -13,7 +14,7 @@ struct PagesView: View {
             PageStrip(selected: model.screen) { model.screen = $0 }
             PageHost(screen: model.screen, model: model).ignoresSafeArea(.container, edges: .bottom)
         }
-        .background(Paper.page, ignoresSafeAreaEdges: .all)
+        .onBackdrop()
     }
 }
 
@@ -27,16 +28,6 @@ extension AppModel.Screen {
         case .settings: "設定"
         }
     }
-
-    var symbol: String {
-        switch self {
-        case .today: "calendar"
-        case .minutes: "book"
-        case .study: "graduationcap"
-        case .homework: "checklist"
-        case .settings: "gearshape"
-        }
-    }
 }
 
 private struct PageStrip: View {
@@ -46,15 +37,13 @@ private struct PageStrip: View {
 
     var body: some View {
         // 文字を大きくしている時は、絵を省いて、名前が入るようにする。それでも入らなければ、2 行になる。
-        WrapLayout(spacing: 4, isCentered: true) {
-            ForEach(AppModel.Screen.allCases, id: \.self) { page in
-                PageButton(page: page, isSelected: page == selected, showsSymbol: !typeSize.isAccessibilitySize) { choose(page) }
+        StripShelf {
+            WrapLayout(spacing: 4, isCentered: true) {
+                ForEach(AppModel.Screen.allCases, id: \.self) { page in
+                    PageButton(page: page, isSelected: page == selected, showsSymbol: !typeSize.isAccessibilitySize) { choose(page) }
+                }
             }
         }
-        .padding(.horizontal, 4)
-        .background(Paper.card, in: .rect(cornerRadius: 26))
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 4)
     }
 }
 
@@ -66,28 +55,12 @@ private struct PageButton: View {
 
     var body: some View {
         let traits: AccessibilityTraits = isSelected ? AccessibilityTraits.isSelected : AccessibilityTraits()
-        Button(action: action) { label }
+        Button(action: action) { StripLabel(title: page.title, icon: page.rawValue, isSelected: isSelected, showsIcon: showsSymbol) }
             .buttonStyle(.plain)
             .hoverEffect()
             .accessibilityLabel(page.title)
             .accessibilityIdentifier("page-\(page)")
             .accessibilityAddTraits(traits)
-    }
-
-    private var label: some View {
-        let font: Font = Font.body.weight(isSelected ? Font.Weight.semibold : Font.Weight.regular)
-        let ink: Color = isSelected ? Color.accentColor : Paper.ink
-        let back: Color = isSelected ? Color.accentColor.opacity(0.14) : Color.clear
-        return HStack(spacing: 6) {
-            if showsSymbol { Image(systemName: page.symbol).accessibilityHidden(true) }
-            Text(page.title).lineLimit(1).fixedSize()
-        }
-        .font(font)
-        .foregroundStyle(ink)
-        .padding(.horizontal, 16)
-        .frame(minHeight: 44)
-        .background(back, in: .capsule)
-        .contentShape(.capsule)
     }
 }
 
@@ -104,6 +77,7 @@ private final class PageController: UIViewController {
     private let model: AppModel
     private var pages: [AppModel.Screen: UIViewController] = [:]
     private var current: UIViewController?
+    private var shown = AppModel.Screen.today
 
     init(model: AppModel) {
         self.model = model
@@ -116,6 +90,10 @@ private final class PageController: UIViewController {
         let page = pages[screen] ?? UIHostingController(rootView: AnyView(PageContent(screen: screen).environment(model)))
         pages[screen] = page
         guard page !== current else { return }
+        // 前のページの写真を残しておき、その上で次のページを見せる
+        let picture = current?.view.snapshotView(afterScreenUpdates: false), order = AppModel.Screen.allCases
+        let isForward = (order.firstIndex(of: screen) ?? 0) > (order.firstIndex(of: shown) ?? 0)
+        shown = screen
         if let current {
             current.view.endEditing(true)
             current.willMove(toParent: nil)
@@ -126,8 +104,11 @@ private final class PageController: UIViewController {
         addChild(page)
         page.view.frame = view.bounds
         page.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        page.view.backgroundColor = .clear
+        if let picture { view.addSubview(picture) }
         view.addSubview(page.view)
         page.didMove(toParent: self)
+        if let picture { PageTurn.run(to: page.view, over: picture, forward: isForward) }
     }
 
     override var childForStatusBarStyle: UIViewController? { current }

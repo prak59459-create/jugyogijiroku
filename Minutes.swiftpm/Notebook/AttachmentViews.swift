@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import PencilKit
 import PhotosUI
@@ -37,7 +38,7 @@ struct AttachmentsSection: View {
                     if CameraPicker.isAvailable { Button("撮る", systemImage: "camera") { takesPhoto = true } }
                     Button("PDF・ファイル", systemImage: "doc.badge.plus") { importsFile = true }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.look)
             }
             if !photos.isEmpty {
                 ScrollView(.horizontal) {
@@ -220,9 +221,9 @@ public struct BoardCameraButton: View {
     public var body: some View {
         if CameraPicker.isAvailable, let id = model.recorder.lesson?.id {
             Button { takesPhoto = true } label: {
-                Label("板書を撮る", systemImage: "camera").lineCap(1).frame(maxWidth: .infinity, minHeight: 32)
+                LookLabel("板書を撮る", icon: "camera").lineCap(1).frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.look)
             .sheet(isPresented: $takesPhoto) {
                 // 撮り始めた時刻に置く
                 let time = model.recorder.seconds
@@ -358,7 +359,7 @@ struct TableMaker: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section {
                     Stepper("\(rows)行（1 行目は見出し）", value: $rows, in: 2...15)
                     Stepper("\(columns)列", value: $columns, in: 2...6)

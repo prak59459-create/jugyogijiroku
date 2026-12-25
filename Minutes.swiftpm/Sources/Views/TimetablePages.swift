@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import MinutesNotebook
 import PhotosUI
@@ -31,7 +32,7 @@ struct TimetableEditor: View {
     var body: some View {
         @Bindable var model = model
         let timetable = model.settings.timetable, periods = timetable.periods
-        Form {
+        LookForm {
             Section {
                 if timetable.alternate != nil {
                     Picker("週", selection: $isWeekB) {
@@ -289,7 +290,7 @@ private struct DetailEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 TextField("先生の名前", text: $detail.teacher)
                 TextField("教室", text: $detail.room)
             }
@@ -329,7 +330,7 @@ private struct SpecialDayEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 DatePicker("日", selection: $date, displayedComponents: .date)
                 Picker("その日", selection: $kind) { ForEach(Kind.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
                 TextField("メモ（例: 午後は学年集会）", text: $note)
@@ -384,7 +385,7 @@ private struct VacationEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 TextField("名前", text: $name)
                 DatePicker("始まり", selection: $start, displayedComponents: .date)
                 DatePicker("終わり", selection: $end, in: start..., displayedComponents: .date)

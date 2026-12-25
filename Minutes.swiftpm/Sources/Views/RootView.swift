@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -15,6 +16,7 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $model.showsRecorder) { RecordingView() }
         .sheet(isPresented: $model.showsWelcome) { WelcomeView().presentationSizing(.page) }
+        .overlay { if model.settings.showsOpening, LookOpening.isReady { LookOpening() } }
         .overlay { if model.lock.isLocked { LockCover(lock: model.lock) } }
         .onAppear {
             // 前のデータがある時は、使い方を知っている
@@ -27,5 +29,6 @@ struct RootView: View {
         } message: {
             Text($0.message)
         }
+        .wearsLook()
     }
 }

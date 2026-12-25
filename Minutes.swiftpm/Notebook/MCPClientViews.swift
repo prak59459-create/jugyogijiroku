@@ -1,5 +1,6 @@
 import AuthenticationServices
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 import UIKit
@@ -42,7 +43,7 @@ private struct AddServerSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 TextField("名前（例: 図書館の検索）", text: $name)
                 TextField("URL（https://…/mcp）", text: $address)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -85,9 +86,9 @@ private struct ExternalServerPage: View {
     @State private var isBusy = false
 
     var body: some View {
-        Form {
+        LookForm {
             if isBusy { ProgressView() }
-            if let problem { Text(problem).foregroundStyle(.red) }
+            if let problem { Text(problem).foregroundStyle(Paper.record) }
             if needsLogin || model.mcpTokens(for: server)?.refresh != nil {
                 Section {
                     Button(needsLogin ? "ログインする" : "ログインし直す", systemImage: "person.badge.key") { Task { await login() } }
@@ -164,7 +165,7 @@ struct ToolRunner: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 if model.settings.mcpServers.isEmpty {
                     Text("まだありません。設定の「MCP」で、ほかの MCP サーバーを足してください。").foregroundStyle(.secondary)
                 } else {
@@ -178,7 +179,7 @@ struct ToolRunner: View {
                     }
                 }
                 if let tool { toolSection(tool) }
-                if let problem { Text(problem).foregroundStyle(.red) }
+                if let problem { Text(problem).foregroundStyle(Paper.record) }
                 if let result { resultSection(result) }
             }
             .navigationTitle("ほかの MCP の道具")

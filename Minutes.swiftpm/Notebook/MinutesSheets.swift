@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -50,10 +51,10 @@ struct RewriteSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section("どう直すか") {
                     ForEach(Self.choices, id: \.self) { choice in
-                        let color: Color = request == choice ? Color.accentColor : Paper.ink
+                        let color: Color = request == choice ? Paper.accent : Paper.ink
                         Button(choice) { request = choice }.foregroundStyle(color)
                     }
                     TextField("自分で頼む（例: 図の説明を足して）", text: $request, axis: .vertical)
@@ -61,9 +62,9 @@ struct RewriteSheet: View {
                 Section {
                     EnginePicker(engine: $engine)
                     if isWorking { Working(label: "書き直しています") }
-                    if let problem { Text(problem).foregroundStyle(.red) }
+                    if let problem { Text(problem).foregroundStyle(Paper.record) }
                     if before != nil {
-                        Label("書き直しました。", systemImage: "checkmark.circle").foregroundStyle(.green)
+                        Label("書き直しました。", systemImage: "checkmark.circle").foregroundStyle(Paper.named("green"))
                         Button("元に戻す", systemImage: "arrow.uturn.backward") { restore() }
                     }
                 }
@@ -152,7 +153,7 @@ struct CompareMinutes: View {
                 }
                 .padding(20)
             }
-            .background(Paper.page)
+            .onBackdrop()
             .navigationTitle("書き比べ")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -235,7 +236,7 @@ public struct DigestSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 if kind == .unit {
                     Section {
                         TextField("単元の名前（例: 光の性質）", text: $unit)
@@ -257,7 +258,7 @@ public struct DigestSheet: View {
                 Section {
                     EnginePicker(engine: $engine)
                     if isWorking { Working(label: "まとめています") }
-                    if let problem { Text(problem).foregroundStyle(.red) }
+                    if let problem { Text(problem).foregroundStyle(Paper.record) }
                 }
             }
             .navigationTitle(title)
@@ -338,7 +339,7 @@ public struct EmphasisPage: View {
             if isReading {
                 ProgressView()
             } else if found.isEmpty {
-                ContentUnavailableView("まだありません", systemImage: "exclamationmark.bubble", description: Text("先生が「テストに出す」「大事」と言った所や、録音中に「テスト」の印を付けた所が、ここに集まります。"))
+                LookEmpty("まだありません", systemImage: "exclamationmark.bubble", description: Text("先生が「テストに出す」「大事」と言った所や、録音中に「テスト」の印を付けた所が、ここに集まります。"))
             }
         }
         .navigationTitle("テストに出る所")
@@ -389,7 +390,7 @@ public struct WritingSettings: View {
 
     public var body: some View {
         @Bindable var model = model
-        Form {
+        LookForm {
             Section {
                 Picker("長さ", selection: $model.settings.minutesLength) {
                     ForEach(MinutesLength.allCases) { Text($0.label).tag($0) }

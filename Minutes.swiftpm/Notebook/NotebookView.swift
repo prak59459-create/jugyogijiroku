@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -124,7 +125,7 @@ struct NotebookView: View {
                 SubjectLabel(subject: minutes.subject)
             }
             .foregroundStyle(.secondary)
-            Text(minutes.title).font(.title.bold()).accessibilityAddTraits(.isHeader)
+            LookTitle(minutes.title, .page)
         }
         .padding(.leading, margin + 16).padding(.trailing, 24)
         .padding(.top, 28).padding(.bottom, 12)
@@ -168,7 +169,7 @@ private struct NotebookPage<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }
             .background(alignment: .leading) {
-                Rectangle().fill(Paper.margin).frame(width: 1.5).padding(.leading, margin)
+                LookMargin().padding(.leading, margin)
             }
             .background { if model.settings.ruling == .grid { GridPaper() } }
             .frame(maxWidth: 820).frame(maxWidth: .infinity)
@@ -280,7 +281,7 @@ private struct SectionView: View {
         VStack(alignment: .leading, spacing: 0) {
             if !section.heading.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(section.heading).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                    LookHeading(section.heading)
                     if isSupplement { Text("授業では話されていない内容").font(.caption).foregroundStyle(.secondary) }
                     Spacer(minLength: 0)
                     if context.isRecorded {
@@ -353,8 +354,8 @@ private struct LineView: View {
     var body: some View {
         let note = NoteLine(line), key = MinutesText.lineKey(line)
         let ink: Color = isOwn ? Paper.pen : Paper.ink
-        let doubt: Color = isDoubtful ? Color.orange.opacity(0.08) : Color.clear
-        let change: Color = context.changed.contains(key) ? Color.purple.opacity(0.12) : Color.clear
+        let doubt: Color = isDoubtful ? Paper.named("orange").opacity(0.1) : Color.clear
+        let change: Color = context.changed.contains(key) ? Paper.named("purple").opacity(0.14) : Color.clear
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             // 時刻が続く時は、押し間違えないように離す
             VStack(alignment: .trailing, spacing: 12) {
@@ -368,7 +369,7 @@ private struct LineView: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 marker(note)
                 if isDoubtful {
-                    Image(systemName: "questionmark.circle").foregroundStyle(.orange).accessibilityLabel("授業の中に見つかりません")
+                    Image(systemName: "questionmark.circle").foregroundStyle(Paper.named("orange")).accessibilityLabel("授業の中に見つかりません")
                 }
                 text(note)
             }
@@ -608,13 +609,13 @@ private struct AIRevisionBanner: View {
                 .font(.subheadline)
             HStack {
                 Button("元に戻す", systemImage: "arrow.uturn.backward") { decide(true) }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.look)
                 Button("このまま使う", systemImage: "checkmark") { decide(false) }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.lookMain)
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.purple.opacity(0.08), in: .rect(cornerRadius: 12))
+        .background(Paper.named("purple").opacity(0.08), in: .rect(cornerRadius: 12))
     }
 }

@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import MinutesNotebook
 import SwiftUI
@@ -10,7 +11,12 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var model = model
         NavigationStack(path: $model.settingsPath) {
-            Form {
+            LookForm {
+                Section {
+                    NavigationLink(value: SettingsPage.look) {
+                        LabeledContent("着せかえ", value: model.settings.design.name)
+                    }
+                }
                 Section("授業") {
                     NavigationLink("時間割", value: SettingsPage.timetable)
                     NavigationLink("科目と議事録の項目", value: SettingsPage.templates)
@@ -101,6 +107,7 @@ struct SettingsView: View {
             .navigationTitle("設定")
             .navigationDestination(for: SettingsPage.self) { page in
                 switch page {
+                case .look: LookPage()
                 case .timetable: TimetableEditor()
                 case .templates: TemplateList()
                 case .glossary: GlossaryEditor()
@@ -144,7 +151,7 @@ private struct BackupSection: View {
             if let place = mirror.place {
                 LabeledContent("もう1か所の保存先", value: place)
                 if case .failed(let reason) = mirror.state {
-                    Text(reason).foregroundStyle(.red)
+                    Text(reason).foregroundStyle(Paper.record)
                 } else if mirror.state == .saving {
                     Text("保存しています").foregroundStyle(.secondary)
                 } else if let date = mirror.savedAt {
@@ -169,7 +176,7 @@ private struct BackupSection: View {
                         Text(backup.state == .saving ? "保存しています" : "前のデータを戻しています")
                     }
                 case .failed(let reason):
-                    Text(reason).foregroundStyle(.red)
+                    Text(reason).foregroundStyle(Paper.record)
                 case .idle:
                     if let date = backup.savedAt {
                         LabeledContent("最後に保存", value: date.formatted(.dateTime.month().day().hour().minute()))
@@ -211,7 +218,7 @@ private struct RecordingSettings: View {
 
     var body: some View {
         @Bindable var model = model
-        Form {
+        LookForm {
             Section {
                 Picker("授業が始まる時", selection: $model.settings.bell) {
                     ForEach(Bell.Mode.allCases) { Text($0.label).tag($0) }
@@ -249,7 +256,7 @@ private struct PlacementPage: View {
 
     var body: some View {
         let test: PlacementTest = model.placement
-        Form {
+        LookForm {
             Section {
                 Text(PlacementScore.sentence).font(.title3)
             } header: {
@@ -266,7 +273,7 @@ private struct PlacementPage: View {
                 ForEach(PlacementTest.places, id: \.self) { place in
                     PlacementRow(place: place, test: test, delay: delay)
                 }
-                if let problem = test.problem { Text(problem).foregroundStyle(.red) }
+                if let problem = test.problem { Text(problem).foregroundStyle(Paper.record) }
             } footer: {
                 Text("点数は、声と、いつも鳴っている音との差と、読んだ文がどれだけ正しく文字になったかで決めます。60点より低い所では、聞き間違いが目立って増えます。")
             }
@@ -286,10 +293,10 @@ private struct PlacementRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(place).font(.headline)
-                    if test.best == place { Label("いちばんよく聞こえます", systemImage: "star.fill").font(.caption).foregroundStyle(.orange) }
+                    if test.best == place { Label("いちばんよく聞こえます", systemImage: "star.fill").font(.caption).foregroundStyle(Paper.named("orange")) }
                 }
                 if test.place == place {
-                    Text(progress).foregroundStyle(.red)
+                    Text(progress).foregroundStyle(Paper.record)
                 } else if let score = test.score(of: place) {
                     Text("\(score.points)点　\(score.advice)").foregroundStyle(.secondary)
                     if let reading = score.reading { Text("読んだ文の \(Int(reading * 100))% が正しく文字になりました。").font(.footnote).foregroundStyle(.secondary) }
@@ -297,10 +304,10 @@ private struct PlacementRow: View {
             }
             Spacer(minLength: 0)
             if test.place == place {
-                Button("やめる") { test.stop() }.buttonStyle(.bordered)
+                Button("やめる") { test.stop() }.buttonStyle(.look)
             } else {
                 Button(test.score(of: place) == nil ? "試す" : "もう一度") { test.start(place, after: delay) }
-                    .buttonStyle(.bordered).disabled(test.state != .idle)
+                    .buttonStyle(.look).disabled(test.state != .idle)
             }
         }
         .accessibilityElement(children: .contain)
@@ -329,7 +336,7 @@ private struct ShortcutGuide: View {
     ]
 
     var body: some View {
-        Form {
+        LookForm {
             if model.backup.place == nil {
                 Section {
                     FolderButton(title: "保存先を選ぶ")
@@ -380,7 +387,7 @@ private struct TemplateList: View {
 
     var body: some View {
         @Bindable var model = model
-        Form {
+        LookForm {
             Section {
                 ForEach($model.settings.templates) { $template in
                     NavigationLink {
@@ -417,7 +424,7 @@ private struct TemplateEditor: View {
     @State private var name = ""
 
     var body: some View {
-        Form {
+        LookForm {
             Section {
                 ForEach(template.sections, id: \.self) { Text($0) }
                     .onDelete { template.sections.remove(atOffsets: $0) }
@@ -482,7 +489,7 @@ private struct GlossaryEditor: View {
 
     var body: some View {
         @Bindable var model = model
-        Form {
+        LookForm {
             Section {
                 ForEach($model.settings.glossary.entries) { $entry in
                     HStack(spacing: 16) {
@@ -528,7 +535,7 @@ private struct TermImport: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section {
                     TextField("目次や単元の名前を貼る", text: $text, axis: .vertical).lineLimit(4...12)
                     SubjectPicker(subject: $subject)
@@ -537,7 +544,7 @@ private struct TermImport: View {
                     Button("AI に、出てきそうな用語を考えさせる", systemImage: "sparkles") { ask() }
                         .disabled(text.isEmpty || isAsking)
                     if isAsking { ProgressView() }
-                    if let problem { Text(problem).foregroundStyle(.red) }
+                    if let problem { Text(problem).foregroundStyle(Paper.record) }
                 } footer: {
                     Text("教科書の目次の写真から文字をコピーして貼ることもできます。AI は端末の中で考え、外には送りません（外の AI を選んでいる時は、その AI に送ります）。")
                 }
@@ -600,7 +607,7 @@ private struct TermLists: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section {
                     ForEach(SchoolTerms.groups) { group in
                         Toggle(isOn: Binding(get: { chosen.contains(group.id) }, set: { if $0 { chosen.insert(group.id) } else { chosen.remove(group.id) } })) {
@@ -643,7 +650,7 @@ private struct NamesEditor: View {
 
     var body: some View {
         let entries = model.library.names.entries.filter(\.active)
-        Form {
+        LookForm {
             Section {
                 ForEach(entries) { entry in
                     HStack {
@@ -689,7 +696,7 @@ private struct CloudSettings: View {
     var body: some View {
         @Bindable var model = model
         let name = engine == .groq ? $model.settings.groqModel : engine == .gemini ? $model.settings.geminiModel : $model.settings.openAIModel
-        Form {
+        LookForm {
             Section {
                 if hasKey {
                     HStack {
@@ -754,9 +761,9 @@ private struct SyncSettings: View {
     @State private var grants: [SyncClient.Grant] = []
 
     var body: some View {
-        Form {
+        LookForm {
             if model.isPaired { paired } else { pairing }
-            if let failure { Text(failure).foregroundStyle(.red) }
+            if let failure { Text(failure).foregroundStyle(Paper.record) }
             ExternalServersSection()
         }
         .disabled(isBusy)
@@ -789,7 +796,7 @@ private struct SyncSettings: View {
         if model.isServerOutdated {
             Section {
                 Label("サーバーが古いため、クラスに見せるページ、AI が文字起こしを読む機能、AI からのカードや時間割の直しが使えません。", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Paper.named("orange"))
             } footer: {
                 Text("サーバーを新しくするには、リポジトリの server フォルダを、Cloudflare にもう一度公開します（server フォルダの README の「サーバーを新しくする」）。議事録はそのまま残ります。")
             }
@@ -807,7 +814,7 @@ private struct SyncSettings: View {
                     Text("同期しています")
                 }
             } else if let problem = model.syncProblem {
-                Text(problem).foregroundStyle(.red)
+                Text(problem).foregroundStyle(Paper.record)
             } else if let date = model.lastSync {
                 Text("最後の同期: \(date.formatted(date: .omitted, time: .standard))")
             }

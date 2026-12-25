@@ -2,14 +2,16 @@
 export const id = 'board';
 export const colors = {
   day: {
-    page: '#25493D', card: '#2C5447', rule: '#4C7566', margin: '#D98A84', ink: '#F6F4E9', faint: '#BDD0C5', pen: '#A9DBF7', supplement: '#3B5B45',
+    page: '#25493D', card: '#21443A', rule: '#4C7566', margin: '#D98A84', ink: '#F6F4E9', faint: '#BDD0C5', pen: '#A9DBF7', supplement: '#3B5B45',
     accent: '#FFE27A', onAccent: '#1C3A30', record: '#FF9287', white: '#F6F4E9', yellow: '#FFE27A', red: '#FF9287', pink: '#FFB4C8', blue: '#9FD7F6', green: '#BCE6A4', orange: '#FFC690', purple: '#D6C2FA',
     deep: '#1C3A30', onRecord: '#1C3A30', paperAccent: '#1F5C46', dust: '#DCE6DE', wood: '#9A6A3E', woodLight: '#C08E5A', woodDark: '#5F3D21', felt: '#3A3F63', feltDark: '#262A47', strap: '#D8B26A',
+    teal: '#8FE0D2', brown: '#E2BE96', indigo: '#B4BEFA', mint: '#B8F0CE', important: '#FFE27A', exam: '#FF9287', homework: '#9FD7F6', unclear: '#D6C2FA',
   },
   night: {
     page: '#1D2224', card: '#282F31', rule: '#454F52', margin: '#B8716D', ink: '#EFEDE2', faint: '#AAB4B5', pen: '#9CCBE8', supplement: '#36372B',
     accent: '#F6D66C', onAccent: '#1D2224', record: '#FF8A80', white: '#EFEDE2', yellow: '#F6D66C', red: '#FF8A80', pink: '#F5A6BC', blue: '#92C7E6', green: '#ACD596', orange: '#F0B67F', purple: '#C6B2EC',
     deep: '#14181A', onRecord: '#14181A', paperAccent: '#2B4F5E', dust: '#C9CFCF', wood: '#6E4B2C', woodLight: '#8E683F', woodDark: '#3E2814', felt: '#353A5C', feltDark: '#20233C', strap: '#B9985A',
+    teal: '#83CDC0', brown: '#CFAE88', indigo: '#A5AFE8', mint: '#A8DDBC', important: '#F6D66C', exam: '#FF8A80', homework: '#92C7E6', unclear: '#C6B2EC',
   },
 };
 const ALL = (w, h) => `M-40-40H${w + 40}V${h + 40}H-40Z`;
@@ -236,7 +238,7 @@ scenes.plane = { size: [240, 180], still: 5, nodes: [
 ] };
 // 「自習」。何もない時間の、大きな字。
 export const jishu = [['M52 5Q46 14 40 22', 'M24 24Q25 60 24 94', 'M25 25Q50 22 77 22Q78 58 76 92', 'M26 45Q50 43 75 43', 'M26 66Q50 64 75 64', 'M25 88Q50 87 75 87'], ['M9 12Q27 10 45 9Q45 28 42 43Q40 50 33 45', 'M16 21Q22 24 26 30', 'M11 41Q23 36 36 27', 'M54 11Q72 9 91 8Q91 29 88 43Q86 50 78 45', 'M61 20Q67 23 71 29', 'M56 40Q68 35 82 26', 'M53 49Q49 55 44 60', 'M25 62Q26 80 26 97', 'M26 63Q50 60 77 60Q78 78 76 96', 'M28 78Q50 76 75 76', 'M27 93Q50 92 75 92']];
-scenes.jishu = { size: [360, 190], still: 5, nodes: chalk([360, 190], jishu.flatMap((list, i) => list.map((d, j) => [move(d, 1.5, 18 + i * 172, 18 + i * 4), { w: 10.5, c: 'white', at: +(0.1 + i * 0.75 + j * 0.085).toFixed(2), du: 0.16, e: 'out' }]))) };
+scenes['empty.today'] = { size: [360, 190], still: 5, nodes: chalk([360, 190], jishu.flatMap((list, i) => list.map((d, j) => [move(d, 1.5, 18 + i * 172, 18 + i * 4), { w: 10.5, c: 'white', at: +(0.1 + i * 0.75 + j * 0.085).toFixed(2), du: 0.16, e: 'out' }]))) };
 // 正の字。印を付けた数。
 export const tally = ['M7 9Q24 7 42 7', 'M24 8Q25 26 24 42', 'M25 24Q32 23 39 23', 'M12 21Q12 32 12 42', 'M4 43Q24 41 45 42'];
 for (let n = 1; n <= 5; n++) scenes['tally.' + n] = { size: [48, 50], still: 1, nodes: chalk([48, 50], tally.slice(0, n).map((d, i) => [d, { w: 5, c: 'white', ...(i === n - 1 ? { at: 0.02, du: 0.16, e: 'out' } : {}) }]), { k: 0.7 }) };
@@ -267,3 +269,25 @@ scenes['empty.study'] = doodle([260, 200], [S('M24 172Q25 96 26 26Q96 98 172 172
 scenes['empty.search'] = doodle([220, 200], [S('M92 26C54 26 30 52 30 88C31 126 58 150 94 149C130 148 154 122 153 86C152 50 126 26 90 27', 'white', 5.4), S('M136 132Q164 158 192 182', 'white', 9), S('M58 84Q60 60 82 52', 'blue', 4), S('M80 80Q81 84 80 88', 'white', 5.6), S('M108 80Q109 84 108 88', 'white', 5.6), S('M84 112Q94 104 104 112', 'white', 3.8)]);
 // 鍵をかけている
 scenes.locked = { size: [200, 220], still: 0, nodes: [...boil((i) => chalk([200, 220], [S('M36 98Q100 92 164 98Q168 150 164 200Q100 206 36 200Q32 150 36 98', 'white', 6), S('M58 95Q54 28 100 26Q146 28 142 95', 'white', 6), S('M100 132Q112 132 112 144Q112 152 105 156Q106 168 108 178H92Q94 168 95 156Q88 152 88 144Q88 132 100 132', 'yellow', 4.6)].map(([d, p]) => [i ? wob(d, i * 7 + d.length, 0.8) : d, p]), { k: 0.6, dust: 1.35 }))] };
+
+// ---- 着せかえを選ぶ所の見本と、待っている間の絵 ----
+/// 題字の 2 行。授業 / 議事録
+const wordRows = (x, y, size, w, at) => { const list = Object.values(letters), k = size / 100, out = []; let t = at; [[0, 1], [2, 3, 4]].forEach((row, r) => row.forEach((n, i) => { list[n].forEach((d) => { out.push([move(d, k, x + i * size * 1.08 + (r ? 0 : size * 0.12), y + r * size * 1.14 + (i % 2) * size * 0.03), { w, c: 'white', at: +t.toFixed(3), du: 0.08, e: 'out' }]); t += 0.028; }); t += 0.05; })); return { strokes: out, end: t }; };
+scenes.poster = (() => {
+  const size = [360, 240], title = wordRows(172, 34, 55, 3.9, 0.75);
+  return { size, still: 9, nodes: [
+    { d: 'M0 0H360V240H0Z', f: 'page' }, { d: 'M0 0H360V240H0Z', f: { tile: 'smear', tint: 'dust', k: 0.9 }, o: 0.9 },
+    { d: 'M0 0H360V240H0Z', f: { rad: [180, 96, 260], stops: [[0.45, '#00000000'], [1, '#00000050']] } },
+    ...chalk(size, [
+      [move(hanamaru.dot, 0.37, 14, 28), { w: 5.4, c: 'red', at: 0.05, du: 0.12 }],
+      [move(hanamaru.spiral, 0.37, 14, 28), { w: 5.4, c: 'red', at: 0.15, du: 0.32, e: [0.4, 0.05, 0.6, 0.9] }],
+      [move('M168 150' + hanamaru.petals, 0.37, 14, 28), { w: 5.4, c: 'white', at: 0.42, du: 0.5, e: [0.35, 0.2, 0.35, 1] }],
+      ...title.strokes,
+      ['M176 172C192 169 198 170 206 173C214 175 217 169 221 164C225 160 228 165 231 174C234 182 237 184 241 174C244 163 248 157 252 170C255 185 260 187 264 173C268 160 272 163 276 172C281 180 286 176 295 173C310 169 322 172 342 170', { w: 3.4, c: 'yellow', at: +title.end.toFixed(2), du: 0.5, e: 'io' }],
+    ], { k: 0.42 }),
+    { d: 'M0 210H360V240H0Z', f: lin(0, 210, 0, 240, 'woodLight', [0.3, 'wood'], 'woodDark') }, { d: 'M0 211H360', st: '#FFFFFF', w: 1.4, o: 0.3 }, { d: 'M0 233H360V240H0Z', f: 'woodDark' },
+    { x: 34, y: 219, s: 0.95, c: [stick(0, 0, 62, 'white', 0, [10, 3, 5]), stick(72, 2, 40, 'red', 0, [8, 3, 6]), stick(120, 1, 50, 'yellow', 0, [9, 3, 4])] },
+    { x: 274, y: 189, s: 0.35, c: eraser },
+  ] };
+})();
+scenes.spinner = { size: [48, 48], still: 0.7, nodes: [['chalk-light', 1.3], ['chalk', 0.92]].map(([tile, k]) => ({ c: [{ d: 'M24 7C13 7 7 15 7 24C7 35 15 41 24 41C35 41 41 33 41 24C41 14 34 7 23 7.5', st: 'yellow', w: 4.4 * k, a: { d1: { d: 1.5, t: [0, 0.55, 1], v: [0.02, 1, 1], e: 'io', n: 0 }, d0: { d: 1.5, t: [0, 0.45, 1], v: [0, 0, 0.98], e: 'io', n: 0 } } }], mask: { d: ALL(48, 48), f: { tile, tint: 'white', k: 0.6 } } })) };

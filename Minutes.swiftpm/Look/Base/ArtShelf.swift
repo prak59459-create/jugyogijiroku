@@ -65,7 +65,7 @@ public struct ArtImage: View {
 
     public var body: some View {
         let look = Look.shared
-        let palette = design == nil && isNight == nil ? look.palette : Palette(design ?? look.design, isNight: isNight ?? look.isNight)
+        let palette = design == nil && isNight == nil ? look.palette : Palette.of(design ?? look.design, isNight: isNight ?? look.isNight)
         if let art = ArtShelf.art(name, palette.design), let image = ArtShelf.image(name, palette, scale: ArtImage.scale(art)) {
             Image(decorative: image, scale: 1).resizable().interpolation(.high).aspectRatio(art.size[0] / art.size[1], contentMode: .fit)
         }

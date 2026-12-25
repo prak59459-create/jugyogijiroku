@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -24,7 +25,7 @@ public struct HomeworkView: View {
             }
             .overlay {
                 if model.library.homework.isEmpty {
-                    ContentUnavailableView("宿題はありません", systemImage: "checklist", description: Text("議事録に書かれた宿題がここに並びます。"))
+                    LookEmpty("宿題はありません", systemImage: "checklist", description: Text("議事録に書かれた宿題がここに並びます。"))
                 }
             }
             .navigationTitle("宿題")
@@ -156,7 +157,7 @@ public struct HomeworkRow: View {
                 WrapLayout(spacing: 12, lineSpacing: 2) {
                     SubjectLabel(subject: item.subject)
                     if let due = item.due {
-                        Text("\(due.label)まで").foregroundStyle(!item.done && today.days(until: due) <= 1 ? Color.red : .secondary)
+                        Text("\(due.label)まで").foregroundStyle(!item.done && today.days(until: due) <= 1 ? Paper.record : Paper.faint)
                     }
                     if item.conflictOf != nil { Text("別の版").foregroundStyle(.secondary) }
                 }
@@ -189,10 +190,9 @@ struct HomeworkCheck: View {
         Button {
             model.setDone(item, !item.done)
         } label: {
-            Image(systemName: item.done ? "checkmark.circle.fill" : "circle").font(.title3)
+            LookCheck(isOn: item.done).font(.title3).frame(minWidth: 32, minHeight: 32).contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(item.done ? Color.green : .secondary)
         .accessibilityLabel(item.done ? "終わった" : "まだ")
     }
 }
@@ -204,7 +204,7 @@ private struct HomeworkEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 TextField("内容", text: $item.text, axis: .vertical)
                 SubjectPicker(subject: $item.subject)
                 Toggle("期限がある", isOn: Binding(get: { item.due != nil }, set: { item.due = $0 ? Day() : nil }))
@@ -248,7 +248,7 @@ private struct FinishedHomework: View {
                     .font(.subheadline)
                 }
             }
-            .overlay { if items.isEmpty { ContentUnavailableView("まだありません", systemImage: "checkmark.circle") } }
+            .overlay { if items.isEmpty { LookEmpty("まだありません", systemImage: "checkmark.circle") } }
             .navigationTitle("終えた宿題の記録")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("閉じる") { dismiss() } } }

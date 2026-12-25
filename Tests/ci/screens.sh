@@ -1,8 +1,8 @@
 #!/bin/bash
 # シミュレーターにアプリを入れ、画面を操作して確かめる。画面の写真は screens に残る。
-# 時間がかかるので 4 つに分けてあり、CI では別々の Mac で同時に動かす。
+# 時間がかかるので 5 つに分けてあり、CI では別々の Mac で同時に動かす。
 #
-# usage: UDID=シミュレーター Tests/ci/screens.sh ビルドしたアプリ main|access|keyboard|backup
+# usage: UDID=シミュレーター Tests/ci/screens.sh ビルドしたアプリ main|look|access|keyboard|backup
 set -euo pipefail
 app=$1
 part=$2
@@ -119,6 +119,10 @@ case $part in
     screens test -only-testing:Screens/Screens || failed=1
     xcrun simctl ui "$UDID" appearance dark
     TEST_RUNNER_DARK=1 screens test-without-building -only-testing:Screens/Screens/testDarkMode || failed=1
+    ;;
+  look)
+    # DESIGNS に「board ink」のように書くと、そのデザインだけを確かめる
+    TEST_RUNNER_DESIGNS="${DESIGNS:-}" screens test -only-testing:Screens/LookScreens || failed=1
     ;;
   access)
     # 画面の動きと透け方を減らす設定にして使う人もいる。この設定でも困らないことを、あわせて確かめる。

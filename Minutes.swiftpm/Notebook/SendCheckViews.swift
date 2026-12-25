@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -35,8 +36,8 @@ struct SendCheckSheet: View {
                             Text(item.name).font(.headline)
                             Text("\(item.count)回").foregroundStyle(.secondary)
                             Spacer(minLength: 0)
-                            Button("名前ではない") { ignore(item.name) }.buttonStyle(.bordered)
-                            Button("伏せる") { hide(item.name) }.buttonStyle(.borderedProminent)
+                            Button("名前ではない") { ignore(item.name) }.buttonStyle(.look)
+                            Button("伏せる") { hide(item.name) }.buttonStyle(.lookMain)
                         }
                     }
                     HStack {
@@ -49,7 +50,7 @@ struct SendCheckSheet: View {
                     Text("下の文を見て、名前が残っていれば伏せてください。伏せた言葉は［名前1］のようになり、届いた議事録では元に戻ります。")
                 }
                 Section("送る文") {
-                    if let problem { Text(problem).foregroundStyle(.red) }
+                    if let problem { Text(problem).foregroundStyle(Paper.record) }
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                         Text(marked(line)).font(.callout).textSelection(.enabled)
                     }
@@ -103,7 +104,7 @@ struct SendCheckSheet: View {
         for range in NameHunter.ranges(of: found.map(\.name), in: line) {
             guard let lower = AttributedString.Index(range.lowerBound, within: result),
                   let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
-            result[lower..<upper].backgroundColor = Color.orange.opacity(0.35)
+            result[lower..<upper].backgroundColor = Paper.named("orange").opacity(0.35)
         }
         return result
     }
