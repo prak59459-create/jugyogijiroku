@@ -80,13 +80,16 @@ public struct LookRoundStyle: ButtonStyle {
 private struct RoundButton: View {
     var configuration: ButtonStyleConfiguration
     @Environment(\.isEnabled) private var isEnabled
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
 
     var body: some View {
+        // 文字の大きさに合わせて、ボタンも大きくする
+        let scale = min(max(textScale, 1), 1.5)
         configuration.label
-            .font(.system(size: 21, weight: .semibold))
+            .font(.system(size: 21 * scale, weight: .semibold))
             .foregroundStyle(ink)
             .environment(\.lookIconColor, ink)
-            .frame(width: 48, height: 48)
+            .frame(width: 48 * scale, height: 48 * scale)
             .background { back }
             .contentShape(.circle)
             .opacity(isEnabled ? 1 : 0.4)

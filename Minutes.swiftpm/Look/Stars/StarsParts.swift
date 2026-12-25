@@ -324,14 +324,15 @@ struct StarsMarginLine: View {
 /// 終わったかの印。まだなら点線の丸、終わると星がともる。
 struct StarsCheck: View {
     var isOn: Bool
+    var scale: CGFloat
 
     var body: some View {
         ZStack {
-            Circle().stroke(Paper.margin, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: [0.1, 4.1])).padding(3)
+            Circle().stroke(Paper.margin, style: StrokeStyle(lineWidth: 1.6 * scale, lineCap: .round, dash: [0.1, 4.1 * scale])).padding(3 * scale)
             Circle().fill(Paper.named("spot").opacity(0.24)).scaleEffect(isOn ? 1 : 0.2).opacity(isOn ? 1 : 0)
             Glint(pinch: 0.2).fill(Paper.named("spot")).scaleEffect(isOn ? 1 : 0.1).rotationEffect(.degrees(isOn ? 0 : -90)).opacity(isOn ? 1 : 0)
         }
-        .frame(width: 28, height: 28)
+        .frame(width: 28 * scale, height: 28 * scale)
         .animation(Look.shared.moves ? .spring(duration: 0.45, bounce: 0.45) : nil, value: isOn)
     }
 }

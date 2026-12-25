@@ -45,7 +45,7 @@ struct HangingScroll: View {
         .onTapGesture { change() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(day.label)
-        .accessibilityAddTraits(.isStaticText)
+        .accessibilityAddTraits(.isImage)
         .accessibilityAction(named: "次の月の絵にかえる") { change() }
     }
 

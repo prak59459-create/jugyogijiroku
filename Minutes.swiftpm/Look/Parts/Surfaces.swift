@@ -135,17 +135,22 @@ public struct LookTitle: View {
 /// 終わったかの印
 public struct LookCheck: View {
     var isOn: Bool
+    /// 文字の大きさに合わせた、ふつうの大きさの何倍か
+    var scale: CGFloat
 
-    public init(isOn: Bool) { self.isOn = isOn }
+    public init(isOn: Bool, scale: CGFloat = 1) {
+        self.isOn = isOn
+        self.scale = scale
+    }
 
     public var body: some View {
         switch Look.shared.design {
-        case .board: BoardCheck(isOn: isOn)
-        case .note: NoteCheck(isOn: isOn)
-        case .station: StationCheck(isOn: isOn)
-        case .stars: StarsCheck(isOn: isOn)
-        case .tape: TapeCheck(isOn: isOn)
-        case .ink: InkCheck(isOn: isOn)
+        case .board: BoardCheck(isOn: isOn, scale: scale)
+        case .note: NoteCheck(isOn: isOn, scale: scale)
+        case .station: StationCheck(isOn: isOn, scale: scale)
+        case .stars: StarsCheck(isOn: isOn, scale: scale)
+        case .tape: TapeCheck(isOn: isOn, scale: scale)
+        case .ink: InkCheck(isOn: isOn, scale: scale)
         }
     }
 }

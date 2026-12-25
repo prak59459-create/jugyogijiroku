@@ -179,13 +179,14 @@ struct BoardHeading: View {
 /// 宿題の印。四角の中に印を書き、終わったものは花丸にする。
 struct BoardCheck: View {
     var isOn: Bool
+    var scale: CGFloat
 
     var body: some View {
         ZStack {
-            Chalk { rect in Rough.box(rect, 51, over: 1.6).map { ChalkStroke(path: $0, color: Paper.ink, width: 2.2) } }.padding(3).opacity(isOn ? 0.55 : 1)
+            Chalk { rect in Rough.box(rect, 51, over: 1.6).map { ChalkStroke(path: $0, color: Paper.ink, width: 2.2 * scale) } }.padding(3 * scale).opacity(isOn ? 0.55 : 1)
             // 赤いチョークの印は、四角からはみ出す
-            if isOn { ArtView("check").frame(width: 46, height: 46).offset(x: 3, y: -4) }
+            if isOn { ArtView("check").frame(width: 46 * scale, height: 46 * scale).offset(x: 3 * scale, y: -4 * scale) }
         }
-        .frame(width: 28, height: 28)
+        .frame(width: 28 * scale, height: 28 * scale)
     }
 }

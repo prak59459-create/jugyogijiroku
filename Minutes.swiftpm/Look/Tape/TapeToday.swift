@@ -93,7 +93,7 @@ private struct DayCassette: View {
         )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(day.label)
-        .accessibilityAddTraits(.isStaticText)
+        .accessibilityAddTraits(.isImage)
     }
 }
 

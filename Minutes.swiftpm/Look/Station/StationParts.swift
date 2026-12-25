@@ -171,19 +171,20 @@ struct StationMarginLine: View {
 /// 終わったかの印。青信号がともる。
 struct StationCheck: View {
     var isOn: Bool
+    var scale: CGFloat
     @Environment(\.lookSurface) private var surface
 
     var body: some View {
         let edge: Color = surface == .paper ? Paper.named("dark") : Paper.ink
         ZStack {
             Circle().fill(isOn ? Paper.named("line") : Color.white.opacity(surface == .paper ? 0.55 : 0.08))
-            Circle().strokeBorder(isOn ? Paper.named("lineDark") : edge, lineWidth: 2.6)
+            Circle().strokeBorder(isOn ? Paper.named("lineDark") : edge, lineWidth: 2.6 * scale)
             CheckMark().trim(from: 0, to: isOn ? 1 : 0)
-                .stroke(Color.white, style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
-                .padding(.horizontal, 7.5).padding(.top, 8).padding(.bottom, 6)
+                .stroke(Color.white, style: StrokeStyle(lineWidth: 3.2 * scale, lineCap: .round, lineJoin: .round))
+                .padding(.horizontal, 7.5 * scale).padding(.top, 8 * scale).padding(.bottom, 6 * scale)
                 .animation(Look.shared.moves ? .easeOut(duration: 0.25) : nil, value: isOn)
         }
-        .frame(width: 28, height: 28)
+        .frame(width: 28 * scale, height: 28 * scale)
         .shadow(color: Paper.named("lineLight").opacity(isOn ? 0.55 : 0), radius: 4)
     }
 }

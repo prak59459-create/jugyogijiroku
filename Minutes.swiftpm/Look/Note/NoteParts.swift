@@ -200,15 +200,16 @@ struct NoteHeading: View {
 /// 終わったかの印。ペンで描いた四角に、赤で印を付ける。
 struct NoteCheck: View {
     var isOn: Bool
+    var scale: CGFloat
 
     var body: some View {
         ZStack {
-            PenBox(width: 1.9, radius: 5, seed: 3).padding(3)
+            PenBox(width: 1.9 * scale, radius: 5 * scale, seed: 3).padding(3 * scale)
             CheckMark().trim(from: 0, to: isOn ? 1 : 0)
-                .stroke(Paper.record, style: StrokeStyle(lineWidth: 3.6, lineCap: .round, lineJoin: .round))
+                .stroke(Paper.record, style: StrokeStyle(lineWidth: 3.6 * scale, lineCap: .round, lineJoin: .round))
                 .animation(Look.shared.moves ? .easeOut(duration: 0.25) : nil, value: isOn)
         }
-        .frame(width: 28, height: 28)
+        .frame(width: 28 * scale, height: 28 * scale)
     }
 }
 

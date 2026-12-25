@@ -294,19 +294,20 @@ struct TapeMarginLine: View {
 /// 終わったかの印。カセットのつめを折ると、もう消えないように、終わった宿題はつめが折れる。
 struct TapeCheck: View {
     var isOn: Bool
+    var scale: CGFloat
 
     var body: some View {
         ZStack {
             ArtImage("tab.hole")
             CheckMark().trim(from: 0, to: isOn ? 1 : 0)
-                .stroke(Paper.named("lampOn"), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                .padding(.horizontal, 7).padding(.top, 8.5).padding(.bottom, 7.5)
+                .stroke(Paper.named("lampOn"), style: StrokeStyle(lineWidth: 3 * scale, lineCap: .round, lineJoin: .round))
+                .padding(.horizontal, 7 * scale).padding(.top, 8.5 * scale).padding(.bottom, 7.5 * scale)
                 .shadow(color: Paper.named("stripeB").opacity(isOn ? 0.9 : 0), radius: 3)
                 .animation(Look.shared.moves ? .easeOut(duration: 0.22).delay(isOn ? 0.16 : 0) : nil, value: isOn)
             ArtImage("tab.piece")
-                .rotationEffect(.degrees(isOn ? 78 : 0), anchor: .topTrailing).offset(x: isOn ? 9 : 0, y: isOn ? 24 : 0).opacity(isOn ? 0 : 1)
+                .rotationEffect(.degrees(isOn ? 78 : 0), anchor: .topTrailing).offset(x: isOn ? 9 * scale : 0, y: isOn ? 24 * scale : 0).opacity(isOn ? 0 : 1)
                 .animation(Look.shared.moves ? .easeIn(duration: 0.3) : nil, value: isOn)
         }
-        .frame(width: 28, height: 28)
+        .frame(width: 28 * scale, height: 28 * scale)
     }
 }

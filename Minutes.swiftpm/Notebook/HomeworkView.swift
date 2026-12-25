@@ -151,7 +151,7 @@ public struct HomeworkRow: View {
 
     public var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            HomeworkCheck(item: item).alignmentGuide(.firstTextBaseline) { $0.height / 2 + 6 }
+            HomeworkCheck(item: item)
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.text).strikethrough(item.done)
                 WrapLayout(spacing: 12, lineSpacing: 2) {
@@ -185,15 +185,20 @@ public struct HomeworkRow: View {
 struct HomeworkCheck: View {
     var item: Homework
     @Environment(AppModel.self) private var model
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
 
     var body: some View {
+        // 文字の大きさに合わせて、印も大きくする
+        let scale = min(max(textScale, 1), 1.8), side = 32 * scale, middle = 6 * textScale
         Button {
             model.setDone(item, !item.done)
         } label: {
-            LookCheck(isOn: item.done).font(.look(.title3)).frame(minWidth: 32, minHeight: 32).contentShape(.rect)
+            LookCheck(isOn: item.done, scale: scale).frame(minWidth: side, minHeight: side).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.done ? "終わった" : "まだ")
+        // 1 行めの字の、まん中の高さに置く
+        .alignmentGuide(.firstTextBaseline) { $0.height / 2 + middle }
     }
 }
 

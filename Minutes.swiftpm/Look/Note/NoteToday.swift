@@ -248,7 +248,7 @@ struct NoteStamp: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(day.label)
-        .accessibilityAddTraits(.isStaticText)
+        .accessibilityAddTraits(.isImage)
     }
 
     private func press(_ today: Int) {

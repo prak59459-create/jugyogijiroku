@@ -266,6 +266,7 @@ struct InkRow: View {
 /// 終わったかの印。まだなら筆の丸、終わると花丸を付ける。
 struct InkCheck: View {
     var isOn: Bool
+    var scale: CGFloat
     /// 見ている間に付けた時だけ、書く所を見せる
     @State private var isFresh = false
 
@@ -279,8 +280,8 @@ struct InkCheck: View {
                 ArtImage("check.on")
             }
         }
-        .frame(width: 34, height: 34)
-        .padding(-3)
+        .frame(width: 34 * scale, height: 34 * scale)
+        .padding(-3 * scale)
         .onChange(of: isOn) { isFresh = true }
     }
 }

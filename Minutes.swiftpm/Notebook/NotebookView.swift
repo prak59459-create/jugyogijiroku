@@ -290,9 +290,10 @@ private struct SectionView: View {
                     Spacer(minLength: 0)
                     if context.isRecorded {
                         Button { context.rewrite(section.heading) } label: {
-                            LookLabel("この所を直させる", icon: "wand.and.sparkles").labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+                            LookIcon("wand.and.sparkles").frame(minWidth: 44, minHeight: 44).contentShape(.rect)
                         }
                         .lookFaint()
+                        .accessibilityLabel("この所を直させる")
                     }
                 }
                 .padding(.leading, margin + 16).padding(.trailing, 24)
@@ -339,6 +340,20 @@ private struct SectionView: View {
     private func isOwn(_ line: String) -> Bool {
         guard let aiLines = context.aiLines else { return false }
         return !aiLines.contains(MinutesText.lineKey(line))
+    }
+}
+
+/// 行の頭の、終わったかどうかの印
+private struct LineCheck: View {
+    var isDone: Bool
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
+
+    var body: some View {
+        let scale = min(max(textScale, 1), 1.8) * 0.8, middle = 6 * textScale
+        LookCheck(isOn: isDone, scale: scale)
+            .accessibilityElement()
+            .accessibilityLabel(isDone ? "終わった" : "まだ")
+            .alignmentGuide(.firstTextBaseline) { $0.height / 2 + middle }
     }
 }
 
@@ -414,7 +429,7 @@ private struct LineView: View {
             case .text, .heading: EmptyView()
             case .bullet: Text(Look.shared.design.bullet).foregroundStyle(Paper.accent).accessibilityHidden(true)
             case .number(let number): Text("\(number).")
-            case .check(let done): LookCheck(isOn: done).scaleEffect(0.8).frame(width: 24, height: 22).accessibilityElement().accessibilityLabel(done ? "終わった" : "まだ")
+            case .check(let done): LineCheck(isDone: done)
             }
         }
     }

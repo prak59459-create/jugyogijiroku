@@ -155,6 +155,7 @@ public struct IconButton: View {
     }
 
     public var body: some View {
-        Button(role: role, action: action) { LookLabel(title, icon: icon) }
+        // 絵だけを見せる時も、名前を読み上げる
+        Button(role: role, action: action) { LookLabel(title, icon: icon) }.accessibilityLabel(title)
     }
 }
