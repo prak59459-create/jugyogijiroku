@@ -38,8 +38,8 @@ struct BoardToday<Badge: View, Notices: View, Lessons: View, Tools: View, Homewo
 
     private var tall: some View {
         VStack(alignment: .leading, spacing: 24) {
-            frame.notices
             lessonPart
+            frame.notices
             HStack(alignment: .bottom, spacing: 24) {
                 VStack(alignment: .leading, spacing: 24) {
                     frame.homework
@@ -212,8 +212,10 @@ private struct BoardLesson: View {
                     if !item.isNow { divider } else { Color.clear.frame(width: 2) }
                     if let icon = item.icon { ArtImage("icon." + icon).frame(width: 46, height: 46).accessibilityHidden(true) }
                     name.layoutPriority(1)
-                    Spacer(minLength: 4)
-                    table.recordLinks(item, font: Look.shared.font(17), alignment: .trailing)
+                    if !item.isNow {
+                        Spacer(minLength: 4)
+                        table.recordLinks(item, font: Look.shared.font(17), alignment: .trailing)
+                    }
                     if item.hasMinutes { ArtView("stampDone").frame(width: 58, height: 58).accessibilityHidden(true) }
                     table.recordButton(item)
                 }
@@ -232,7 +234,15 @@ private struct BoardLesson: View {
 
     private var name: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(item.subject).font(Look.shared.font(28, relativeTo: .title2)).foregroundStyle(Paper.ink).chalked()
+            if item.isNow, !typeSize.isAccessibilitySize {
+                HStack(spacing: 16) {
+                    subject.layoutPriority(1)
+                    Spacer(minLength: 0)
+                    table.recordLinks(item, font: Look.shared.font(17), alignment: .trailing, lines: 1)
+                }
+            } else {
+                subject
+            }
             if let progress = item.progress, let left = item.left {
                 BoardProgress(time: item.time, progress: progress, left: left)
             } else {
@@ -240,6 +250,8 @@ private struct BoardLesson: View {
             }
         }
     }
+
+    private var subject: some View { Text(item.subject).font(Look.shared.font(28, relativeTo: .title2)).foregroundStyle(Paper.ink).chalked() }
 
     private var place: String { [item.time, item.place].filter { !$0.isEmpty }.joined(separator: "　") }
 
@@ -266,7 +278,7 @@ private struct BoardProgress: View {
                     ChalkStroke(path: Rough.line(start, here, 9), color: Paper.accent, width: 5),
                 ]
             }
-            .frame(minWidth: 60, maxWidth: 150).frame(height: 8)
+            .frame(minWidth: 60, maxWidth: 420).frame(height: 8)
             Text("あと\(left)分")
         }
         .font(.look(.subheadline)).monospacedDigit().foregroundStyle(Paper.ink)

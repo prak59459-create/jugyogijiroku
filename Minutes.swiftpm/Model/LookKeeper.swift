@@ -26,7 +26,7 @@ final class LookKeeper {
     }
 
     func becameActive() {
-        if scene == nil, let scene = UIWindow.current?.windowScene {
+        if scene == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
             self.scene = scene
             _ = scene.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (_: UIWindowScene, _: UITraitCollection) in self?.update() }
         }
@@ -81,8 +81,8 @@ final class LookKeeper {
 
     private var fonts: Set<String> = []
 
-    /// iPad の設定が、暗い方になっている。アプリの中で昼と夜を決めていても、iPad の方を見る。
+    /// iPad の設定が、暗い方になっている。画面には、このアプリの昼と夜を付けてあるので、画面を映す機械の方を見る。
     private var isDark: Bool {
-        (scene?.traitCollection ?? UITraitCollection.current).userInterfaceStyle == .dark
+        (scene?.screen.traitCollection ?? UITraitCollection.current).userInterfaceStyle == .dark
     }
 }

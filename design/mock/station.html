@@ -1,0 +1,129 @@
+<!doctype html><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:16px/1.35 "IPAPGothic",sans-serif;height:100vh;overflow:hidden;position:relative}
+.zen{font-family:zen;line-height:1.15}.dots{font-family:dots;line-height:1.1}.faint{color:var(--faint)}
+</style><body><script type="module">
+import { setup, el, lessons, homework, tabs, mark, q } from './mock.js';
+const { d, art, palette } = await setup('station', ['chalk', 'chalk-light', 'paper'], { zen: 'ZenKakuGothicNew-900.ttf', dots: 'DotGothic16-400.ttf' });
+const W = innerWidth, H = innerHeight, page = q.get('page') ?? 'today', wide = W > H, night = q.get('tone') === 'night';
+const cls = (c, css, ...t) => Object.assign(el('div', css, ...t), { className: c }), say = (t, css) => cls('zen', css, t), dots = (t, css) => cls('dots', css, t);
+const icon = (n, s) => art('icon.' + n, s), at = (e, css) => { e.style.cssText += ';position:absolute;' + css; document.body.append(e); return e; };
+/// 1 色で描いた絵
+const flat = (n, s, c, cutTo) => { const scene = d.scenes['icon.' + n] ?? d.scenes[n], swap = (v) => (v == null || v === 'cut' ? v : String(v).startsWith('on') ? 'cut' : String(v).startsWith('hl') ? c + '/0.26' : c); return art({ ...scene, nodes: scene.nodes.map((k) => ({ ...k, ...(k.f ? { f: swap(k.f) } : {}), ...(k.st ? { st: swap(k.st) } : {}) })) }, s); };
+const svg = (w, h, inner, css = '') => { const s = el('div', css); s.innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;overflow:visible">${inner}</svg>`; return s; };
+const lineColor = { flask: 'blue', 'character.book.closed.ja': 'red', function: 'orange', 'textformat.abc': 'purple', 'globe.asia.australia': 'green', desktopcomputer: 'teal' };
+const kana = { 国語: ['こくご', 'Kokugo', 'KO'], 理科: ['りか', 'Rika', 'RI'], 数学: ['すうがく', 'Sūgaku', 'SU'], 英語: ['えいご', 'Eigo', 'EI'], 社会: ['しゃかい', 'Shakai', 'SH'], 情報: ['じょうほう', 'Jōhō', 'JO'] };
+// 壁のタイル
+at(el('div', `background:linear-gradient(#ffffff${night ? '0a' : '66'},#ffffff00 40%)`), 'inset:0');
+at(svg(W, H, Array.from({ length: Math.ceil(H / 46) }, (_, i) => `<path d="M0 ${i * 46 + 6}H${W}" />` + Array.from({ length: Math.ceil(W / 92) + 1 }, (_, j) => `<path d="M${j * 92 + (i % 2) * 46} ${i * 46 + 6}V${i * 46 + 52}"/>`).join('')).join('').replace(/<path/g, `<path stroke="#fff" stroke-opacity="${night ? 0.035 : 0.5}" stroke-width="1.6"`)), 'left:0;top:0');
+const lineY = 76;
+function strip() {
+  at(el('div', `background:var(--card);box-shadow:0 1px 0 var(--rule),0 3px 8px #0002`), `left:0;right:0;top:0;height:${lineY + 11}px`);
+  at(el('div', 'display:flex;justify-content:space-between;font-size:13px;opacity:.85', '10:52', '100%'), 'left:20px;right:20px;top:6px');
+  at(el('div', `background:var(--line)`), `left:0;right:0;top:${lineY - 3.5}px;height:7px`);
+  const step = wide ? 168 : 146, x0 = W / 2 - step * 2;
+  tabs.forEach(([k, name], i) => { const on = k === page || (page === 'rec' && i === 0), x = x0 + i * step;
+    at(svg(22, 22, `<circle cx="11" cy="11" r="8.6" fill="var(--dark)"/><circle cx="11" cy="11" r="5.4" fill="var(--faceW)"/>`), `left:${x - 11}px;top:${lineY - 11}px`);
+    const b = at(el('div', `display:flex;align-items:center;justify-content:center;gap:7px;color:var(--${on ? 'accent' : 'ink'})`, on ? flat(k, 25, 'accent') : icon(k, 25), say(name, 'font-size:18px')), `left:${x - 84}px;width:168px;top:27px;height:28px`);
+    if (on) at(art('train', 64), `left:${x - 32}px;top:${lineY - 24.5}px`); });
+}
+const button = (t, ic, w, h = 38, kind = '') => { const main = kind === 'record' || kind === 'accent', c = main ? kind : 'card', on = main ? 'on' + kind[0].toUpperCase() + kind.slice(1) : 'ink';
+  return el('div', `position:relative;width:${w}px;height:${h}px;border-radius:7px;background:var(--${main ? kind : 'steelDark'});padding:2px;box-shadow:0 2px 0 ${night ? '#000' : '#0003'}`, el('div', `width:100%;height:100%;border-radius:5.5px;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--${on});background:linear-gradient(#ffffff${main ? '40' : night ? '14' : 'ff'},#ffffff00 55%,#0000000f),var(--${c})`, ic ? flat(ic, 21, on) : null, say(t, 'font-size:16.5px'))); };
+const badge = (code, n, c, k = 1) => el('div', `width:${58 * k}px;height:${66 * k}px;border-radius:${13 * k}px;border:${6 * k}px solid var(--${c});background:var(--faceW);color:var(--dark);text-align:center;flex:none`, say(code, `font-size:${19 * k}px;margin-top:${4 * k}px;line-height:1`), say(n, `font-size:${24 * k}px;line-height:1`));
+function sign(x, y, w, h, i) {
+  const l = lessons[i], [k, r, code] = kana[l.subject], prev = lessons[i - 1], next = lessons[i + 1], c = lineColor[l.icon];
+  for (const p of [0.12, 0.88]) at(el('div', 'background:linear-gradient(90deg,var(--standLight),var(--stand))'), `left:${x + w * p}px;width:8px;top:${lineY + 11}px;height:${y - lineY - 9}px`);
+  const b = at(el('div', `border-radius:9px;background:var(--steelDark);padding:4px;box-shadow:0 6px 14px #0003,0 1px 2px #0003;width:${w}px;height:${h}px`), `left:${x}px;top:${y}px`), s = el('div', 'position:relative;width:100%;height:100%;border-radius:6px;overflow:hidden;background:linear-gradient(#fff2,#fff0 40%),var(--signBack);color:var(--signInk)'); b.append(s); b.style.position = 'absolute';
+  const bandY = h - 70, put = (e, css) => { e.style.cssText += ';position:absolute;' + css; s.append(e); return e; };
+  put(badge(code, '03', c), 'left:20px;top:22px');
+  put(say(k, 'font-size:17px;text-align:center;letter-spacing:.35em;text-indent:.35em'), 'left:0;right:0;top:12px'); put(say(l.subject, 'font-size:54px;text-align:center;letter-spacing:.28em;text-indent:.28em;line-height:1'), 'left:0;right:0;top:35px');
+  put(el('div', 'text-align:right', say(l.time, 'font-size:19px'), el('div', 'font-size:14px;opacity:.75;margin-top:2px', l.place), el('div', 'display:flex;justify-content:flex-end;align-items:baseline;gap:3px;margin-top:3px', say('あと', 'font-size:14px'), say('28', 'font-size:27px;color:var(--' + (night ? 'accent' : 'record') + ')'), say('分', 'font-size:14px'))), 'right:20px;top:15px');
+  put(svg(w, 26, `<path d="M0 0H${w - 40}L${w - 24} 13L${w - 40} 26H0Z" fill="var(--line)"/><rect x="${w / 2 - 15}" width="26" height="26" fill="var(--sign)"/>`), `left:0;top:${bandY}px`);
+  put(art('train', 70), `left:${w / 2 + 0.44 * (w / 2 - 60) - 50}px;top:${bandY - 15}px`);
+  put(el('div', '', say(prev.subject, 'font-size:18px;display:inline'), el('span', 'font-size:12.5px;opacity:.75;margin-left:8px', kana[prev.subject][1])), `left:20px;top:${bandY + 32}px`); put(el('div', 'text-align:right', el('span', 'font-size:12.5px;opacity:.75;margin-right:8px', kana[next.subject][1]), say(next.subject, 'font-size:18px;display:inline')), `right:20px;top:${bandY + 32}px`);
+  put(el('div', 'text-align:center;font-size:15px', r), `left:0;right:0;top:${bandY + 32}px`);
+}
+function board(x, y, w, rowH) {
+  const h = 36 + rowH * lessons.length + 12, b = at(el('div', `border-radius:10px;background:linear-gradient(var(--plateLight),var(--plate) 12%,var(--plateDark));box-shadow:0 6px 14px #0004;width:${w}px;height:${h}px;color:var(--onPlate);${night ? 'outline:1.500px solid var(--plateLight)' : ''}`), `left:${x}px;top:${y}px`); b.style.position = 'absolute';
+  const put = (e, css, p = b) => { e.style.cssText += ';position:absolute;' + css; p.append(e); return e; };
+  put(el('div', 'display:flex;align-items:center;gap:9px', flat('today', 19, 'sign'), say('今日の授業', 'font-size:17px'), el('span', 'font-size:12px;color:var(--plateFaint)', 'Departures')), 'left:16px;top:8px'); put(el('div', 'font-size:12px;color:var(--plateFaint)', '12月25日（金）'), 'right:18px;top:11px');
+  const led = put(el('div', `background:radial-gradient(circle,var(--ledDim) .8px,transparent 1.1px) 0 0/4px 4px,var(--ledBack);border-radius:4px;overflow:hidden`), `left:10px;right:10px;top:36px;height:${rowH * 6 + 2}px`);
+  lessons.forEach((l, i) => { const r = put(el('div', `display:flex;align-items:center;gap:13px;padding:0 12px 0 10px;height:${rowH}px;${i ? 'border-top:2px solid var(--plateDark);' : ''}${l.now ? 'background:linear-gradient(90deg,#ffb02e33,#ffb02e12)' : ''}`), `left:0;right:0;top:${i * rowH}px`, led), over = i < 2;
+    r.append(el('div', `flex:none;width:36px;height:36px;border-radius:6px;background:var(--${lineColor[l.icon]});display:flex;align-items:center;justify-content:center;opacity:${over ? 0.55 : 1}`, flatDigit(i + 1, 17)));
+    r.append(dots(l.time.split('–')[0].padStart(5, ' '), `flex:none;width:76px;text-align:right;font-size:27px;color:var(--${over ? 'plateFaint' : 'led'})`));
+    r.append(el('div', `flex:none;display:flex;align-items:center;gap:9px;width:150px;opacity:${over ? 0.66 : 1}`, flat(l.icon, 30, 'onPlate'), say(l.subject, 'font-size:26px;white-space:nowrap')));
+    r.append(l.now ? el('div', 'flex:1;min-width:0', dots('停車中　あと28分', 'font-size:17px;color:var(--ledGreen)'), el('div', 'position:relative;height:5px;margin-top:6px;background:#fff2;border-radius:3px', el('div', 'position:absolute;left:0;top:0;bottom:0;width:44%;background:var(--led);border-radius:3px'))) : el('div', `flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis`, l.done ? el('span', 'color:#8FD0FF;font-size:15.500px', l.done) : dots(l.place, 'font-size:16px;color:var(--plateFaint)')));
+    if (l.done) { const p = art('stampDone', 50); p.style.flex = 'none'; r.append(p); }
+    const bt = button('録音', 'mic.fill', l.now ? 104 : 88, l.now ? 44 : 36, l.now ? 'record' : ''); bt.style.flex = 'none'; r.append(bt); });
+  return y + h;
+}
+const flatDigit = (n, w, c = 'white') => { const s = d.scenes['digit.' + n]; return art({ ...s, nodes: s.nodes.map((k) => ({ ...k, ...(k.f ? { f: c } : { st: c }) })) }, w); };
+function dayLine() {
+  const h = 58, y = H - h, ly = y + 23, x0 = 60, x1 = W - 190;
+  at(el('div', 'background:linear-gradient(#fff0,#0001),var(--card);box-shadow:0 -1px 0 var(--rule),0 -3px 8px #0001'), `left:0;right:0;top:${y}px;height:${h}px`);
+  const min = (t) => { const [a, b] = t.split(':').map(Number); return a * 60 + b; }, from = 8 * 60 + 30, to = 15 * 60 + 20, px = (m) => x0 + ((m - from) / (to - from)) * (x1 - x0), now = min('10:52') + 15;
+  at(el('div', 'background:var(--line)'), `left:0;width:${W}px;top:${ly - 4}px;height:8px`); at(el('div', 'background:var(--steel)'), `left:0;width:${px(now)}px;top:${ly - 4}px;height:8px`);
+  lessons.forEach((l, i) => { const x = px(min(l.time.split('–')[0])); at(svg(24, 24, `<circle cx="12" cy="12" r="9.500" fill="var(--dark)"/><circle cx="12" cy="12" r="6" fill="var(--${i < 2 ? 'steelLight' : l.now ? 'sign' : 'faceW'})"/>`), `left:${x - 12}px;top:${ly - 12}px`); at(el('div', `white-space:nowrap;font-size:14px;${i < 2 ? 'color:var(--faint)' : ''}`, say(`${i + 1} ${l.subject}`, 'display:inline')), `left:${x - 60}px;width:120px;text-align:center;top:${ly + 12}px`); });
+  at(art('train', 92), `left:${px(now) - 80}px;top:${ly - 36}px`);
+  at(svg(190, 26, `<path d="M14 0H190V26H0V12Z" fill="var(--concrete)"/><path d="M8 7H190V12H3Z" fill="var(--tactile)"/><path d="M0 14H190V26H0Z" fill="var(--concreteDark)"/>`), `right:-20px;top:${H - 26}px`); at(art('cat', 100), `right:28px;top:${H - 118}px`);
+}
+const ticketCard = (w, h, c = 'ticket') => { const e = el('div', `position:relative;width:${w}px;height:${h}px;filter:drop-shadow(0 3px 6px #0003);color:var(--dark)`); e.append(svg(w, h, `<path d="M6 0H${w - 6}Q${w} 0 ${w} 6V${h * 0.5 - 9}A9 9 0 0 0 ${w} ${h * 0.5 + 9}V${h - 6}Q${w} ${h} ${w - 6} ${h}H6Q0 ${h} 0 ${h - 6}V${h * 0.5 + 9}A9 9 0 0 0 0 ${h * 0.5 - 9}V6Q0 0 6 0Z" fill="var(--${c})"/><g clip-path="inset(0)" stroke="var(--ticketInk)" stroke-opacity=".13" fill="none">${Array.from({ length: Math.ceil(h / 11) }, (_, i) => `<path d="M8 ${i * 11 + 8}${Array.from({ length: Math.floor((w - 16) / 14) }, () => 'q3.500 -5 7 0t7 0').join('')}"/>`).join('')}</g>`, 'position:absolute;left:0;top:0')); return e; };
+function today() {
+  strip();
+  const L = 28, rightW = wide ? 324 : 0, leftW = W - 56 - (wide ? rightW + 26 : 0), y0 = lineY + 27;
+  const signH = 168; sign(L, y0, leftW, signH, 2);
+  const by = y0 + signH + 16, rowH = wide ? 60 : 66, bottom = board(L, by, leftW, rowH);
+  at(el('div', 'display:flex;gap:12px', button('ほかの授業を録音する', 'mic.fill', 216, 40), button('ボイスメモの録音を取り込む', 'tray', 262, 40)), `left:${L}px;top:${bottom + 14}px`);
+  const x = wide ? W - rightW - 28 : L, ry = wide ? y0 : bottom + 72;
+  if (wide) {
+    at(clock(134), `left:${x}px;top:${ry - 4}px`);
+    at(el('div', '', say('12月25日', 'font-size:31px'), el('div', 'display:flex;gap:8px;align-items:center;margin-top:4px', say('金曜日', 'font-size:20px'), el('span', 'font-size:14px;color:var(--faint)', 'Friday')), el('div', `display:inline-flex;align-items:center;gap:6px;margin-top:10px;background:var(--sign);color:var(--onSign);border-radius:5px;padding:4px 11px`, say('あと4時間', 'font-size:17px'), flat('chevron.right', 13, 'onSign'))), `left:${x + 150}px;top:${ry + 6}px`);
+  }
+  const ny = ry + (wide ? 150 : 0), nw = wide ? rightW : leftW;
+  const n = at(el('div', `width:${nw}px;border-radius:8px;overflow:hidden;background:var(--card);box-shadow:0 2px 6px #0002`), `left:${x}px;top:${ny}px`);
+  n.append(el('div', 'background:var(--blue);color:#fff;height:9px'), el('div', 'padding:13px 16px 15px', el('div', 'display:flex;gap:9px;align-items:center', icon('calendar.check', 25), say('今週のまとめを作れます', 'font-size:18px')), el('div', 'font-size:14px;color:var(--faint);margin:5px 0 11px', '今週の議事録を、科目ごとに短くまとめます。'), button('作る', null, 82, 36, 'accent')));
+  const hy = ny + 158, hh = 236, t = at(ticketCard(nw, hh), `left:${x}px;top:${hy}px`); t.style.position = 'absolute';
+  t.append(el('div', 'position:absolute;left:22px;top:16px;right:22px;display:flex;justify-content:space-between;align-items:baseline', say('もうすぐ締切の宿題', 'font-size:19px'), el('span', 'font-size:12px;color:var(--ticketInk)', '途中下車前途無効')));
+  homework.forEach((k, i) => t.append(el('div', `position:absolute;left:22px;top:${56 + i * 58}px;display:flex;gap:12px;align-items:center`, el('div', 'flex:none;width:27px;height:27px;border-radius:50%;border:3px solid var(--dark);background:#fff8'), el('div', '', say(k.text, 'font-size:16.500px'), el('div', `font-size:13.5px;margin-top:2px;color:${k.near ? '#B3122A' : '#4A4F55'}`, `${k.subject}　${k.due}`)))));
+  dayLine();
+}
+function clock(s) { const e = el('div', `position:relative;width:${s}px;height:${s}px;border-radius:50%;background:var(--plate);box-shadow:0 4px 10px #0004,inset 0 1px 1px #fff4`), r = s / 2, k = s * 0.43, line = (a, r0, r1, w, c) => `<path d="M${r + r0 * Math.sin(a)} ${r - r0 * Math.cos(a)}L${r + r1 * Math.sin(a)} ${r - r1 * Math.cos(a)}" stroke="${c}" stroke-width="${w}"/>`;
+  e.append(svg(s, s, `<circle cx="${r}" cy="${r}" r="${k}" fill="var(--faceW)"/>` + Array.from({ length: 60 }, (_, i) => line((i * Math.PI) / 30, k * (i % 5 ? 0.88 : 0.76), k * 0.95, i % 5 ? 1.5 : 5, 'var(--dark)')).join('') + line((10.87 * Math.PI) / 6, -k * 0.16, k * 0.56, 8, 'var(--dark)') + line((52 * Math.PI) / 30, -k * 0.18, k * 0.84, 5.5, 'var(--dark)') + line((22 * Math.PI) / 30, -k * 0.22, k * 0.62, 2, '#C8102E') + `<circle cx="${r + k * 0.62 * Math.sin((22 * Math.PI) / 30)}" cy="${r - k * 0.62 * Math.cos((22 * Math.PI) / 30)}" r="6" fill="#C8102E"/><circle cx="${r}" cy="${r}" r="4" fill="#C8102E"/>`)); return e; }
+function rec() {
+  // 車内の案内。上の帯
+  const top = 30, headH = 74, L = 28;
+  at(el('div', 'background:linear-gradient(var(--plateLight),var(--plate) 30%,var(--plateDark))'), `left:0;right:0;top:0;height:${top + headH}px`); at(el('div', 'background:var(--line)'), `left:0;right:0;top:${top + headH}px;height:7px`);
+  at(el('div', 'display:flex;justify-content:space-between;font-size:13px;color:#fffc', '10:52', '100%'), 'left:20px;right:20px;top:6px');
+  const c = 'orange', head = at(el('div', 'display:flex;align-items:center;gap:16px;color:var(--onPlate)', el('div', 'font-size:14px;line-height:1.35;color:var(--plateFaint)', 'ただいま', el('br'), 'Now'), badge('SU', '03', c, 0.86), el('div', '', el('div', 'display:flex;align-items:baseline;gap:12px', say('数学', 'font-size:38px;line-height:1.05'), el('span', 'font-size:17px;color:var(--plateFaint)', 'Sūgaku')))), `left:${L}px;top:${top + 5}px;height:62px`);
+  at(el('div', 'display:flex;align-items:center;gap:7px;background:var(--ledBack);border-radius:6px;padding:3px 16px 3px 6px', art('recDot', 38), dots('録音中', 'font-size:25px;color:var(--ledRed)')), `left:${L + 330}px;top:${top + 13}px`);
+  at(el('div', 'font-size:15px;color:var(--plateFaint)', '11:36 に自動で終わります'), `right:${L + 64}px;top:${top + 26}px`); at(el('div', 'width:46px;height:42px;border-radius:7px;background:#fff2;display:flex;align-items:center;justify-content:center', flat('chevron.down', 22, 'onPlate')), `right:${L}px;top:${top + 16}px`);
+  const y0 = top + headH + 24, foot = 78, leftW = wide ? Math.round((W - 56 - 26) * 0.55) : W - 56, bottom = H - foot - 16;
+  // 反転フラップの時計
+  const fw = wide ? 82 : 104, fh = fw * 1.42, case_ = at(el('div', `border-radius:12px;background:linear-gradient(var(--plateLight),var(--plateDark));box-shadow:0 6px 14px #0004;display:flex;align-items:center;justify-content:center;gap:8px;width:${leftW}px;height:${fh + 28}px`), `left:${L}px;top:${y0}px`);
+  for (const ch of '23:47') { if (ch === ':') { case_.append(el('div', 'display:flex;flex-direction:column;gap:16px;margin:0 5px', ...[0, 1].map(() => el('div', 'width:13px;height:13px;border-radius:3px;background:var(--led)')))); continue; }
+    const f = el('div', `position:relative;width:${fw}px;height:${fh}px;border-radius:9px;overflow:hidden;background:linear-gradient(#4b565f,#333c43 49.5%,#000 49.6% 50.4%,#262d33 50.6%,#1b2125);box-shadow:0 1px 0 #fff3 inset,0 3px 5px #000a;display:flex;align-items:center;justify-content:center`, flatDigit(ch, fw * 0.72, 'onPlate'), el('div', 'position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:#0b0d0e'), ...[0, 1].map((i) => el('div', `position:absolute;${i ? 'right' : 'left'}:0;top:50%;margin-top:-9px;width:5px;height:18px;background:var(--steelDark)`))); case_.append(f); }
+  // 窓の外の町。声の大きさが、建物の高さになる。
+  const wy = y0 + fh + 28 + 16, wh = 116, win = at(el('div', `border-radius:20px;overflow:hidden;background:linear-gradient(var(--sky),var(--skyLow));box-shadow:0 0 0 6px var(--steelLight),0 0 0 8px var(--steelDark),0 5px 12px 6px #0003;width:${leftW - 16}px;height:${wh}px`), `left:${L + 8}px;top:${wy + 8}px`); win.style.position = 'absolute';
+  let s = 5; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }, ww = leftW - 16, unit = 15; let back = '', city = '', lit = '';
+  for (let x = 0, i = 0; x < ww; x += 34, i++) { const h2 = 18 + 26 * rnd(); back += `<rect x="${x}" y="${wh - 22 - h2}" width="${26 + rnd() * 14}" height="${h2}"/>`; }
+  for (let x = 0, i = 0; x < ww * 0.8; x += unit, i++) { const v = 0.1 + 0.9 * Math.abs(Math.sin(x / 70) * (0.4 + 0.6 * rnd())), h2 = 8 + v * (wh - 38); city += `<path d="M${x + 1} ${wh - 20}V${wh - 20 - h2}${i % 5 === 2 ? `L${x + unit / 2} ${wh - 27 - h2}L${x + unit - 1} ${wh - 20 - h2}` : `H${x + unit - 1}`}V${wh - 20}Z"/>`; for (let yy = wh - 20 - h2 + 5; yy < wh - 25; yy += 7) for (const dx of [3.5, 8.5]) if (rnd() > 0.45) lit += `<rect x="${x + dx}" y="${yy}" width="3" height="3.600"/>`; }
+  win.append(svg(ww, wh, `<circle cx="${ww - 74}" cy="30" r="13" fill="var(--sun)"/><g fill="var(--cityFar)">${back}</g><g fill="var(--city)">${city}</g><g fill="var(--cityLit)">${lit}</g><rect y="${wh - 20}" width="${ww}" height="20" fill="var(--ground)"/><rect y="${wh - 20}" width="${ww}" height="3" fill="var(--groundLight)"/><path d="M0 0L${ww * 0.16} 0L${ww * 0.08} ${wh}H-40Z" fill="#fff" opacity=".13"/><path d="M${ww * 0.2} 0L${ww * 0.24} 0L${ww * 0.16} ${wh}H${ww * 0.12}Z" fill="#fff" opacity=".1"/>`, 'position:absolute;left:0;top:0'));
+  // 車内放送（文字起こし）
+  const ty = wy + wh + 32, th = (wide ? bottom : H * 0.55) - ty, text = at(el('div', `border-radius:8px;overflow:hidden;background:var(--card);box-shadow:0 2px 6px #0002;width:${leftW}px;height:${th}px`), `left:${L}px;top:${ty}px`);
+  text.append(el('div', 'display:flex;align-items:center;gap:8px;background:var(--line);color:#fff;padding:5px 14px', flat('speaker.wave.2', 19, 'white'), say('車内放送', 'font-size:15px'), el('span', 'font-size:12px;opacity:.85', 'Announcement')));
+  [['23:12', '先生', 'じゃあ、二次関数のグラフのかき方に入ります。'], ['23:20', '先生', 'まず頂点を求めます。ここ、テストに出すので線を引いておいてください。'], ['23:38', '生徒', '先生、a がマイナスの時はどうなりますか。']].forEach(([t, w, x]) => text.append(el('div', 'display:flex;gap:12px;padding:9px 14px 0;font-size:17px;line-height:1.45', dots(t, 'color:var(--faint);font-size:16px;flex:none;margin-top:3px'), el('div', `color:var(--${w === '生徒' ? 'faint' : 'ink'})`, x))));
+  // 4 つの看板
+  const gx = wide ? L + leftW + 26 : L, gy = wide ? y0 : H * 0.55 + 22, gw = W - gx - L, tools = 116, gh = (bottom - gy - tools - 14) / 2, en = ['Important', 'Exam', 'Homework', 'Unclear'];
+  mark.forEach(([key, name, n], i) => { const w = (gw - 14) / 2, col = ['important', 'exam', 'homework', 'unclear'][i], on = i ? 'onMark' : 'onSign', b = at(el('div', `border-radius:10px;padding:4px;background:linear-gradient(var(--steelLight),var(--steelDark));box-shadow:0 5px 12px #0003;width:${w}px;height:${gh}px`), `left:${gx + (i % 2) * (w + 14)}px;top:${gy + (i >> 1) * (gh + 14)}px`); b.style.position = 'absolute';
+    b.append(el('div', `position:relative;width:100%;height:100%;border-radius:6.500px;background:radial-gradient(ellipse at 50% 35%,#ffffff40,#fff0 70%),var(--${col});color:var(--${on});display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px`, art('mark.' + key, 66), say(name, 'font-size:25px'), el('span', 'font-size:13px;opacity:.85', en[i]), n ? el('div', `position:absolute;right:10px;top:10px;min-width:32px;height:32px;border-radius:16px;background:var(--dark);color:#fff;display:flex;align-items:center;justify-content:center`, say(String(n), 'font-size:18px')) : null)); });
+  const fy = bottom - tools + 2, half = (gw - 14) / 2;
+  at(el('div', `display:flex;border-radius:7px;background:var(--plate);padding:3px;width:${half}px;height:44px`, el('div', 'flex:1;border-radius:5px;background:var(--sign);color:var(--onSign);display:flex;align-items:center;justify-content:center', say('先生', 'font-size:17px')), el('div', 'flex:1;display:flex;align-items:center;justify-content:center;color:var(--onPlate)', say('生徒', 'font-size:17px'))), `left:${gx}px;top:${fy}px`); at(button('iPad のマイク', 'ipad', half, 44), `left:${gx + half + 14}px;top:${fy}px`);
+  at(button('一時停止', 'pause.fill', half, 58), `left:${gx}px;top:${fy + 56}px`); at(button('終える', 'stop.fill', half, 58, 'record'), `left:${gx + half + 14}px;top:${fy + 56}px`);
+  // 下の路線。5 分ごとに駅がある。
+  const y = H - foot, ly = y + 34, x0 = 74, x1 = W - 96, k = 0.475; at(el('div', 'background:var(--card);box-shadow:0 -1px 0 var(--rule),0 -3px 8px #0001'), `left:0;right:0;top:${y}px;height:${foot}px`);
+  at(el('div', 'background:var(--line);border-radius:5px'), `left:${x0}px;width:${x1 - x0}px;top:${ly - 5}px;height:10px`); at(el('div', 'background:var(--steel);border-radius:5px 0 0 5px'), `left:${x0}px;width:${(x1 - x0) * k}px;top:${ly - 5}px;height:10px`);
+  for (let i = 0; i <= 10; i++) { const x = x0 + ((x1 - x0) * i) / 10, big = i % 10 === 0; at(svg(28, 28, `<circle cx="14" cy="14" r="${big ? 12 : 9}" fill="var(--dark)"/><circle cx="14" cy="14" r="${big ? 7.500 : 5.500}" fill="var(--${i / 10 < k ? 'steelLight' : 'faceW'})"/>`), `left:${x - 14}px;top:${ly - 14}px`); at(say(i === 10 ? '終点' : String(i * 5), `font-size:14px;text-align:center;width:60px;color:var(--${i / 10 < k ? 'faint' : 'ink'})`), `left:${x - 30}px;top:${ly + 16}px`); }
+  at(art('train', 118), `left:${x0 + (x1 - x0) * k - 104}px;top:${ly - 48}px`);
+}
+if (page === 'today') today(); else rec();
+setTimeout(() => { window.ready = true; }, 500);
+</script>

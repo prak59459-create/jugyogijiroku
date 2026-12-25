@@ -29,7 +29,7 @@ for (const file of files) {
   const used = new Set(), add = p => { if (typeof p === 'string') { if (!p.startsWith('#')) used.add(p.split('/')[0]) } else if (p) { p.stops?.forEach(s => add(s[1])); if (p.tint) add(p.tint) } }
   const walk = n => { add(n.f); add(n.st); for (const k of ['f', 'st']) n.a?.[k]?.v.forEach(add); n.c?.forEach(walk); if (n.mask) walk(n.mask) }
   for (const s of Object.values(scenes)) s.nodes.forEach(walk)
-  for (const n of used) if (!colors.day[n]) say('知らない色 ' + n)
+  for (const n of used) if (n !== 'cut' && !colors.day[n]) say('知らない色 ' + n)
   console.log(design, Object.keys(scenes).length, '枚')
 }
 process.exit(bad ? 1 : 0)

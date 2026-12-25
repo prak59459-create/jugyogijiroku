@@ -88,23 +88,15 @@ private struct RecordingNote: View {
     var body: some View {
         let recorder = model.recorder
         if let problem = recorder.problem {
-            box(problem, icon: "exclamationmark.triangle.fill", color: Paper.record)
+            LookAlert(problem, icon: "exclamationmark.triangle.fill", color: "record")
         } else if let warning = recorder.warning {
-            box(warning, icon: "ear", color: Paper.named("orange"))
+            LookAlert(warning, icon: "ear", color: "orange")
         } else {
             Text(recorder.isResting
                 ? "声がしなくなったので、書くのを休んでいます。声がしたら、その少し前から続きを録ります。"
                 : "画面が暗くなっても、録音は続きます。電源ボタンで画面を消すか、ほかのアプリに移ると、その間は録音できません。")
                 .font(.look(.subheadline)).lookFaint()
         }
-    }
-
-    private func box(_ text: String, icon: String, color: Color) -> some View {
-        Label { Text(text) } icon: { LookIcon(icon).foregroundStyle(color) }
-            .font(.look(.headline))
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(color.opacity(0.15), in: .rect(cornerRadius: 14))
     }
 }
 

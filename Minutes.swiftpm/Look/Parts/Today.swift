@@ -205,7 +205,7 @@ public struct LessonTable: View {
     /// 録音のボタン。どのデザインでも、同じ名前で読み上げる。
     @ViewBuilder func recordButton(_ item: LessonItem) -> some View {
         if item.isPlanned {
-            let button = Button { record(item) } label: { LookLabel("録音", icon: "mic.fill") }
+            let button = Button { record(item) } label: { LookLabel("録音", icon: "mic.fill").fixedSize() }
             if item.isNow {
                 button.buttonStyle(.lookMain(Paper.record)).controlSize(.large).disabled(!canRecord)
             } else {
@@ -214,11 +214,11 @@ public struct LessonTable: View {
         }
     }
 
-    func recordLinks(_ item: LessonItem, font: Font, alignment: HorizontalAlignment = .leading) -> some View {
+    func recordLinks(_ item: LessonItem, font: Font, alignment: HorizontalAlignment = .leading, lines: Int = 2) -> some View {
         VStack(alignment: alignment, spacing: 2) {
             ForEach(item.records) { entry in
                 Button { open(entry.id) } label: {
-                    LookLabel(entry.title, icon: entry.icon).font(font).multilineTextAlignment(.leading).lineLimit(2)
+                    LookLabel(entry.title, icon: entry.icon).font(font).multilineTextAlignment(.leading).lineLimit(lines)
                         .padding(.vertical, 6).contentShape(.rect)
                 }
                 .buttonStyle(.plain)

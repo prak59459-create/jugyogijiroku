@@ -39,9 +39,9 @@ struct NoteToday<Badge: View, Notices: View, Lessons: View, Tools: View, Homewor
         VStack(alignment: .leading, spacing: 0) {
             head.frame(height: 122).overlay(alignment: .topTrailing) { NoteStamp(day: frame.day, size: 122).padding(.trailing, 2) }
                 .background(alignment: .bottom) { NoteDoubleRule() }
-            VStack(alignment: .leading, spacing: 18) { frame.notices }.padding(.leading, NoteToday.start).padding(.top, 16)
             frame.lessons.padding(.top, 12)
             VStack(alignment: .leading, spacing: 26) {
+                VStack(alignment: .leading, spacing: 18) { frame.notices }
                 frame.tools
                 memo
                 corner
@@ -145,8 +145,10 @@ private struct NoteLesson: View {
         HStack(spacing: 14) {
             if let icon = item.icon { ArtImage("icon." + icon).frame(width: 46, height: 46).accessibilityHidden(true) }
             name.layoutPriority(1)
-            Spacer(minLength: 4)
-            table.recordLinks(item, font: Look.shared.font(17), alignment: .trailing)
+            if !item.isNow {
+                Spacer(minLength: 4)
+                table.recordLinks(item, font: Look.shared.font(17), alignment: .trailing)
+            }
             if item.hasMinutes { ArtView("stampDone").frame(width: 62, height: 62).accessibilityHidden(true) }
             table.recordButton(item)
         }
@@ -166,13 +168,25 @@ private struct NoteLesson: View {
         .padding(.leading, -36).padding(.trailing, -14)
     }
 
+    private var subject: some View {
+        Text(item.subject).font(Look.shared.font(28, relativeTo: .title2)).foregroundStyle(Paper.ink)
+            .padding(.horizontal, item.isNow ? 0 : 4)
+            .background(alignment: .bottom) {
+                if !item.isNow { Marker(color: item.color.opacity(Look.shared.isNight ? 0.45 : 0.27), delay: delay).frame(height: 15).padding(.horizontal, -5) }
+            }
+    }
+
     private var name: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(item.subject).font(Look.shared.font(28, relativeTo: .title2)).foregroundStyle(Paper.ink)
-                .padding(.horizontal, item.isNow ? 0 : 4)
-                .background(alignment: .bottom) {
-                    if !item.isNow { Marker(color: item.color.opacity(Look.shared.isNight ? 0.45 : 0.27), delay: delay).frame(height: 15).padding(.horizontal, -5) }
+            if item.isNow, !typeSize.isAccessibilitySize {
+                HStack(spacing: 16) {
+                    subject.layoutPriority(1)
+                    Spacer(minLength: 0)
+                    table.recordLinks(item, font: Look.shared.font(17), alignment: .trailing, lines: 1)
                 }
+            } else {
+                subject
+            }
             if let progress = item.progress, let left = item.left {
                 NoteProgress(time: item.time, progress: progress, left: left)
             } else if !place.isEmpty {
@@ -199,7 +213,7 @@ private struct NoteProgress: View {
                 Capsule().fill(Paper.ink).frame(width: here, height: 4).offset(y: place.size.height / 2 - 2)
                 ArtImage("pencil").frame(width: 50, height: 40).offset(x: here - 2, y: place.size.height / 2 - 38)
             }
-            .frame(minWidth: 60, maxWidth: 150).frame(height: 10)
+            .frame(minWidth: 60, maxWidth: 420).frame(height: 10)
             Text("あと\(left)分")
         }
         .font(.look(.subheadline)).monospacedDigit().foregroundStyle(Paper.ink)

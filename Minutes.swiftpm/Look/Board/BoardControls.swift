@@ -26,7 +26,8 @@ struct BoardRow: View {
                 Paper.accent.opacity(0.24).mask { Grain(name: "chalk") }
                     .overlay(alignment: .leading) { Paper.accent.frame(width: 5).mask { Grain(name: "chalk").overlay(Color.black.opacity(0.6)) } }
             }
-            BoardRule(seed: seed).opacity(0.6)
+            // まとまりの最後の行は、角の丸みで線の端が切れるので、どの行も少し内側に引く
+            BoardRule(seed: seed).opacity(0.6).padding(.horizontal, 16)
         }
     }
 }

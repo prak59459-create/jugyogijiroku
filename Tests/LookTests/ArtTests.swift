@@ -179,7 +179,8 @@ struct ArtMotionTests {
     @Test(arguments: ArtTests.designs) @MainActor func matchesStillPictures(_ design: String) throws {
         guard let camera = ArtCamera() else { return }
         let supplies = ArtRoom.supplies(design, "day"), painter = ArtPainter(supplies: supplies)
-        for (name, text) in try #require(ArtBook.all[design]).scenes.sorted(by: { $0.key < $1.key }) {
+        // 切り抜きのある絵は、動かさずに見せる
+        for (name, text) in try #require(ArtBook.all[design]).scenes.sorted(by: { $0.key < $1.key }) where !text.contains("\"cut\"") {
             let art = try ArtMotionTests.frozen(text), space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
             let moving = try camera.shoot(art, supplies, at: 0, scale: 1)
             let context = try #require(CGContext(

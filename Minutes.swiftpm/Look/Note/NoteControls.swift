@@ -24,7 +24,8 @@ struct NoteRow: View {
                     .shadow(color: .black.opacity(0.14), radius: 1.5, y: 1.5)
                     .padding(.vertical, 5)
             }
-            Paper.rule.frame(height: 1.2)
+            // まとまりの最後の行は、角の丸みで線の端が切れるので、どの行も少し内側に引く
+            Paper.rule.frame(height: 1.2).padding(.horizontal, 16)
         }
     }
 }

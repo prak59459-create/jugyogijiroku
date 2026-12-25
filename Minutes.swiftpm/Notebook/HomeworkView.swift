@@ -151,7 +151,7 @@ public struct HomeworkRow: View {
 
     public var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            HomeworkCheck(item: item)
+            HomeworkCheck(item: item).alignmentGuide(.firstTextBaseline) { $0.height / 2 + 6 }
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.text).strikethrough(item.done)
                 WrapLayout(spacing: 12, lineSpacing: 2) {

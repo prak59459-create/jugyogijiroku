@@ -135,7 +135,7 @@ struct Sticky: View {
 /// マスキングテープ。両端は、手でちぎった形。
 struct WashiTape: View {
     enum Pattern: Int {
-        case slant, dots, bars
+        case slant, dots, bars, plain
     }
 
     var color: Color
@@ -164,6 +164,7 @@ struct WashiTape: View {
                         var bars = Path()
                         for x in stride(from: CGFloat(5), to: size.width, by: 12) { bars.addRect(CGRect(x: x, y: 0, width: 5, height: size.height)) }
                         context.fill(bars, with: .color(light))
+                    case .plain: break
                     }
                 }
             }

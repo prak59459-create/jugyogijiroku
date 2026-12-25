@@ -80,6 +80,14 @@ struct ArtPainter {
         let rule: CGPathFillRule = isEvenOdd ? .evenOdd : .winding
         let stops: [Art.Paint.Stop]
         switch paint {
+        case .color("cut"):
+            // 看板の絵のように、下に塗った形を切り抜く
+            context.saveGState()
+            context.setBlendMode(.destinationOut)
+            context.setFillColor(CGColor(gray: 0, alpha: 1))
+            context.addPath(path)
+            context.fillPath(using: rule)
+            return context.restoreGState()
         case .color(let name):
             context.setFillColor(supplies.paint(name))
             context.addPath(path)

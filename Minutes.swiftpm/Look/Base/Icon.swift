@@ -127,7 +127,13 @@ public struct ToolIcon: View {
     }
 
     public var body: some View {
-        Label { Text(title) } icon: { LookIcon(icon).font(.system(size: 19)).frame(width: 28, height: 28) }.labelStyle(.iconOnly)
+        Label { Text(title) } icon: { picture }.labelStyle(.iconOnly)
+    }
+
+    /// 画面の上の道具では、大きさの指定が効かない。画像の元の大きさを、ちょうどよくしておく。
+    private var picture: Image {
+        guard let art = LookIcon.art(icon), let image = ArtShelf.image(art, Look.shared.palette, scale: 3) else { return Image(systemName: icon) }
+        return Image(decorative: image, scale: CGFloat(image.width) / 27).renderingMode(.original)
     }
 }
 

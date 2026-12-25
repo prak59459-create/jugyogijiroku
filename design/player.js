@@ -2,6 +2,7 @@
 // 絵の部品（node）
 //   まとまり: { c:[...], x,y, px,py, r, s|sx,sy, o, clip:"path", mask:node, a:{...}, bind:{...} }
 //   形:       { d:"path", f:色, st:色, w, cap, join, dash, d0,d1（線を引く範囲）, eo, a, bind }
+//   色の代わりに 'cut' と書くと、下に塗った形を切り抜く（動かない絵だけ）
 //   字:       { t:"文字", font:"名前", size, f:色, al:"l|c|r" }
 // 動き a は、名前ごとに { b:始まり, d:長さ, t:[時刻 0…1], v:[値], e:[変わり方], n:回数（0 は、ずっと）, alt:行って戻る }
 export const EASE = {
@@ -103,15 +104,17 @@ export class Player {
     if (n.d) {
       const d = V('d', n.d), p = path2d(d);
       const fill = V('f', n.f), stroke = V('st', n.st);
-      if (fill) { ctx.fillStyle = this.paint(ctx, fill); ctx.fill(p, n.eo ? 'evenodd' : 'nonzero'); }
+      if (fill === 'cut') { ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.fill(p, n.eo ? 'evenodd' : 'nonzero'); ctx.restore(); }
+      else if (fill) { ctx.fillStyle = this.paint(ctx, fill); ctx.fill(p, n.eo ? 'evenodd' : 'nonzero'); }
       if (stroke) {
         const d0 = V('d0', n.d0 ?? 0), d1 = V('d1', n.d1 ?? 1);
         if (d1 > d0) {
-          ctx.strokeStyle = this.paint(ctx, stroke); ctx.lineWidth = V('w', n.w ?? 1);
+          const mode = ctx.globalCompositeOperation; if (stroke === 'cut') ctx.globalCompositeOperation = 'destination-out';
+          ctx.strokeStyle = stroke === 'cut' ? '#000' : this.paint(ctx, stroke); ctx.lineWidth = V('w', n.w ?? 1);
           ctx.lineCap = n.cap === 'b' ? 'butt' : n.cap === 's' ? 'square' : 'round'; ctx.lineJoin = n.join === 'm' ? 'miter' : n.join === 'b' ? 'bevel' : 'round';
           if (d0 > 0 || d1 < 1) { const l = lengthOf(d); ctx.setLineDash([Math.max((d1 - d0) * l, 0.01), l * 2]); ctx.lineDashOffset = -d0 * l; }
           else if (n.dash) { ctx.setLineDash(n.dash); ctx.lineDashOffset = V('dp', n.dp ?? 0); }
-          ctx.stroke(p); ctx.setLineDash([]);
+          ctx.stroke(p); ctx.setLineDash([]); ctx.globalCompositeOperation = mode;
         }
       }
     }
