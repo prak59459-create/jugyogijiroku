@@ -1,4 +1,4 @@
-# デザインを作っている間だけ使う。絵と動きを、本物の描き方で画像にする。
+# デザインを作っている間だけ使う。絵と動きと画面を、本物の描き方で画像にする。
 name: デザインの試し見
 on:
   push:
@@ -14,10 +14,27 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - run: swift build --build-tests 2>&1 | tail -40
+      # 着せかえの部分だけを組み立てる
+      - run: |
+          mkdir lab && cd lab
+          ln -s ../Minutes.swiftpm/Look Look && ln -s ../Tests/LookTests LookTests
+          cat > Package.swift <<'END'
+          // swift-tools-version: 6.0
+          import PackageDescription
+          let settings: [SwiftSetting] = [.enableUpcomingFeature("MemberImportVisibility")]
+          let package = Package(
+              name: "Lab", defaultLocalization: "ja", platforms: [.macOS("26.0")],
+              targets: [
+                  .target(name: "MinutesLook", path: "Look", swiftSettings: settings),
+                  .testTarget(name: "LookTests", dependencies: ["MinutesLook"], path: "LookTests"),
+              ],
+              swiftLanguageModes: [.v5])
+          END
+          set -o pipefail
+          swift build --build-tests 2>&1 | grep -vE "^\[[0-9]+/[0-9]+\]" | tail -80
       - run: |
           export ART_OUT="$PWD/art" ART_SHOTS="$(cat design/shots.txt)" ART_PAGES="$(cat design/pages.txt)"
-          swift test --filter LookTests 2>&1 | tail -60
+          cd lab && swift test --skip-build 2>&1 | tail -60
       - uses: actions/upload-artifact@v5
         if: always()
         with:
