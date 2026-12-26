@@ -209,7 +209,9 @@ struct BonsaiWriterTests {
     }
 
     @Test(.timeLimit(.minutes(20))) func writesMinutes() async throws {
-        let output = try await write(.init(for: .bonsai))
+        var options = LocalWriter.Options(for: .bonsai)
+        options.seed = 1
+        let output = try await write(options)
         print(output.text)
         print("議事録: 書き始めるまで \(Int(output.wait))秒、1 秒に \((output.speed * 10).rounded() / 10) 文字")
         let result = try MinutesText.parse(output.text, headings: light.headings, subject: "理科"), body = light.body(of: result)
@@ -257,6 +259,7 @@ struct LocalWriterTests {
     @Test(.timeLimit(.minutes(20))) func writesMinutes() async throws {
         var options = LocalWriter.Options(for: .lfm3)
         options.thinkingTokens = 300
+        options.seed = 1
         options.isFinished = { MinutesText.isStartingOver($0) }
         let light = LightLesson(), prompt = PromptBuilder.build(light.source, for: .lfm3)
         let start = Date(), log = Log<GenerationProgress>()

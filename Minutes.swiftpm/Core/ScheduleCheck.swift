@@ -47,6 +47,8 @@ public enum ScheduleCheck {
                 homework.append(line)
                 continue
             }
+            // 小さいモデルは、前の宿題を集める日を、別の宿題として書くことがある
+            if let last = written.last, HomeworkExtractor.isOnlyDeadline(item.text), item.due == nil || item.due == last.due { continue }
             let source = notice(about: item, in: notices)
             let isExam = source.map { $0.isExam && !$0.asks } ?? (item.text.contains(#/^.{0,8}(?:テスト|試験)/#) && !isRequest(item.text))
             if isExam {

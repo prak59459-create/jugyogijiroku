@@ -177,6 +177,7 @@ final class Screens: ScreenTest {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["DARK"] != nil)
         waitFor(app.buttons["光の性質"])
         photo("today-dark")
+        XCTAssertLessThan(brightness("夜"), 110, "iPad が夜の時に開いても、夜の色にならない")
         scroll(to: app.buttons["光の性質"])
         app.buttons["光の性質"].tap()
         waitFor(app.staticTexts["質疑応答"])

@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import MinutesNotebook
 import PhotosUI
@@ -8,87 +9,103 @@ import UniformTypeIdentifiers
 /// 最初の画面。今日の時間割から録音を始める。
 struct TodayView: View {
     @Environment(AppModel.self) private var model
-    @State private var width: CGFloat = 0
     /// 議事録に書かれたテストの日
     @State private var exams: [ExamDates.Exam] = []
 
     var body: some View {
         @Bindable var model = model
         NavigationStack {
-            TimelineView(.everyMinute) { context in
-                let today = Day(context.date)
-                let layout = width > 900
-                    ? AnyLayout(HStackLayout(alignment: .top, spacing: 24)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 24))
-                ScrollView {
-                    layout {
-                        VStack(spacing: 16) {
-                            Notices(now: context.date, exams: exams)
-                            TodayTimetable(now: context.date)
-                        }
-                        NearHomework(today: today)
-                    }
-                    .padding(24)
+            SizeReader { size in TimelineView(.everyMinute) { context in page(context.date, size) } }
+                .onBackdrop()
+                .task(id: model.library.minutes) {
+                    let found = await model.index.exams(in: Array(model.library.minutes.values))
+                    if !Task.isCancelled { exams = found }
                 }
-                .navigationTitle(today.label)
-            }
-            .toolbar { StreakButton() }
-            .background(Paper.page)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .task(id: model.library.minutes) {
-                let found = await model.index.exams(in: Array(model.library.minutes.values))
-                if !Task.isCancelled { exams = found }
-            }
-            // ボイスメモなどを横に並べて、録音をここへ運んでも取り込める
-            .dropDestination(for: PickedFile.self, isEnabled: !model.recorder.isActive) { files, _ in model.readImports(files) }
+                // ボイスメモなどを横に並べて、録音をここへ運んでも取り込める
+                .dropDestination(for: PickedFile.self, isEnabled: !model.recorder.isActive) { files, _ in model.readImports(files) }
         }
         .sheet(isPresented: $model.isImporting, onDismiss: model.discardImports) { ImportView() }
     }
+
+    private func page(_ now: Date, _ size: CGSize) -> some View {
+        let today = Day(now)
+        return TodayFrame(day: day(now), size: size) {
+            StreakButton()
+        } notices: {
+            Notices(now: now, exams: exams)
+        } lessons: {
+            TodayLessons(now: now)
+        } tools: {
+            TodayTools(now: now)
+        } homework: {
+            NearHomework(today: today)
+        }
+        // 日付は、デザインごとの形で画面の中に書く
+        .navigationTitle(today.label)
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func day(_ now: Date) -> TodayDay {
+        let today = Day(now), minutes = Timetable.minutes(of: now), slots = model.settings.timetable.slots(on: today)
+        let names: [String] = ["日", "月", "火", "水", "木", "金", "土"]
+        return TodayDay(
+            month: today.month, day: today.day, weekday: names[(today.weekday - 1) % 7], label: today.label,
+            left: slots.filter { $0.period.end > minutes }.count, count: slots.count, minutes: minutes)
+    }
 }
 
-private struct TodayTimetable: View {
+private struct TodayLessons: View {
     var now: Date
     @Environment(AppModel.self) private var model
-    @ScaledMetric(relativeTo: .title2) private var numberWidth: CGFloat = 44
 
     var body: some View {
-        let today = Day(now)
-        let timetable = model.settings.timetable
-        let slots = timetable.slots(on: today)
-        let current = timetable.period(at: now)?.number
+        let today = Day(now), timetable = model.settings.timetable, slots = timetable.slots(on: today)
         let entries = model.entries.filter { $0.date == today }
         // 時間割と違う科目や、時間外に録音したもの
-        let others = entries.filter { entry in !slots.contains { slot in TodayTimetable.isSame(entry, slot) } }
-        VStack(spacing: 0) {
-            if slots.isEmpty {
-                Text(emptyText(timetable, today)).foregroundStyle(.secondary).padding(24)
-                if timetable.isEmpty {
-                    Button("時間割を登録する") { model.screen = .settings }.padding(.bottom, 24)
-                }
+        let others = entries.filter { entry in !slots.contains { slot in TodayLessons.isSame(entry, slot) } }
+        if slots.isEmpty {
+            LookNoLessons(emptyText(timetable, today)) {
+                if timetable.isEmpty { Button("時間割を登録する") { model.screen = .settings }.buttonStyle(.lookMain) }
             }
-            ForEach(slots) { slot in
-                SlotRow(slot: slot, isCurrent: slot.id == current, entries: entries.filter { TodayTimetable.isSame($0, slot) })
-                Divider()
-            }
-            ForEach(others) { entry in
-                row(entry)
-                Divider()
-            }
-            Menu("ほかの授業を録音する", systemImage: "mic.badge.plus") {
-                ForEach(model.settings.subjects, id: \.self) { subject in
-                    Button(subject) { model.record(subject: subject, period: current) }
-                }
-            }
-            .padding(16)
-            .disabled(model.recorder.isActive)
-            Divider()
-            ImportButton()
         }
-        .frame(maxWidth: .infinity)
-        .background(Paper.card, in: .rect(cornerRadius: 14))
+        if !slots.isEmpty || !others.isEmpty {
+            let items: [LessonItem] = slots.map { slot in planned(slot, entries.filter { TodayLessons.isSame($0, slot) }) } + others.map { extra($0) }
+            LessonTable(items: items, canRecord: !model.recorder.isActive) { item in
+                model.record(subject: item.subject, period: item.number)
+            } open: { id in
+                model.open(id)
+            }
+        }
     }
 
     private static func isSame(_ entry: AppModel.Entry, _ slot: Timetable.Slot) -> Bool {
         entry.period == slot.id && entry.subject == slot.subject
+    }
+
+    private func planned(_ slot: Timetable.Slot, _ entries: [AppModel.Entry]) -> LessonItem {
+        let minutes = Timetable.minutes(of: now), start = slot.period.start, end = slot.period.end
+        let isNow = model.settings.timetable.period(at: now)?.number == slot.id
+        let ratio = Double(minutes - start) / Double(max(end - start, 1))
+        let places: [String] = [slot.teacher, slot.room]
+        return LessonItem(
+            id: "slot-\(slot.id)", number: slot.period.number, subject: slot.subject,
+            icon: SubjectLabel.icon(of: slot.subject, in: model.settings.templates), color: SubjectLabel.color(of: slot.subject, in: model.settings.templates),
+            time: slot.period.label, start: start, end: end, place: places.filter { !$0.isEmpty }.joined(separator: "　"),
+            progress: isNow ? min(max(ratio, 0), 1) : nil, left: isNow ? max(end - minutes, 0) : nil,
+            isOver: end <= minutes, hasMinutes: entries.contains { !$0.title.isEmpty }, records: entries.map { record($0) })
+    }
+
+    private func extra(_ entry: AppModel.Entry) -> LessonItem {
+        LessonItem(
+            id: entry.id, number: entry.period, subject: entry.subject,
+            icon: SubjectLabel.icon(of: entry.subject, in: model.settings.templates), color: SubjectLabel.color(of: entry.subject, in: model.settings.templates),
+            time: "", place: "", isOver: true, hasMinutes: !entry.title.isEmpty, isPlanned: false, records: [record(entry)])
+    }
+
+    /// 議事録を開くボタン。まだなければ状況を出す。
+    private func record(_ entry: AppModel.Entry) -> LessonItem.Record {
+        let icon = model.isShut(entry.id) ? "lock.fill" : entry.title.isEmpty ? "waveform" : "doc.text"
+        return LessonItem.Record(id: entry.id, title: entry.title.isEmpty ? model.status(of: entry.id) ?? "録音" : entry.title, icon: icon)
     }
 
     private func emptyText(_ timetable: Timetable, _ today: Day) -> String {
@@ -96,80 +113,31 @@ private struct TodayTimetable: View {
         guard let holiday = timetable.holiday(on: today) else { return "今日の授業はありません。" }
         return "今日は\(holiday)です。"
     }
-
-    private func row(_ entry: AppModel.Entry) -> some View {
-        let number: String = entry.period.map { String($0) } ?? "–"
-        return HStack(spacing: 16) {
-            Text(number).font(.title2.bold()).frame(width: numberWidth)
-            VStack(alignment: .leading, spacing: 6) {
-                SubjectLabel(subject: entry.subject).font(.title3.bold())
-                EntryLink(entry: entry)
-            }
-            Spacer()
-        }
-        .padding(16)
-    }
 }
 
-private struct SlotRow: View {
-    var slot: Timetable.Slot
-    var isCurrent: Bool
-    var entries: [AppModel.Entry]
-    @Environment(AppModel.self) private var model
-    @ScaledMetric(relativeTo: .title2) private var numberWidth: CGFloat = 44
-
-    var body: some View {
-        let color: Color = isCurrent ? Color.red.opacity(0.06) : Color.clear
-        HStack(spacing: 16) {
-            Text(String(slot.period.number)).font(.title2.bold()).frame(width: numberWidth).accessibilityLabel("\(slot.period.number)時間目")
-            VStack(alignment: .leading, spacing: 6) {
-                SubjectLabel(subject: slot.subject).font(.title3.bold())
-                Text(place).font(.subheadline).foregroundStyle(.secondary)
-                ForEach(entries) { EntryLink(entry: $0) }
-            }
-            Spacer()
-            recordButton.disabled(model.recorder.isActive)
-        }
-        .padding(16)
-        .background(color)
-    }
-
-    private var place: String {
-        let parts: [String] = [slot.period.label, slot.teacher, slot.room]
-        return parts.filter { !$0.isEmpty }.joined(separator: "　")
-    }
-
-    @ViewBuilder private var recordButton: some View {
-        let button = Button("録音", systemImage: "mic.fill") { model.record(subject: slot.subject, period: slot.period.number) }
-        if isCurrent {
-            button.buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
-        } else {
-            button.buttonStyle(.bordered)
-        }
-    }
-}
-
-/// 画面を消して録れる「ボイスメモ」の録音や、授業の動画を取り込む
-private struct ImportButton: View {
+/// 時間割にない授業の録音と、画面を消して録れる「ボイスメモ」の録音や、授業の動画の取り込み
+private struct TodayTools: View {
+    var now: Date
     @Environment(AppModel.self) private var model
     @State private var isPicking = false
     @State private var videos: [PhotosPickerItem] = []
 
     var body: some View {
-        VStack(spacing: 10) {
-            Button("ボイスメモの録音を取り込む", systemImage: "square.and.arrow.down") { isPicking = true }
-                .buttonStyle(.borderedProminent)
-            PhotosPicker(selection: $videos, maxSelectionCount: 6, matching: .videos) {
-                Label("「写真」の動画から取り込む", systemImage: "video")
+        VStack(alignment: .leading, spacing: 12) {
+            WrapLayout(spacing: 10) {
+                others
+                Button { isPicking = true } label: { LookLabel("ボイスメモの録音を取り込む", icon: "square.and.arrow.down") }
+                PhotosPicker(selection: $videos, maxSelectionCount: 6, matching: .videos) {
+                    LookLabel("「写真」の動画から取り込む", icon: "video")
+                }
+                Button("取り込みを 1 回のタップにする方法") { model.show(.shortcut) }
+                PackageImportButton()
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.look)
             Text("画面を消して録る時は、ボイスメモを使います。授業の後に、共有 >「ファイル」に保存 をしてから取り込みます。")
-                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.look(.footnote)).lookFaint()
                 .fixedSize(horizontal: false, vertical: true)
-            Button("取り込みを 1 回のタップにする方法") { model.show(.shortcut) }.buttonStyle(.bordered)
-            PackageImportButton()
         }
-        .padding(16)
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.audio, .movie], allowsMultipleSelection: true) { result in
             model.attempt { try model.readImports(result.get()) }
         }
@@ -179,22 +147,17 @@ private struct ImportButton: View {
             videos = []
         }
     }
-}
 
-/// 議事録を開くボタン。まだなければ状況を出す。
-private struct EntryLink: View {
-    var entry: AppModel.Entry
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Button { model.open(entry.id) } label: {
-            let icon = model.isShut(entry.id) ? "lock.fill" : entry.title.isEmpty ? "waveform" : "doc.text"
-            Label(entry.title.isEmpty ? model.status(of: entry.id) ?? "録音" : entry.title, systemImage: icon)
-                .multilineTextAlignment(.leading)
-                .padding(.vertical, 6).contentShape(.rect)
+    private var others: some View {
+        Menu {
+            ForEach(model.settings.subjects, id: \.self) { subject in
+                Button(subject) { model.record(subject: subject, period: model.settings.timetable.period(at: now)?.number) }
+            }
+        } label: {
+            LookLabel("ほかの授業を録音する", icon: "mic.badge.plus")
         }
-        .padding(.vertical, -6)
-        .font(.subheadline)
+        .menuStyle(.button)
+        .disabled(model.recorder.isActive)
     }
 }
 
@@ -205,10 +168,10 @@ private struct PartsNotice: View {
     var body: some View {
         if let problem = model.parts.problem {
             Notice(icon: "exclamationmark.triangle", title: "キーボードの辞書などを受け取れていません", message: problem) {
-                Button("もう一度") { model.parts.fetch() }.buttonStyle(.bordered)
+                Button("もう一度") { model.parts.fetch() }.buttonStyle(.look)
             }
         } else if model.parts.isFetching {
-            Notice(icon: "arrow.down.circle", title: "キーボードの辞書などを受け取っています", message: "初めて開いた時だけです（42 MB）。終わると、漢字に変換できます。") {
+            Notice(icon: "arrow.down.circle", title: "キーボードの辞書などを受け取っています", message: "初めて開いた時だけです（53 MB）。終わると、漢字に変換できます。") {
                 ProgressView()
             }
         }
@@ -226,14 +189,14 @@ private struct Notices: View {
         BackupNotice()
         if isWeekEnd, !model.hasWeekSummary() {
             Notice(icon: "calendar.badge.checkmark", title: "今週のまとめを作れます", message: "今週の議事録を、科目ごとに短くまとめます。") {
-                Button("作る") { makesWeek = true }.buttonStyle(.borderedProminent)
+                Button("作る") { makesWeek = true }.buttonStyle(.lookMain)
             }
             .sheet(isPresented: $makesWeek) { DigestSheet(kind: .week) }
         }
         if let lesson = model.resumable {
             Notice(icon: "exclamationmark.arrow.circlepath", title: "\(lesson.subject)の録音が途中で止まりました", message: "そこまでの音声は残っています。") {
-                Button("続きから録音する") { model.start(lesson) }.buttonStyle(.borderedProminent).tint(.red)
-                Button("ここまでで終える") { model.finish(lesson) }.buttonStyle(.bordered)
+                Button("続きから録音する") { model.start(lesson) }.buttonStyle(.lookMain(Paper.record))
+                Button("ここまでで終える") { model.finish(lesson) }.buttonStyle(.look)
             }
         }
         CollectorNotice()
@@ -242,21 +205,21 @@ private struct Notices: View {
         PlanningNotice(now: now, exams: exams)
         if let slot = model.bell.waiting {
             Notice(icon: "bell", title: "\(Timetable.time(slot.period.start)) に、\(slot.subject)の録音を自動で始めます", message: "この画面を開いたままにしてください。触らないと暗くなります。") {
-                Button("今回はしない") { model.bell.skip() }.buttonStyle(.bordered)
+                Button("今回はしない") { model.bell.skip() }.buttonStyle(.look)
             }
         }
         ForEach(model.deleteRequests) { minutes in
             Notice(icon: "trash", title: "AI が「\(model.title(of: minutes))」を消そうとしています", message: "\(minutes.date.label) \(minutes.subject)") {
-                Button("消してよい", role: .destructive) { Task { await model.decideDelete(minutes, approve: true) } }.buttonStyle(.bordered)
-                Button("残す") { Task { await model.decideDelete(minutes, approve: false) } }.buttonStyle(.borderedProminent)
+                Button("消してよい", role: .destructive) { Task { await model.decideDelete(minutes, approve: true) } }.buttonStyle(.look)
+                Button("残す") { Task { await model.decideDelete(minutes, approve: false) } }.buttonStyle(.lookMain)
             }
         }
         if let activity = model.processor.activity {
             Notice(icon: "sparkles", title: model.lessons.lessons[activity.lessonID].map { "\($0.date.label) \($0.subject)" } ?? "処理中", message: "この間はアプリを開いたままにしてください。") {
                 ActivityLabel(activity: activity)
                 Spacer()
-                Button("途中を見る") { model.open(activity.lessonID) }.buttonStyle(.bordered)
-                Button("中止") { model.processor.cancel() }.buttonStyle(.bordered)
+                Button("途中を見る") { model.open(activity.lessonID) }.buttonStyle(.look)
+                Button("中止") { model.processor.cancel() }.buttonStyle(.look)
             }
         }
         TiredNotice()
@@ -277,7 +240,7 @@ private struct Notices: View {
         }
         if let problem = model.syncProblem {
             Notice(icon: "arrow.triangle.2.circlepath", title: "同期できていません", message: problem) {
-                Button("もう一度") { model.scheduleSync(after: .zero) }.buttonStyle(.bordered)
+                Button("もう一度") { model.scheduleSync(after: .zero) }.buttonStyle(.look)
             }
         }
     }
@@ -299,7 +262,7 @@ private struct BriefingNotice: View {
     var body: some View {
         if let slot = upcoming, let previous = previous(slot.subject, before: Day(now)) {
             Notice(icon: "clock.arrow.circlepath", title: "\(slot.subject)の前回（\(previous.date.label)）の要点", message: points(previous)) {
-                Button("前回の議事録を開く") { model.open(previous.id) }.buttonStyle(.bordered)
+                Button("前回の議事録を開く") { model.open(previous.id) }.buttonStyle(.look)
             }
         }
     }
@@ -343,7 +306,7 @@ private struct PlanningNotice: View {
                 let days = today.days(until: exam.day)
                 return "・\(exam.subject): \(days == 0 ? "今日" : "あと\(days)日")（\(exam.day.label)）"
             }.joined(separator: "\n")) {
-                Button("テスト対策を開く") { model.screen = .study }.buttonStyle(.bordered)
+                Button("テスト対策を開く") { model.screen = .study }.buttonStyle(.look)
             }
         }
     }
@@ -357,12 +320,12 @@ private struct StudyNotice: View {
         let today = Day(), due = model.cardsForToday(today).count
         ForEach(model.study.data.plans.filter { plan in plan.steps.contains { $0.day == today && !$0.done } }) { plan in
             Notice(icon: "calendar.badge.clock", title: "今日の勉強: \(plan.subject)（テストまであと\(today.days(until: plan.exam))日）", message: titles(plan, today)) {
-                Button("勉強を開く") { model.screen = .study }.buttonStyle(.bordered)
+                Button("勉強を開く") { model.screen = .study }.buttonStyle(.look)
             }
         }
         if due >= 10 {
             Notice(icon: "rectangle.stack", title: "復習するカードが\(due)枚あります") {
-                Button("勉強を開く") { model.screen = .study }.buttonStyle(.bordered)
+                Button("勉強を開く") { model.screen = .study }.buttonStyle(.look)
             }
         }
     }
@@ -381,19 +344,19 @@ private struct CollectorNotice: View {
         let collector: Collector = model.collector
         if !collector.added.isEmpty {
             Notice(icon: "tray.and.arrow.down", title: "録音を取り込みました", message: collector.added.map(name).joined(separator: "、")) {
-                if let lesson = collector.added.last { Button("開く") { model.open(lesson.id) }.buttonStyle(.borderedProminent) }
-                Button("閉じる") { collector.dismiss() }.buttonStyle(.bordered)
+                if let lesson = collector.added.last { Button("開く") { model.open(lesson.id) }.buttonStyle(.lookMain) }
+                Button("閉じる") { collector.dismiss() }.buttonStyle(.look)
             }
         }
         if !collector.unsure.isEmpty {
             Notice(icon: "questionmark.folder", title: "どの授業か分からない録音があります", message: collector.unsure.map(\.name).joined(separator: "、")) {
-                Button("授業を選ぶ") { model.readImports(collector.unsure) }.buttonStyle(.borderedProminent)
-                Button("後で") { collector.postpone() }.buttonStyle(.bordered)
+                Button("授業を選ぶ") { model.readImports(collector.unsure) }.buttonStyle(.lookMain)
+                Button("後で") { collector.postpone() }.buttonStyle(.look)
             }
         }
         if let problem = collector.problem {
             Notice(icon: "exclamationmark.triangle", title: "取り込めない録音があります", message: problem) {
-                Button("閉じる") { collector.dismiss() }.buttonStyle(.bordered)
+                Button("閉じる") { collector.dismiss() }.buttonStyle(.look)
             }
         }
     }
@@ -409,8 +372,8 @@ private struct TiredNotice: View {
         let tired = model.models.filter(model.isTired)
         if !tired.isEmpty {
             Notice(icon: "tortoise", title: "軽いやり方に変えました", message: message(tired)) {
-                StepButton(step: .forgive).buttonStyle(.bordered)
-                Button("記録を見る") { model.show(.device) }.buttonStyle(.bordered)
+                StepButton(step: .forgive).buttonStyle(.look)
+                Button("記録を見る") { model.show(.device) }.buttonStyle(.look)
             }
         }
     }
@@ -436,12 +399,12 @@ private struct BackupNotice: View {
                 icon: "folder.badge.plus", title: "データの保存先を選んでください",
                 message: "アプリを消しても残るように、「ファイル」にも自動で保存します。「このiPad内」を選んで「開く」を押してください。前に保存したものがあれば、元に戻ります。"
             ) {
-                FolderButton(title: "保存先を選ぶ").buttonStyle(.borderedProminent)
+                FolderButton(title: "保存先を選ぶ").buttonStyle(.lookMain)
             }
         } else if case .failed(let reason) = model.backup.state {
             Notice(icon: "exclamationmark.triangle", title: "「ファイル」に保存できていません", message: reason) {
-                Button("もう一度") { model.backup.saveNow() }.buttonStyle(.borderedProminent)
-                FolderButton(title: "保存先を選び直す").buttonStyle(.bordered)
+                Button("もう一度") { model.backup.saveNow() }.buttonStyle(.lookMain)
+                FolderButton(title: "保存先を選び直す").buttonStyle(.look)
             }
         }
     }
@@ -455,13 +418,11 @@ private struct NearHomework: View {
         let items = model.library.homework.values
             .filter { !$0.done && ($0.due.map { today.days(until: $0) <= 7 } ?? true) }
             .sorted { ($0.due?.description ?? "9999", $0.id) < ($1.due?.description ?? "9999", $1.id) }
-        VStack(alignment: .leading, spacing: 12) {
-            Text("近い宿題").font(.headline)
-            if items.isEmpty { Text("ありません").foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: 14) {
+            LookTitle("近い宿題")
+            if items.isEmpty { Text("ありません").lookFaint() }
             ForEach(items) { HomeworkRow(item: $0, today: today) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(Paper.card, in: .rect(cornerRadius: 14))
     }
 }

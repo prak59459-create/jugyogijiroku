@@ -1,8 +1,8 @@
 #!/bin/bash
 # シミュレーターにアプリを入れ、画面を操作して確かめる。画面の写真は screens に残る。
-# 時間がかかるので 4 つに分けてあり、CI では別々の Mac で同時に動かす。
+# 時間がかかるので 5 つに分けてあり、CI では別々の Mac で同時に動かす。
 #
-# usage: UDID=シミュレーター Tests/ci/screens.sh ビルドしたアプリ main|access|keyboard|backup
+# usage: UDID=シミュレーター Tests/ci/screens.sh ビルドしたアプリ main|look|access|keyboard|backup
 set -euo pipefail
 app=$1
 part=$2
@@ -90,6 +90,19 @@ watch_trouble() {
   if grep -q "idle notification not received" screens.log; then pkill -x xcodebuild; fi
 }
 
+# 試験が screens に dark か light のファイルを置いたら、iPad の昼と夜を切り替える。
+# シミュレータでは、試験の中からは切り替えられない。
+follow_tone() {
+  while sleep 1; do
+    for tone in dark light; do
+      if [ -f "screens/$tone" ]; then
+        xcrun simctl ui "$UDID" appearance $tone
+        rm "screens/$tone"
+      fi
+    done
+  done
+}
+
 xcrun simctl bootstatus "$UDID"
 install
 python3 Tests/demo.py "$(data)"
@@ -119,6 +132,13 @@ case $part in
     screens test -only-testing:Screens/Screens || failed=1
     xcrun simctl ui "$UDID" appearance dark
     TEST_RUNNER_DARK=1 screens test-without-building -only-testing:Screens/Screens/testDarkMode || failed=1
+    ;;
+  look)
+    follow_tone &
+    follower=$!
+    # DESIGNS に「board ink」のように書くと、そのデザインだけを確かめる
+    TEST_RUNNER_DESIGNS="${DESIGNS:-}" screens test -only-testing:Screens/LookScreens || failed=1
+    kill $follower
     ;;
   access)
     # 画面の動きと透け方を減らす設定にして使う人もいる。この設定でも困らないことを、あわせて確かめる。

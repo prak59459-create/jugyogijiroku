@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -14,18 +15,16 @@ struct EmphasisList: View {
                 ForEach(items, id: \.self) { item in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         TimeButton(time: item.time) { model.play(id, from: item.time) }
-                        Text(item.kind == .exam ? "テスト" : "大事").font(.caption.bold()).foregroundStyle(.white)
-                            .padding(.horizontal, 8).padding(.vertical, 2)
-                            .background(item.kind == .exam ? Mark.Kind.exam.color : Mark.Kind.important.color, in: .capsule)
-                        Text(item.text).font(.subheadline)
+                        LookTag(item.kind == .exam ? "テスト" : "大事", color: item.kind == .exam ? "exam" : "important")
+                        Text(item.text).font(.look(.subheadline))
                     }
                 }
             }
             .padding(.top, 8)
         } label: {
-            Label("先生が強調した所（\(items.count)）", systemImage: "exclamationmark.bubble")
+            LookLabel("先生が強調した所（\(items.count)）", icon: "exclamationmark.bubble")
         }
-        .tint(Color.secondary)
+        .tint(Paper.faint)
         .padding(.vertical, 8)
     }
 }
@@ -50,10 +49,10 @@ struct RewriteSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("どう直すか") {
+            LookForm {
+                LookSection("どう直すか") {
                     ForEach(Self.choices, id: \.self) { choice in
-                        let color: Color = request == choice ? Color.accentColor : Paper.ink
+                        let color: Color = request == choice ? Paper.accent : Paper.ink
                         Button(choice) { request = choice }.foregroundStyle(color)
                     }
                     TextField("自分で頼む（例: 図の説明を足して）", text: $request, axis: .vertical)
@@ -61,10 +60,10 @@ struct RewriteSheet: View {
                 Section {
                     EnginePicker(engine: $engine)
                     if isWorking { Working(label: "書き直しています") }
-                    if let problem { Text(problem).foregroundStyle(.red) }
+                    if let problem { Text(problem).foregroundStyle(Paper.record) }
                     if before != nil {
-                        Label("書き直しました。", systemImage: "checkmark.circle").foregroundStyle(.green)
-                        Button("元に戻す", systemImage: "arrow.uturn.backward") { restore() }
+                        LookLabel("書き直しました。", icon: "checkmark.circle").foregroundStyle(Paper.named("green"))
+                        IconButton("元に戻す", icon: "arrow.uturn.backward") { restore() }
                     }
                 }
             }
@@ -116,13 +115,13 @@ struct SourcesSheet: View {
     var body: some View {
         let sources = SourceFinder.sources(for: line, in: utterances, limit: 4)
         NavigationStack {
-            List {
-                Section("議事録の行") { Text(NoteLine(line).plain) }
-                Section("元の発言") {
-                    if sources.isEmpty { Text("授業の中に、同じ言葉が見つかりませんでした。").foregroundStyle(.secondary) }
+            LookList {
+                LookSection("議事録の行") { Text(NoteLine(line).plain) }
+                LookSection("元の発言") {
+                    if sources.isEmpty { Text("授業の中に、同じ言葉が見つかりませんでした。").lookFaint() }
                     ForEach(sources) { utterance in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Button(Clock.text(utterance.start), systemImage: "play.circle") { model.play(id, from: utterance.start) }
+                            IconButton(Clock.text(utterance.start), icon: "play.circle") { model.play(id, from: utterance.start) }
                                 .monospacedDigit().buttonStyle(.borderless)
                             Text(utterance.text)
                         }
@@ -152,7 +151,7 @@ struct CompareMinutes: View {
                 }
                 .padding(20)
             }
-            .background(Paper.page)
+            .onBackdrop()
             .navigationTitle("書き比べ")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -175,13 +174,13 @@ struct CompareMinutes: View {
 
     private func column(_ label: String, title: String, body: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
-            Text(title).font(.title3.bold())
-            Text(body).font(.callout).textSelection(.enabled)
+            Text(label).font(.look(.caption)).lookFaint()
+            Text(title).font(.look(.title3).bold())
+            Text(body).font(.look(.callout)).textSelection(.enabled)
         }
         .frame(minWidth: 300, maxWidth: .infinity, alignment: .topLeading)
-        .padding(16)
-        .background(Paper.card, in: .rect(cornerRadius: 14))
+        .padding(20)
+        .lookCard(seed: label.count)
     }
 }
 
@@ -235,13 +234,13 @@ public struct DigestSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 if kind == .unit {
                     Section {
                         TextField("単元の名前（例: 光の性質）", text: $unit)
                         SubjectPicker(subject: $subject)
                     }
-                    Section("まとめる授業（\(chosen.count)）") {
+                    LookSection("まとめる授業（\(chosen.count)）") {
                         ForEach(candidates) { minutes in
                             Toggle(isOn: isChosen(minutes.id)) {
                                 Text(minutes.title)
@@ -257,7 +256,7 @@ public struct DigestSheet: View {
                 Section {
                     EnginePicker(engine: $engine)
                     if isWorking { Working(label: "まとめています") }
-                    if let problem { Text(problem).foregroundStyle(.red) }
+                    if let problem { Text(problem).foregroundStyle(Paper.record) }
                 }
             }
             .navigationTitle(title)
@@ -325,7 +324,7 @@ public struct EmphasisPage: View {
     @State private var subject = ""
 
     public var body: some View {
-        List {
+        LookList {
             ForEach(shown) { group in
                 Section {
                     ForEach(group.items, id: \.self) { item in row(item, in: group.lesson.id) }
@@ -338,7 +337,7 @@ public struct EmphasisPage: View {
             if isReading {
                 ProgressView()
             } else if found.isEmpty {
-                ContentUnavailableView("まだありません", systemImage: "exclamationmark.bubble", description: Text("先生が「テストに出す」「大事」と言った所や、録音中に「テスト」の印を付けた所が、ここに集まります。"))
+                LookEmpty("まだありません", systemImage: "exclamationmark.bubble", description: Text("先生が「テストに出す」「大事」と言った所や、録音中に「テスト」の印を付けた所が、ここに集まります。"))
             }
         }
         .navigationTitle("テストに出る所")
@@ -360,9 +359,9 @@ public struct EmphasisPage: View {
 
     private func row(_ item: Emphasis, in id: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Button(Clock.text(item.time), systemImage: "play.circle") { model.play(id, from: item.time) }
+            IconButton(Clock.text(item.time), icon: "play.circle") { model.play(id, from: item.time) }
                 .monospacedDigit().buttonStyle(.borderless)
-            if item.kind == .exam { Text("テスト").font(.caption.bold()).foregroundStyle(Mark.Kind.exam.color) }
+            if item.kind == .exam { LookTag("テスト", color: "exam") }
             Text(item.text)
         }
     }
@@ -389,26 +388,26 @@ public struct WritingSettings: View {
 
     public var body: some View {
         @Bindable var model = model
-        Form {
+        LookForm {
             Section {
                 Picker("長さ", selection: $model.settings.minutesLength) {
                     ForEach(MinutesLength.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
             } footer: {
-                Text("授業ごとにも、議事録の「その他」から変えられます。")
+                Text("授業ごとにも、議事録の「その他」から変えられます。").lookFoot()
             }
             Section {
                 TextField("例: 図や表を多めに。英語の授業では英文も書いて。", text: $model.settings.minutesRequest, axis: .vertical).lineLimit(2...6)
             } header: {
-                Text("AI への頼み方")
+                LookCaption("AI への頼み方")
             } footer: {
-                Text("どの科目の議事録にも伝えます。科目ごとの頼み方は「科目と議事録の項目」で書けます。")
+                Text("どの科目の議事録にも伝えます。科目ごとの頼み方は「科目と議事録の項目」で書けます。").lookFoot()
             }
             Section {
                 Toggle("前回の議事録とのつながりを書く", isOn: $model.settings.linksPrevious)
             } footer: {
-                Text("同じ科目の前回の要点と比べて、「前回とのつながり」を 1、2 文で書きます。")
+                Text("同じ科目の前回の要点と比べて、「前回とのつながり」を 1、2 文で書きます。").lookFoot()
             }
         }
         .navigationTitle("議事録の書き方")

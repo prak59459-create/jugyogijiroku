@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import MinutesNotebook
 import SwiftUI
@@ -17,16 +18,16 @@ struct UpdateNotice: View {
     var body: some View {
         if let count {
             Notice(icon: "checkmark.circle", title: "新しい版を入れました", message: done(count)) {
-                Button("わかりました") { model.skipUpdate() }.buttonStyle(.bordered)
+                Button("わかりました") { model.skipUpdate() }.buttonStyle(.look)
             }
         } else {
             Notice(icon: "arrow.up.circle", title: "新しい版が出ています", message: news) {
                 if let progress {
                     ProgressView(value: progress)
                 } else {
-                    Button("新しい版を入れる") { isPicking = true }.buttonStyle(.borderedProminent)
-                    Link("zip で取る", destination: AppVersion.zip).buttonStyle(.bordered)
-                    Button("後で") { model.skipUpdate() }.buttonStyle(.bordered)
+                    Button("新しい版を入れる") { isPicking = true }.buttonStyle(.lookMain)
+                    Link("zip で取る", destination: AppVersion.zip).buttonStyle(.look)
+                    Button("後で") { model.skipUpdate() }.buttonStyle(.look)
                 }
             }
             .fileImporter(isPresented: $isPicking, allowedContentTypes: UpdateNotice.types) { install($0) }

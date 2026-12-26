@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import MinutesNotebook
 import SwiftUI
@@ -10,57 +11,54 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var model = model
         NavigationStack(path: $model.settingsPath) {
-            Form {
-                Section("授業") {
-                    NavigationLink("時間割", value: SettingsPage.timetable)
-                    NavigationLink("科目と議事録の項目", value: SettingsPage.templates)
-                    NavigationLink("専門用語の辞書", value: SettingsPage.glossary)
+            LookForm {
+                Section {
+                    PageLink("着せかえ", icon: "paintpalette", page: .look, value: model.settings.design.name)
                 }
-                Section("録音") {
-                    NavigationLink(value: SettingsPage.recording) {
-                        LabeledContent("録音のしかた", value: model.settings.bell.label)
-                    }
-                    NavigationLink("置き場所テスト", value: SettingsPage.placement)
+                LookSection("授業") {
+                    PageLink("時間割", icon: "calendar", page: .timetable)
+                    PageLink("科目と議事録の項目", icon: "books.vertical", page: .templates)
+                    PageLink("専門用語の辞書", icon: "character.book.closed", page: .glossary)
+                }
+                LookSection("録音") {
+                    PageLink("録音のしかた", icon: "mic.fill", page: .recording, value: model.settings.bell.label)
+                    PageLink("置き場所テスト", icon: "ear", page: .placement)
                 }
                 Section {
                     Toggle("触らない時は画面を暗くする", isOn: $model.settings.dimsWhenIdle)
                     Toggle("文字起こしと議事録は充電中だけ", isOn: $model.settings.onlyWhileCharging)
                 } header: {
-                    Text("電池")
+                    LookCaption("電池")
                 } footer: {
-                    Text("録音や処理の間は、自動ロックの時間が過ぎても画面を消さず、代わりに真っ暗にします。暗い間は録音だけを続け、文字起こしは授業の後にします。触ると戻ります。")
+                    Text("録音や処理の間は、自動ロックの時間が過ぎても画面を消さず、代わりに真っ暗にします。暗い間は録音だけを続け、文字起こしは授業の後にします。触ると戻ります。").lookFoot()
                 }
                 Section {
                     Picker("使う AI", selection: $model.settings.engine) {
                         ForEach(SummaryEngine.allCases) { Text($0.label).tag($0) }
                     }
                     Toggle("録音の後に自動で作る", isOn: $model.settings.autoSummary)
-                    NavigationLink(value: SettingsPage.writing) {
-                        LabeledContent("議事録の書き方", value: model.settings.minutesLength.label)
-                    }
-                    NavigationLink("先生の声と言葉", value: SettingsPage.teachers)
-                    NavigationLink(value: SettingsPage.models) {
-                        LabeledContent("端末内の AI のモデル", value: installed)
-                    }
+                    PageLink("議事録の書き方", icon: "pencil", page: .writing, value: model.settings.minutesLength.label)
+                    PageLink("先生の声と言葉", icon: "person.wave.2", page: .teachers)
+                    PageLink("端末内の AI のモデル", icon: "cpu", page: .models, value: installed)
                 } header: {
-                    Text("文字起こしと議事録")
+                    LookCaption("文字起こしと議事録")
                 } footer: {
-                    Text("アプリを開いている間に作ります。OpenAI と Groq は、下の「外の AI」で API キーを入れると使えます。")
+                    Text("アプリを開いている間に作ります。OpenAI と Groq は、下の「外の AI」で API キーを入れると使えます。").lookFoot()
                 }
-                Section("外の AI") {
-                    NavigationLink("OpenAI", value: SettingsPage.openAI)
-                    NavigationLink("Groq", value: SettingsPage.groq)
-                    NavigationLink("Gemini", value: SettingsPage.gemini)
-                    NavigationLink("ChatGPT、Claude、Manus から読む (MCP)", value: SettingsPage.mcp)
-                    NavigationLink("伏せる名前", value: SettingsPage.names)
+                LookSection("外の AI") {
+                    PageLink("OpenAI", icon: "cloud", page: .openAI)
+                    PageLink("Groq", icon: "cloud", page: .groq)
+                    PageLink("Gemini", icon: "cloud", page: .gemini)
+                    PageLink("ChatGPT、Claude、Manus から読む (MCP)", icon: "link", page: .mcp)
+                    PageLink("伏せる名前", icon: "eye.slash", page: .names)
                     Toggle("送る前に、文を見て名前を確かめる", isOn: $model.settings.confirmsSending)
                 }
                 Section {
                     Toggle("アプリを開く時に鍵をかける", isOn: $model.settings.locksApp)
                 } header: {
-                    Text("鍵")
+                    LookCaption("鍵")
                 } footer: {
-                    Text("Touch ID か、iPad のパスコードで開きます。議事録の「その他」から、授業ごとにもかけられます。鍵はこの iPad の画面で隠すためのもので、MCP でつないだ AI からは読めます。")
+                    Text("Touch ID か、iPad のパスコードで開きます。議事録の「その他」から、授業ごとにもかけられます。鍵はこの iPad の画面で隠すためのもので、MCP でつないだ AI からは読めます。").lookFoot()
                 }
                 Section {
                     Picker("紙", selection: $model.settings.ruling) {
@@ -74,26 +72,26 @@ struct SettingsView: View {
                     }
                     Toggle("難しい漢字に読みを付ける", isOn: $model.settings.showsReadings)
                 } header: {
-                    Text("議事録の見た目")
+                    LookCaption("議事録の見た目")
                 } footer: {
-                    Text("紙は印刷にも使います。読みは、常用漢字にない漢字の言葉だけに、（）で小さく付けます。")
+                    Text("紙は印刷にも使います。読みは、常用漢字にない漢字の言葉だけに、（）で小さく付けます。").lookFoot()
                 }
                 Section {
                     Toggle("アプリのキーボードを使う", isOn: $model.settings.appKeyboard)
                 } header: {
-                    Text("キーボード")
+                    LookCaption("キーボード")
                 } footer: {
-                    Text("Swift Playground では iPad のキーボードが出ないことがあるので、アプリの中のキーボードで打ちます。")
+                    Text("Swift Playground では iPad のキーボードが出ないことがあるので、アプリの中のキーボードで打ちます。").lookFoot()
                 }
                 BackupSection()
-                Section("この iPad") {
-                    NavigationLink("容量", value: SettingsPage.storage)
-                    NavigationLink("前の日に戻す", value: SettingsPage.history)
-                    NavigationLink("うまく動かない時", value: SettingsPage.device)
+                LookSection("この iPad") {
+                    PageLink("容量", icon: "internaldrive", page: .storage)
+                    PageLink("前の日に戻す", icon: "clock.arrow.circlepath", page: .history)
+                    PageLink("うまく動かない時", icon: "stethoscope", page: .device)
                     Button("最初の案内を見る") { model.showsWelcome = true }
                 }
                 if !model.library.unreadable.isEmpty {
-                    Section("読めなかったファイル") {
+                    LookSection("読めなかったファイル") {
                         ForEach(model.library.unreadable, id: \.self) { Text($0) }
                     }
                 }
@@ -101,6 +99,7 @@ struct SettingsView: View {
             .navigationTitle("設定")
             .navigationDestination(for: SettingsPage.self) { page in
                 switch page {
+                case .look: LookPage()
                 case .timetable: TimetableEditor()
                 case .templates: TemplateList()
                 case .glossary: GlossaryEditor()
@@ -129,6 +128,32 @@ struct SettingsView: View {
     }
 }
 
+/// 設定のページへ進む行
+private struct PageLink: View {
+    var title: String
+    var icon: String
+    var page: SettingsPage
+    /// 今の設定
+    var value: String?
+
+    init(_ title: String, icon: String, page: SettingsPage, value: String? = nil) {
+        self.title = title
+        self.icon = icon
+        self.page = page
+        self.value = value
+    }
+
+    var body: some View {
+        NavigationLink(value: page) {
+            HStack(spacing: 12) {
+                LookLabel(title, icon: icon)
+                Spacer(minLength: 0)
+                if let value { Text(value).lookFaint() }
+            }
+        }
+    }
+}
+
 private struct BackupSection: View {
     @Environment(AppModel.self) private var model
 
@@ -144,9 +169,9 @@ private struct BackupSection: View {
             if let place = mirror.place {
                 LabeledContent("もう1か所の保存先", value: place)
                 if case .failed(let reason) = mirror.state {
-                    Text(reason).foregroundStyle(.red)
+                    Text(reason).foregroundStyle(Paper.record)
                 } else if mirror.state == .saving {
-                    Text("保存しています").foregroundStyle(.secondary)
+                    Text("保存しています").lookFaint()
                 } else if let date = mirror.savedAt {
                     LabeledContent("最後の保存", value: date.formatted(.dateTime.month().day().hour().minute()))
                 }
@@ -154,7 +179,7 @@ private struct BackupSection: View {
             }
             FolderButton(title: mirror.place == nil ? "もう1か所にも保存する" : "もう1か所の保存先を変える", isMirror: true)
         } footer: {
-            Text("「このiPad内」と「iCloud Drive」のように場所を分けると、片方がなくなっても残ります。")
+            Text("「このiPad内」と「iCloud Drive」のように場所を分けると、片方がなくなっても残ります。").lookFoot()
         }
     }
 
@@ -169,7 +194,7 @@ private struct BackupSection: View {
                         Text(backup.state == .saving ? "保存しています" : "前のデータを戻しています")
                     }
                 case .failed(let reason):
-                    Text(reason).foregroundStyle(.red)
+                    Text(reason).foregroundStyle(Paper.record)
                 case .idle:
                     if let date = backup.savedAt {
                         LabeledContent("最後に保存", value: date.formatted(.dateTime.month().day().hour().minute()))
@@ -184,16 +209,16 @@ private struct BackupSection: View {
                 } else {
                     Button("元に戻せるか確かめる") { rehearse() }
                     if let rehearsal = backup.rehearsal {
-                        Label("\(rehearsal.date.formatted(.dateTime.month().day())): \(rehearsal.label)", systemImage: rehearsal.isGood ? "checkmark.circle" : "exclamationmark.triangle")
-                            .foregroundStyle(rehearsal.isGood ? Color.secondary : .red)
+                        LookLabel("\(rehearsal.date.formatted(.dateTime.month().day())): \(rehearsal.label)", icon: rehearsal.isGood ? "checkmark.circle" : "exclamationmark.triangle")
+                            .foregroundStyle(rehearsal.isGood ? Paper.faint : Paper.record)
                     }
                 }
             }
             FolderButton(title: backup.place == nil ? "保存先を選ぶ" : "保存先を変える")
         } header: {
-            Text("データの保存")
+            LookCaption("データの保存")
         } footer: {
-            Text("変わるたびに、「ファイル」の中の「授業議事録」にも自動で保存します。アプリを入れ直した時や新しい iPad では、そのフォルダを選ぶと元に戻ります。消したものは、30日の間「ゴミ箱」に残ります。元に戻せるかは、\(BackupRehearsal.interval)日ごとに自動でも確かめます。")
+            Text("変わるたびに、「ファイル」の中の「授業議事録」にも自動で保存します。アプリを入れ直した時や新しい iPad では、そのフォルダを選ぶと元に戻ります。消したものは、30日の間「ゴミ箱」に残ります。元に戻せるかは、\(BackupRehearsal.interval)日ごとに自動でも確かめます。").lookFoot()
         }
     }
 
@@ -211,31 +236,31 @@ private struct RecordingSettings: View {
 
     var body: some View {
         @Bindable var model = model
-        Form {
+        LookForm {
             Section {
                 Picker("授業が始まる時", selection: $model.settings.bell) {
                     ForEach(Bell.Mode.allCases) { Text($0.label).tag($0) }
                 }
             } footer: {
-                Text("時間割の授業が始まる時刻に、録音するかを聞くか、自動で録音を始めます。アプリを開いている間だけ働きます。自動で始める時は、アプリを開いたまま置いておくと、画面を暗くして待ちます。")
+                Text("時間割の授業が始まる時刻に、録音するかを聞くか、自動で録音を始めます。アプリを開いている間だけ働きます。自動で始める時は、アプリを開いたまま置いておくと、画面を暗くして待ちます。").lookFoot()
             }
             Section {
                 Toggle("録音中に文字起こしを表示", isOn: $model.settings.liveTranscription)
-                Stepper("授業の終わりの\(model.settings.stopMargin)分後に止める", value: $model.settings.stopMargin, in: 0...30)
+                LookStepper("授業の終わりの\(model.settings.stopMargin)分後に止める", value: $model.settings.stopMargin, in: 0...30)
                 Toggle("授業が早く終わったら、書くのを休む", isOn: $model.settings.restsWhenQuiet)
             } footer: {
-                Text("時間割にない録音は90分で止まります。授業の終わりが近いのに5分以上声がしない時は、録音を書くのを休み、電池と容量を節約します。また声がしたら、その8秒前から続きを書きます。")
+                Text("時間割にない録音は90分で止まります。授業の終わりが近いのに5分以上声がしない時は、録音を書くのを休み、電池と容量を節約します。また声がしたら、その8秒前から続きを書きます。").lookFoot()
             }
             Section {
                 Toggle("休み時間の会話を外す", isOn: $model.settings.omitsBreaks)
             } footer: {
-                Text("授業が始まる前と終わった後の会話を、議事録に使いません。文字起こしの画面では、隠しておき、見ることもできます。")
+                Text("授業が始まる前と終わった後の会話を、議事録に使いません。文字起こしの画面では、隠しておき、見ることもできます。").lookFoot()
             }
             Section {
                 NavigationLink("置き場所テスト", value: SettingsPage.placement)
                 NavigationLink("ショートカットで取り込む", value: SettingsPage.shortcut)
             } footer: {
-                Text("2 台の iPad で録った時は、議事録の画面の「その他」>「ほかの録音と合わせる」で、よく聞こえる方の声を使えます。")
+                Text("2 台の iPad で録った時は、議事録の画面の「その他」>「ほかの録音と合わせる」で、よく聞こえる方の声を使えます。").lookFoot()
             }
         }
         .navigationTitle("録音のしかた")
@@ -249,13 +274,13 @@ private struct PlacementPage: View {
 
     var body: some View {
         let test: PlacementTest = model.placement
-        Form {
+        LookForm {
             Section {
-                Text(PlacementScore.sentence).font(.title3)
+                Text(PlacementScore.sentence).font(.look(.title3))
             } header: {
-                Text("試し方")
+                LookCaption("試し方")
             } footer: {
-                Text("場所を選ぶと、待ってから「ポン」と鳴って、\(PlacementTest.seconds)秒録ります。その間に iPad を置き、先生の立つ所から、上の文をふつうの声で読んでください。もう一度鳴ったら終わりです。授業中なら、読まずに先生の声を録っても点数が出ます。")
+                Text("場所を選ぶと、待ってから「ポン」と鳴って、\(PlacementTest.seconds)秒録ります。その間に iPad を置き、先生の立つ所から、上の文をふつうの声で読んでください。もう一度鳴ったら終わりです。授業中なら、読まずに先生の声を録っても点数が出ます。").lookFoot()
             }
             Section {
                 Picker("録り始めるまで", selection: $delay) {
@@ -266,9 +291,9 @@ private struct PlacementPage: View {
                 ForEach(PlacementTest.places, id: \.self) { place in
                     PlacementRow(place: place, test: test, delay: delay)
                 }
-                if let problem = test.problem { Text(problem).foregroundStyle(.red) }
+                if let problem = test.problem { Text(problem).foregroundStyle(Paper.record) }
             } footer: {
-                Text("点数は、声と、いつも鳴っている音との差と、読んだ文がどれだけ正しく文字になったかで決めます。60点より低い所では、聞き間違いが目立って増えます。")
+                Text("点数は、声と、いつも鳴っている音との差と、読んだ文がどれだけ正しく文字になったかで決めます。60点より低い所では、聞き間違いが目立って増えます。").lookFoot()
             }
         }
         .navigationTitle("置き場所テスト")
@@ -285,22 +310,22 @@ private struct PlacementRow: View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
-                    Text(place).font(.headline)
-                    if test.best == place { Label("いちばんよく聞こえます", systemImage: "star.fill").font(.caption).foregroundStyle(.orange) }
+                    Text(place).font(.look(.headline))
+                    if test.best == place { LookLabel("いちばんよく聞こえます", icon: "star.fill").font(.look(.caption)).foregroundStyle(Paper.named("orange")) }
                 }
                 if test.place == place {
-                    Text(progress).foregroundStyle(.red)
+                    Text(progress).foregroundStyle(Paper.record)
                 } else if let score = test.score(of: place) {
-                    Text("\(score.points)点　\(score.advice)").foregroundStyle(.secondary)
-                    if let reading = score.reading { Text("読んだ文の \(Int(reading * 100))% が正しく文字になりました。").font(.footnote).foregroundStyle(.secondary) }
+                    Text("\(score.points)点　\(score.advice)").lookFaint()
+                    if let reading = score.reading { Text("読んだ文の \(Int(reading * 100))% が正しく文字になりました。").font(.look(.footnote)).lookFaint() }
                 }
             }
             Spacer(minLength: 0)
             if test.place == place {
-                Button("やめる") { test.stop() }.buttonStyle(.bordered)
+                Button("やめる") { test.stop() }.buttonStyle(.look)
             } else {
                 Button(test.score(of: place) == nil ? "試す" : "もう一度") { test.start(place, after: delay) }
-                    .buttonStyle(.bordered).disabled(test.state != .idle)
+                    .buttonStyle(.look).disabled(test.state != .idle)
             }
         }
         .accessibilityElement(children: .contain)
@@ -329,28 +354,28 @@ private struct ShortcutGuide: View {
     ]
 
     var body: some View {
-        Form {
+        LookForm {
             if model.backup.place == nil {
                 Section {
                     FolderButton(title: "保存先を選ぶ")
                 } footer: {
-                    Text("先にデータの保存先を選ぶと、その中に「取り込み」フォルダができます。")
+                    Text("先にデータの保存先を選ぶと、その中に「取り込み」フォルダができます。").lookFoot()
                 }
             }
             Section {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text("\(index + 1)").font(.headline).monospacedDigit()
+                        Text("\(index + 1)").font(.look(.headline)).monospacedDigit()
                         Text(step)
                     }
                 }
                 if let url = URL(string: "shortcuts://create-shortcut") {
-                    Link(destination: url) { Label("「ショートカット」で作る", systemImage: "square.2.layers.3d") }
+                    Link(destination: url) { LookLabel("「ショートカット」で作る", icon: "square.2.layers.3d") }
                 }
             } header: {
-                Text("作り方（初めの 1 回だけ）")
+                LookCaption("作り方（初めの 1 回だけ）")
             } footer: {
-                Text("「取り込み」フォルダに入れた録音や動画は、このアプリを開いた時に自動で取り込みます。時間割でどの授業か分からない時だけ、選んでもらいます。取り込んだ後のファイルは、保存先の「ゴミ箱」に移します。")
+                Text("「取り込み」フォルダに入れた録音や動画は、このアプリを開いた時に自動で取り込みます。時間割でどの授業か分からない時だけ、選んでもらいます。取り込んだ後のファイルは、保存先の「ゴミ箱」に移します。").lookFoot()
             }
         }
         .navigationTitle("ショートカットで取り込む")
@@ -380,7 +405,7 @@ private struct TemplateList: View {
 
     var body: some View {
         @Bindable var model = model
-        Form {
+        LookForm {
             Section {
                 ForEach($model.settings.templates) { $template in
                     NavigationLink {
@@ -388,7 +413,7 @@ private struct TemplateList: View {
                     } label: {
                         VStack(alignment: .leading) {
                             SubjectLabel(subject: template.subject)
-                            Text(template.sections.joined(separator: "、")).font(.subheadline).foregroundStyle(.secondary)
+                            Text(template.sections.joined(separator: "、")).font(.look(.subheadline)).lookFaint()
                         }
                     }
                 }
@@ -398,7 +423,7 @@ private struct TemplateList: View {
                     Button("足す", action: add).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             } footer: {
-                Text("どの科目にも、要点、授業の流れ、質疑応答、宿題、テスト範囲、次回、AIの補足が入ります。")
+                Text("どの科目にも、要点、授業の流れ、質疑応答、宿題、テスト範囲、次回、AIの補足が入ります。").lookFoot()
             }
         }
         .navigationTitle("科目と議事録の項目")
@@ -417,7 +442,7 @@ private struct TemplateEditor: View {
     @State private var name = ""
 
     var body: some View {
-        Form {
+        LookForm {
             Section {
                 ForEach(template.sections, id: \.self) { Text($0) }
                     .onDelete { template.sections.remove(atOffsets: $0) }
@@ -427,14 +452,14 @@ private struct TemplateEditor: View {
                     Button("足す", action: add).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             } footer: {
-                Text("次に作る議事録から変わります。")
+                Text("次に作る議事録から変わります。").lookFoot()
             }
             Section {
                 TextField("例: 実験の手順を番号付きで書いて", text: Binding(get: { template.request ?? "" }, set: { template.request = $0.isEmpty ? nil : $0 }), axis: .vertical)
             } header: {
-                Text("この科目の、AI への頼み方")
+                LookCaption("この科目の、AI への頼み方")
             }
-            Section("時間割や一覧での見た目") {
+            LookSection("時間割や一覧での見た目") {
                 LabeledContent("今の見た目") { SubjectLabel(subject: template.subject) }
                 Picker("色", selection: color) {
                     Text("自動").tag("")
@@ -445,7 +470,7 @@ private struct TemplateEditor: View {
                 Picker("アイコン", selection: icon) {
                     Text("自動").tag(TemplateEditor.automatic)
                     Text("丸だけ").tag("")
-                    ForEach(SubjectIcon.all) { item in Label(item.label, systemImage: item.id).tag(item.id) }
+                    ForEach(SubjectIcon.all) { item in LookLabel(item.label, icon: item.id).tag(item.id) }
                 }
             }
             .pickerStyle(.navigationLink)
@@ -482,7 +507,7 @@ private struct GlossaryEditor: View {
 
     var body: some View {
         @Bindable var model = model
-        Form {
+        LookForm {
             Section {
                 ForEach($model.settings.glossary.entries) { $entry in
                     HStack(spacing: 16) {
@@ -498,16 +523,18 @@ private struct GlossaryEditor: View {
                     }
                 }
                 .onDelete { model.settings.glossary.entries.remove(atOffsets: $0) }
-                Button("用語を足す", systemImage: "plus") { model.settings.glossary.entries.append(GlossaryEntry(word: "")) }
+                IconButton("用語を足す", icon: "plus") { model.settings.glossary.entries.append(GlossaryEntry(word: "")) }
             } footer: {
-                Text("正しい語は、文字起こしと議事録の手がかりになります。聞き間違いを書くと、文字起こしで見つけた時に正しい語へ直します。")
+                Text("正しい語は、文字起こしと議事録の手がかりになります。聞き間違いを書くと、文字起こしで見つけた時に正しい語へ直します。").lookFoot()
             }
         }
         .navigationTitle("専門用語の辞書")
         .toolbar {
-            Menu("まとめて足す", systemImage: "text.badge.plus") {
+            Menu {
                 Button("目次や単元の名前から足す", systemImage: "doc.on.clipboard") { isImporting = true }
                 Button("教科書によく出る用語を入れる", systemImage: "books.vertical") { isChoosingLists = true }
+            } label: {
+                ToolIcon("まとめて足す", icon: "text.badge.plus")
             }
         }
         .sheet(isPresented: $isImporting) { TermImport() }
@@ -528,21 +555,21 @@ private struct TermImport: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section {
                     TextField("目次や単元の名前を貼る", text: $text, axis: .vertical).lineLimit(4...12)
                     SubjectPicker(subject: $subject)
-                    Button("用語を取り出す", systemImage: "text.magnifyingglass") { add(TermExtractor.terms(in: text, known: known)) }
+                    IconButton("用語を取り出す", icon: "text.magnifyingglass") { add(TermExtractor.terms(in: text, known: known)) }
                         .disabled(text.isEmpty)
-                    Button("AI に、出てきそうな用語を考えさせる", systemImage: "sparkles") { ask() }
+                    IconButton("AI に、出てきそうな用語を考えさせる", icon: "sparkles") { ask() }
                         .disabled(text.isEmpty || isAsking)
                     if isAsking { ProgressView() }
-                    if let problem { Text(problem).foregroundStyle(.red) }
+                    if let problem { Text(problem).foregroundStyle(Paper.record) }
                 } footer: {
-                    Text("教科書の目次の写真から文字をコピーして貼ることもできます。AI は端末の中で考え、外には送りません（外の AI を選んでいる時は、その AI に送ります）。")
+                    Text("教科書の目次の写真から文字をコピーして貼ることもできます。AI は端末の中で考え、外には送りません（外の AI を選んでいる時は、その AI に送ります）。").lookFoot()
                 }
                 if !candidates.isEmpty {
-                    Section("足す用語（\(chosen.count)）") {
+                    LookSection("足す用語（\(chosen.count)）") {
                         ForEach(candidates, id: \.self) { word in
                             Toggle(word, isOn: Binding(get: { chosen.contains(word) }, set: { if $0 { chosen.insert(word) } else { chosen.remove(word) } }))
                         }
@@ -600,7 +627,7 @@ private struct TermLists: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section {
                     ForEach(SchoolTerms.groups) { group in
                         Toggle(isOn: Binding(get: { chosen.contains(group.id) }, set: { if $0 { chosen.insert(group.id) } else { chosen.remove(group.id) } })) {
@@ -609,7 +636,7 @@ private struct TermLists: View {
                         }
                     }
                 } footer: {
-                    Text("文字起こしと議事録の手がかりになります。入れた用語は、辞書の画面で消せます。")
+                    Text("文字起こしと議事録の手がかりになります。入れた用語は、辞書の画面で消せます。").lookFoot()
                 }
             }
             .navigationTitle("よく出る用語を入れる")
@@ -643,13 +670,13 @@ private struct NamesEditor: View {
 
     var body: some View {
         let entries = model.library.names.entries.filter(\.active)
-        Form {
+        LookForm {
             Section {
                 ForEach(entries) { entry in
                     HStack {
                         Text(entry.text)
                         Spacer()
-                        Text(entry.detected ? "自動 → ［名前\(entry.number)］" : "［名前\(entry.number)］").foregroundStyle(.secondary)
+                        Text(entry.detected ? "自動 → ［名前\(entry.number)］" : "［名前\(entry.number)］").lookFaint()
                     }
                 }
                 .onDelete { offsets in
@@ -661,7 +688,7 @@ private struct NamesEditor: View {
                     Button("足す", action: add).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             } footer: {
-                Text("端末の外に送る議事録では、ここの語を［名前1］のように置き換えます。「さん」や「先生」が付いた名前、メールアドレス、電話番号は自動で足します。")
+                Text("端末の外に送る議事録では、ここの語を［名前1］のように置き換えます。「さん」や「先生」が付いた名前、メールアドレス、電話番号は自動で足します。").lookFoot()
             }
         }
         .navigationTitle("伏せる名前")
@@ -689,11 +716,11 @@ private struct CloudSettings: View {
     var body: some View {
         @Bindable var model = model
         let name = engine == .groq ? $model.settings.groqModel : engine == .gemini ? $model.settings.geminiModel : $model.settings.openAIModel
-        Form {
+        LookForm {
             Section {
                 if hasKey {
                     HStack {
-                        Label("API キーを保存しています", systemImage: "key.fill")
+                        LookLabel("API キーを保存しています", icon: "key.fill")
                         Spacer()
                         Button("消す", role: .destructive) { save("") }
                     }
@@ -704,7 +731,7 @@ private struct CloudSettings: View {
                 }
                 TextField("モデル", text: name).autocorrectionDisabled().textInputAutocapitalization(.never)
             } footer: {
-                Text("文字起こしを、名前を伏せてから \(engine.label) に送ります。音声は送りません。\(cost)")
+                Text("文字起こしを、名前を伏せてから \(engine.label) に送ります。音声は送りません。\(cost)").lookFoot()
             }
             Section {
                 Toggle("録音の後の議事録を \(engine.label) で作る", isOn: isChosen)
@@ -754,9 +781,9 @@ private struct SyncSettings: View {
     @State private var grants: [SyncClient.Grant] = []
 
     var body: some View {
-        Form {
+        LookForm {
             if model.isPaired { paired } else { pairing }
-            if let failure { Text(failure).foregroundStyle(.red) }
+            if let failure { Text(failure).foregroundStyle(Paper.record) }
             ExternalServersSection()
         }
         .disabled(isBusy)
@@ -781,33 +808,33 @@ private struct SyncSettings: View {
             }
             .disabled(address.isEmpty || password.isEmpty)
         } footer: {
-            Text("server フォルダを Cloudflare に置いてからつなぎます。議事録と宿題、文字起こしは、名前を伏せてサーバーにも保存されます。録音は送りません。")
+            Text("server フォルダを Cloudflare に置いてからつなぎます。議事録と宿題、文字起こしは、名前を伏せてサーバーにも保存されます。録音は送りません。").lookFoot()
         }
     }
 
     @ViewBuilder private var paired: some View {
         if model.isServerOutdated {
             Section {
-                Label("サーバーが古いため、クラスに見せるページ、AI が文字起こしを読む機能、AI からのカードや時間割の直しが使えません。", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
+                LookLabel("サーバーが古いため、クラスに見せるページ、AI が文字起こしを読む機能、AI からのカードや時間割の直しが使えません。", icon: "exclamationmark.triangle")
+                    .foregroundStyle(Paper.named("orange"))
             } footer: {
-                Text("サーバーを新しくするには、リポジトリの server フォルダを、Cloudflare にもう一度公開します（server フォルダの README の「サーバーを新しくする」）。議事録はそのまま残ります。")
+                Text("サーバーを新しくするには、リポジトリの server フォルダを、Cloudflare にもう一度公開します（server フォルダの README の「サーバーを新しくする」）。議事録はそのまま残ります。").lookFoot()
             }
         }
         Section {
             LabeledContent("AI に登録する URL") { Text(mcpURL).textSelection(.enabled) }
-            Button("URL をコピー", systemImage: "doc.on.doc") { UIPasteboard.general.string = mcpURL }
+            IconButton("URL をコピー", icon: "doc.on.doc") { UIPasteboard.general.string = mcpURL }
         } footer: {
-            Text("ChatGPT、Claude、Manus の「コネクタ」に、この URL を登録します。")
+            Text("ChatGPT、Claude、Manus の「コネクタ」に、この URL を登録します。").lookFoot()
         }
-        Section("同期") {
+        LookSection("同期") {
             if model.isSyncing {
                 HStack(spacing: 10) {
                     ProgressView()
                     Text("同期しています")
                 }
             } else if let problem = model.syncProblem {
-                Text(problem).foregroundStyle(.red)
+                Text(problem).foregroundStyle(Paper.record)
             } else if let date = model.lastSync {
                 Text("最後の同期: \(date.formatted(date: .omitted, time: .standard))")
             }
@@ -816,11 +843,11 @@ private struct SyncSettings: View {
         Section {
             Toggle("文字起こしも AI に読ませる", isOn: Binding(get: { model.settings.sendsTranscripts }, set: { model.settings.sendsTranscripts = $0 }))
         } footer: {
-            Text("名前を伏せた文字起こしをサーバーに送り、AI が授業の全文を読めるようにします。切ると、サーバーからも消します。")
+            Text("名前を伏せた文字起こしをサーバーに送り、AI が授業の全文を読めるようにします。切ると、サーバーからも消します。").lookFoot()
         }
         SharedPages()
-        Section("つながっている AI") {
-            if grants.isEmpty { Text("ありません").foregroundStyle(.secondary) }
+        LookSection("つながっている AI") {
+            if grants.isEmpty { Text("ありません").lookFaint() }
             ForEach(grants) { grant in
                 HStack {
                     Text(grant.clientName ?? "名前のない AI")
@@ -837,7 +864,7 @@ private struct SyncSettings: View {
         Section {
             Button("この iPad の登録を解除", role: .destructive) { run { await model.disconnect() } }
         } footer: {
-            Text("サーバーの議事録は消えません。")
+            Text("サーバーの議事録は消えません。").lookFoot()
         }
     }
 
@@ -868,14 +895,14 @@ private struct SharedPages: View {
     @State private var shares: [SyncClient.Share] = []
 
     var body: some View {
-        Section("クラスに見せているページ") {
-            if shares.isEmpty { Text("ありません").foregroundStyle(.secondary) }
+        LookSection("クラスに見せているページ") {
+            if shares.isEmpty { Text("ありません").lookFaint() }
             ForEach(shares) { share in
                 HStack {
                     VStack(alignment: .leading) {
                         Text(share.title)
                         Text("\(Date(timeIntervalSince1970: share.expiresAt / 1000).formatted(date: .abbreviated, time: .omitted)) まで")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.look(.footnote)).lookFaint()
                     }
                     Spacer()
                     Button("やめる", role: .destructive) {

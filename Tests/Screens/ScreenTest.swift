@@ -27,7 +27,7 @@ class ScreenTest: XCTestCase {
         }
     }
 
-    private var folder: String? { ProcessInfo.processInfo.environment["SCREENS"] }
+    var folder: String? { ProcessInfo.processInfo.environment["SCREENS"] }
 
     // MARK: 起動
 
@@ -55,9 +55,30 @@ class ScreenTest: XCTestCase {
         return false
     }
 
+    /// 今の画面の明るさ
+    func brightness(_ name: String) -> Int { screenshot(name)?.image.cgImage.map(ScreenTest.brightness) ?? 0 }
+
+    /// 字と背景の、明るさの差（0 から 255）
+    func contrast(of element: XCUIElement) -> Int {
+        guard let image = screenshot(element.label)?.image.cgImage else { return 0 }
+        let frame = element.frame, screen = app.frame.size
+        // 横向きの画面の写真は、縦向きのまま届く
+        let isTurned = (image.width > image.height) != (screen.width > screen.height)
+        let place = isTurned ? CGRect(x: screen.height - frame.maxY, y: frame.minX, width: frame.height, height: frame.width) : frame
+        let scale = CGFloat(image.width) / (isTurned ? screen.height : screen.width)
+        guard let part = image.cropping(to: place.applying(CGAffineTransform(scaleX: scale, y: scale))) else { return 0 }
+        let values = ScreenTest.pixels(of: part, side: 96)
+        return Int(values.max() ?? 0) - Int(values.min() ?? 0)
+    }
+
     /// 0 から 255
     private static func brightness(of image: CGImage) -> Int {
-        let side = 16
+        let values = pixels(of: image, side: 16)
+        return values.reduce(0) { $0 + Int($1) } / values.count
+    }
+
+    /// 縦と横が side 個ずつになるように縮めた、明るさ
+    private static func pixels(of image: CGImage, side: Int) -> [UInt8] {
         var pixels = [UInt8](repeating: 0, count: side * side)
         pixels.withUnsafeMutableBytes { buffer in
             let context = CGContext(
@@ -65,7 +86,7 @@ class ScreenTest: XCTestCase {
                 space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
             context?.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
         }
-        return pixels.reduce(0) { $0 + Int($1) } / pixels.count
+        return pixels
     }
 
     // MARK: 写真
@@ -144,13 +165,11 @@ class ScreenTest: XCTestCase {
         waitFor(element, line: line)
     }
 
-    /// 設定のスイッチを切り替える
+    /// 設定のスイッチを切り替える。行のどこを押しても切り替わる。
     func turn(_ name: String, on isOn: Bool, line: UInt = #line) {
         let row = app.switches[name]
         scroll(to: row)
-        // 行の中の、つまみの部分を押す
-        let knob = row.switches.firstMatch
-        (knob.exists ? knob : row).tap()
+        row.tap()
         let predicate = NSPredicate(format: "value == %@", isOn ? "1" : "0")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: row)], timeout: 20), .completed, line: line)
     }

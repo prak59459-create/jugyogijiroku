@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 import UniformTypeIdentifiers
@@ -17,35 +18,29 @@ extension NoteTextSize {
 }
 
 extension Mark.Kind {
-    /// 白い文字を載せても読める濃さの色
-    public var color: Color {
-        switch self {
-        case .important: Color(red: 0.70, green: 0.33, blue: 0.04)
-        case .exam: Color(red: 0.73, green: 0.11, blue: 0.11)
-        case .homework: Color(red: 0.11, green: 0.31, blue: 0.85)
-        case .unclear: Color(red: 0.49, green: 0.13, blue: 0.81)
-        }
-    }
+    /// 録音中の印の色。デザインごとに決めてある。
+    @MainActor public var color: Color { Paper.named(rawValue) }
 }
 
 /// 科目に付けられる色
 public struct SubjectColor: Identifiable {
     public var id: String
     public var label: String
-    public var color: Color
+    /// デザインごとに決めてある色
+    @MainActor public var color: Color { Paper.named(id) }
 
     /// 並びの順に使う。名前は設定に残るので変えない。
     public static let all: [SubjectColor] = [
-        SubjectColor(id: "red", label: "赤", color: .red),
-        SubjectColor(id: "blue", label: "青", color: .blue),
-        SubjectColor(id: "green", label: "緑", color: .green),
-        SubjectColor(id: "orange", label: "オレンジ", color: .orange),
-        SubjectColor(id: "purple", label: "紫", color: .purple),
-        SubjectColor(id: "teal", label: "青緑", color: .teal),
-        SubjectColor(id: "brown", label: "茶", color: .brown),
-        SubjectColor(id: "pink", label: "ピンク", color: .pink),
-        SubjectColor(id: "indigo", label: "あい色", color: .indigo),
-        SubjectColor(id: "mint", label: "ミント", color: .mint),
+        SubjectColor(id: "red", label: "赤"),
+        SubjectColor(id: "blue", label: "青"),
+        SubjectColor(id: "green", label: "緑"),
+        SubjectColor(id: "orange", label: "オレンジ"),
+        SubjectColor(id: "purple", label: "紫"),
+        SubjectColor(id: "teal", label: "青緑"),
+        SubjectColor(id: "brown", label: "茶"),
+        SubjectColor(id: "pink", label: "ピンク"),
+        SubjectColor(id: "indigo", label: "あい色"),
+        SubjectColor(id: "mint", label: "ミント"),
     ]
 }
 
@@ -99,7 +94,7 @@ public struct SubjectLabel: View {
     @Environment(AppModel.self) private var model
 
     public static func color(of subject: String, in templates: [SubjectTemplate]) -> Color {
-        guard let index = templates.firstIndex(where: { $0.subject == subject }) else { return .gray }
+        guard let index = templates.firstIndex(where: { $0.subject == subject }) else { return Paper.faint }
         if let name = templates[index].color, let found = SubjectColor.all.first(where: { $0.id == name }) { return found.color }
         return SubjectColor.all[index % SubjectColor.all.count].color
     }
@@ -113,7 +108,7 @@ public struct SubjectLabel: View {
         let color = SubjectLabel.color(of: subject, in: model.settings.templates)
         HStack(spacing: 6) {
             if let icon = SubjectLabel.icon(of: subject, in: model.settings.templates) {
-                Image(systemName: icon).foregroundStyle(color).imageScale(.small).accessibilityHidden(true)
+                LookIcon(icon).foregroundStyle(color).imageScale(.small)
             } else {
                 Circle().fill(color).frame(width: 10, height: 10)
             }
@@ -164,13 +159,12 @@ public struct Notice<Actions: View>: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(title, systemImage: icon).font(.headline)
-            if !message.isEmpty { Text(message).font(.subheadline).foregroundStyle(.secondary) }
+            LookLabel(title, icon: icon).font(Look.shared.font(18, relativeTo: .headline))
+            if !message.isEmpty { Text(message).font(.look(.subheadline)).lookFaint().fixedSize(horizontal: false, vertical: true) }
             WrapLayout { actions }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Paper.card, in: .rect(cornerRadius: 14))
+        .lookNotice(seed: title.count)
     }
 }
 
@@ -237,22 +231,18 @@ public struct ActivityLabel: View {
     }
 
     public var body: some View {
-        if let ratio = activity.ratio {
-            ProgressView(value: ratio) { label }
-        } else {
-            HStack(spacing: 10) {
-                ProgressView()
-                label
-            }
+        HStack(spacing: 14) {
+            LookWriting().frame(width: 92, height: 44)
+            if let ratio = activity.ratio { ProgressView(value: ratio) { label } } else { label }
         }
     }
 
     private var label: some View {
         HStack(spacing: 12) {
             Text(activity.label)
-            if let left = activity.left { Text(left).foregroundStyle(.secondary) }
+            if let left = activity.left { Text(left).lookFaint() }
         }
-        .font(.subheadline)
+        .font(.look(.subheadline))
     }
 }
 
@@ -288,8 +278,8 @@ struct FailureButtons: View {
 
     var body: some View {
         if let lesson = model.lessons.lessons[id], lesson.failure != nil {
-            if let step = lesson.step, step != .again { StepButton(step: step, id: id).buttonStyle(.borderedProminent) }
-            if lesson.step != .forgive { StepButton(step: .again, id: id).buttonStyle(.bordered) }
+            if let step = lesson.step, step != .again { StepButton(step: step, id: id).buttonStyle(.lookMain) }
+            if lesson.step != .forgive { StepButton(step: .again, id: id).buttonStyle(.look) }
         }
     }
 }

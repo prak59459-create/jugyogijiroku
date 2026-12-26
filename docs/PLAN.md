@@ -11,7 +11,7 @@
 - 検索: 全文検索。分類は日付
 - 宿題一覧 (MCP の `add_homework` で足したものを見るため、v1 に含めた)
 - MCP: AI から読み取り・作成・編集、削除は確認後
-- 画面: 最初は今日の時間割、縦横両対応、ダークモード、ノート風、iPad のみ
+- 画面: 最初は今日の時間割、縦横両対応、ダークモード、ノート風、iPad のみ。見た目は 6 つの着せかえから選べる
 - 保存: Markdown。アプリの外にも自動で写し、入れ直した時や機種変更の時に戻す
 - 録音中と処理中は、自動ロックで画面を消さず、暗くして電池を節約する
 
@@ -61,15 +61,19 @@ Minutes.swiftpm/     Swift Playground で開くアプリ
   Model/             全体の状態、録音後の処理の順番、設定、外への保存、画面と電池
     Recording/       録音と再生
     Keyboard/        アプリの中のキーボード
-  Notebook/          授業のノートと勉強の画面、どの画面でも使う部品
+  Art/               着せかえの色、字体、手描きの絵と、その動き
+  Look/              着せかえの画面の部品。どの画面でも使うものと、デザインごとのもの
+  Notebook/          授業のノートと勉強の画面
   Sources/           そのほかの画面と、起動
 Tests/
   EngineTests/       計算の結果を llama.cpp、Haas-ASR と比べる (Linux と Mac で動く)
   TypingTests/       かな漢字変換の試験 (Linux と Mac で動く)
   MinutesCoreTests/  画面と録音以外の試験 (Mac で動く)
+  LookTests/         着せかえの絵と部品の試験 (Mac で動く)
   Screens/           画面を操作する試験 (シミュレーターで動く)
   Fixtures/          EngineTests の正解と、その作り方
   ci/                Swift Playground と iPad の GPU で使えない書き方を見つける。画面の試験の準備、Groq の代わりに返事をするサーバー、外に保存したものや落ちた理由の確認
+design/              着せかえの絵の元と、Art/Book の Swift に直す道具
 server/
   src/               index.ts  mcp.ts  api.ts  store.ts  auth.ts  consent.ts  model.ts  env.ts
   test/e2e.mjs       wrangler.jsonc  schema.sql  README.md

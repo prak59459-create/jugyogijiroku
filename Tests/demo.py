@@ -16,8 +16,9 @@ today = now.date()
 
 # 初めて開いた時に GitHub から受け取るファイル。通信の速さで試験の結果が変わらないよう、先に入れておく。
 (data / "Parts").mkdir(parents=True, exist_ok=True)
-for name in ["kana.dictionary", "voices.gguf", "focus.gguf"]:
-    shutil.copy(Path(__file__).parent.parent / "Parts" / name, data / "Parts" / name)
+parts = Path(__file__).parent.parent / "Parts"
+for file in [parts / name for name in ["kana.dictionary", "voices.gguf", "focus.gguf"]] + sorted(parts.glob("font-*.ttf")):
+    shutil.copy(file, data / "Parts" / file.name)
 
 
 def write(path, value):

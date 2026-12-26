@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import MinutesNotebook
 import PhotosUI
@@ -31,7 +32,7 @@ struct TimetableEditor: View {
     var body: some View {
         @Bindable var model = model
         let timetable = model.settings.timetable, periods = timetable.periods
-        Form {
+        LookForm {
             Section {
                 if timetable.alternate != nil {
                     Picker("週", selection: $isWeekB) {
@@ -43,12 +44,12 @@ struct TimetableEditor: View {
                 Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                     GridRow {
                         Text("")
-                        ForEach(weekdays, id: \.self) { Text(Day.weekdayNames[$0 - 1]).font(.headline).frame(maxWidth: .infinity) }
+                        ForEach(weekdays, id: \.self) { Text(Day.weekdayNames[$0 - 1]).font(.look(.headline)).frame(maxWidth: .infinity) }
                             .accessibilityHidden(true)
                     }
                     ForEach(periods) { period in
                         GridRow {
-                            Text(String(period.number)).font(.headline).accessibilityHidden(true)
+                            Text(String(period.number)).font(.look(.headline)).accessibilityHidden(true)
                             ForEach(weekdays, id: \.self) { cell(weekday: $0, period: period.number) }
                         }
                     }
@@ -56,16 +57,19 @@ struct TimetableEditor: View {
                 .buttonStyle(.borderless)
                 Toggle("A 週と B 週で時間割が違う", isOn: Binding(get: { timetable.alternate != nil }, set: { setWeeks($0) }))
             } footer: {
-                if timetable.alternate != nil { Text(timetable.isWeekB(Day()) ? "今週はB 週です。" : "今週はA 週です。") }
+                Group {
+                    if timetable.alternate != nil { Text(timetable.isWeekB(Day()) ? "今週はB 週です。" : "今週はA 週です。") }
+                }
+                .lookFoot()
             }
             Section {
-                PhotosPicker(selection: $photo, matching: .images) { Label("時間割の写真から登録する", systemImage: "photo") }
-                if CameraPicker.isAvailable { Button("写真を撮って登録する", systemImage: "camera") { takesPhoto = true } }
+                PhotosPicker(selection: $photo, matching: .images) { LookLabel("時間割の写真から登録する", icon: "photo") }
+                if CameraPicker.isAvailable { IconButton("写真を撮って登録する", icon: "camera") { takesPhoto = true } }
                 if isReading { Working(label: "写真の文字を読んでいます") }
             } footer: {
-                Text("配られた時間割の紙を写すと、曜日と時限の見出しから表を読み取ります。登録する前に確かめられます。")
+                Text("配られた時間割の紙を写すと、曜日と時限の見出しから表を読み取ります。登録する前に確かめられます。").lookFoot()
             }
-            Section("時間") {
+            LookSection("時間") {
                 ForEach($model.settings.timetable.periods) { $period in
                     HStack {
                         Text("\(period.number)時間目")
@@ -75,7 +79,7 @@ struct TimetableEditor: View {
                         TimePicker(name: "終わり", minutes: $period.end)
                     }
                 }
-                Stepper("1日\(periods.count)時間", value: Binding(get: { periods.count }, set: setCount), in: 1...10)
+                LookStepper("1日\(periods.count)時間", value: Binding(get: { periods.count }, set: setCount), in: 1...10)
             }
             SpecialDays(adds: $addsSpecial)
             Vacations(adds: $addsVacation)
@@ -121,7 +125,7 @@ struct TimetableEditor: View {
                     }
                     Text(subject.isEmpty ? "–" : subject).lineCap(1).minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.6).multilineTextAlignment(.center)
                 }
-                if let room = detail?.room, !room.isEmpty { Text(room).font(.caption2).foregroundStyle(.secondary).lineCap(1) }
+                if let room = detail?.room, !room.isEmpty { Text(room).font(.look(.caption2)).lookFaint().lineCap(1) }
             }
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(subject.isEmpty ? Paper.rule.opacity(0.3) : color.opacity(0.2), in: .rect(cornerRadius: 8))
@@ -184,11 +188,11 @@ private struct SpecialDays: View {
         Section {
             ForEach(model.settings.timetable.specials ?? []) { special in LabeledContent(special.day.label, value: summary(special)) }
                 .onDelete { model.settings.timetable.specials?.remove(atOffsets: $0) }
-            Button("特別な日を足す", systemImage: "plus") { adds = true }
+            IconButton("特別な日を足す", icon: "plus") { adds = true }
         } header: {
-            Text("短縮授業と行事")
+            LookCaption("短縮授業と行事")
         } footer: {
-            Text("その日だけ、授業の時間を短くしたり、授業をなしにしたりします。")
+            Text("その日だけ、授業の時間を短くしたり、授業をなしにしたりします。").lookFoot()
         }
     }
 
@@ -209,11 +213,11 @@ private struct Vacations: View {
                 LabeledContent(vacation.name, value: "\(vacation.start.label)〜\(vacation.end.label)")
             }
             .onDelete { model.settings.timetable.vacations?.remove(atOffsets: $0) }
-            Button("長い休みを足す", systemImage: "plus") { adds = true }
+            IconButton("長い休みを足す", icon: "plus") { adds = true }
         } header: {
-            Text("休み")
+            LookCaption("休み")
         } footer: {
-            Text("祝日（振替休日も）と、夏休みなどの休みの日は、「今日」に授業を出さず、録音するかも聞きません。")
+            Text("祝日（振替休日も）と、夏休みなどの休みの日は、「今日」に授業を出さず、録音するかも聞きません。").lookFoot()
         }
     }
 
@@ -240,11 +244,11 @@ private struct ReadPreview: View {
                 Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                     GridRow {
                         Text("")
-                        ForEach(weekdays, id: \.self) { Text(Day.weekdayNames[$0 - 1]).font(.headline) }
+                        ForEach(weekdays, id: \.self) { Text(Day.weekdayNames[$0 - 1]).font(.look(.headline)) }
                     }
                     ForEach(periods, id: \.self) { period in
                         GridRow {
-                            Text(String(period)).font(.headline)
+                            Text(String(period)).font(.look(.headline))
                             ForEach(weekdays, id: \.self) { weekday in cell(table[weekday]?[period]) }
                         }
                     }
@@ -289,7 +293,7 @@ private struct DetailEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 TextField("先生の名前", text: $detail.teacher)
                 TextField("教室", text: $detail.room)
             }
@@ -329,12 +333,12 @@ private struct SpecialDayEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 DatePicker("日", selection: $date, displayedComponents: .date)
                 Picker("その日", selection: $kind) { ForEach(Kind.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
                 TextField("メモ（例: 午後は学年集会）", text: $note)
                 if kind == .short {
-                    Stepper("1コマ\(length)分", value: $length, in: 20...60, step: 5)
+                    LookStepper("1コマ\(length)分", value: $length, in: 20...60, step: 5)
                     HStack {
                         Text("1時間目の始まり")
                         Spacer()
@@ -384,7 +388,7 @@ private struct VacationEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 TextField("名前", text: $name)
                 DatePicker("始まり", selection: $start, displayedComponents: .date)
                 DatePicker("終わり", selection: $end, in: start..., displayedComponents: .date)

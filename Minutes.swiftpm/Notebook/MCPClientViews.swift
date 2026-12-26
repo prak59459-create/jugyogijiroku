@@ -1,5 +1,6 @@
 import AuthenticationServices
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 import UIKit
@@ -19,15 +20,15 @@ public struct ExternalServersSection: View {
                 } label: {
                     VStack(alignment: .leading) {
                         Text(server.name)
-                        Text(server.url.host() ?? server.url.absoluteString).font(.footnote).foregroundStyle(.secondary)
+                        Text(server.url.host() ?? server.url.absoluteString).font(.look(.footnote)).lookFaint()
                     }
                 }
             }
-            Button("MCP サーバーを足す", systemImage: "plus") { adding = true }
+            IconButton("MCP サーバーを足す", icon: "plus") { adding = true }
         } header: {
-            Text("アプリから使う、ほかの MCP")
+            LookCaption("アプリから使う、ほかの MCP")
         } footer: {
-            Text("ほかのサービスの MCP サーバーを足すと、議事録の画面の「その他」>「ほかの MCP の道具を使う」で、その道具を使えます。")
+            Text("ほかのサービスの MCP サーバーを足すと、議事録の画面の「その他」>「ほかの MCP の道具を使う」で、その道具を使えます。").lookFoot()
         }
         .sheet(isPresented: $adding) { AddServerSheet() }
     }
@@ -42,7 +43,7 @@ private struct AddServerSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 TextField("名前（例: 図書館の検索）", text: $name)
                 TextField("URL（https://…/mcp）", text: $address)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -85,20 +86,20 @@ private struct ExternalServerPage: View {
     @State private var isBusy = false
 
     var body: some View {
-        Form {
+        LookForm {
             if isBusy { ProgressView() }
-            if let problem { Text(problem).foregroundStyle(.red) }
+            if let problem { Text(problem).foregroundStyle(Paper.record) }
             if needsLogin || model.mcpTokens(for: server)?.refresh != nil {
                 Section {
                     Button(needsLogin ? "ログインする" : "ログインし直す", systemImage: "person.badge.key") { Task { await login() } }
                 }
             }
-            Section("道具") {
-                if tools.isEmpty, !isBusy { Text("ありません").foregroundStyle(.secondary) }
+            LookSection("道具") {
+                if tools.isEmpty, !isBusy { Text("ありません").lookFaint() }
                 ForEach(tools) { tool in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(tool.name).font(.body.monospaced())
-                        if !tool.note.isEmpty { Text(tool.note).font(.footnote).foregroundStyle(.secondary).lineCap(3) }
+                        if !tool.note.isEmpty { Text(tool.note).font(.look(.footnote)).lookFaint().lineCap(3) }
                     }
                 }
             }
@@ -164,9 +165,9 @@ struct ToolRunner: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 if model.settings.mcpServers.isEmpty {
-                    Text("まだありません。設定の「MCP」で、ほかの MCP サーバーを足してください。").foregroundStyle(.secondary)
+                    Text("まだありません。設定の「MCP」で、ほかの MCP サーバーを足してください。").lookFaint()
                 } else {
                     Picker("サーバー", selection: $serverID) {
                         ForEach(model.settings.mcpServers) { Text($0.name).tag(UUID?.some($0.id)) }
@@ -178,7 +179,7 @@ struct ToolRunner: View {
                     }
                 }
                 if let tool { toolSection(tool) }
-                if let problem { Text(problem).foregroundStyle(.red) }
+                if let problem { Text(problem).foregroundStyle(Paper.record) }
                 if let result { resultSection(result) }
             }
             .navigationTitle("ほかの MCP の道具")
@@ -197,13 +198,13 @@ struct ToolRunner: View {
 
     private func toolSection(_ tool: MCPTool) -> some View {
         Section {
-            if !tool.note.isEmpty { Text(tool.note).font(.footnote).foregroundStyle(.secondary) }
+            if !tool.note.isEmpty { Text(tool.note).font(.look(.footnote)).lookFaint() }
             ForEach(tool.fields) { field in fieldEditor(field) }
             Button {
                 Task { await run(tool) }
             } label: {
                 HStack {
-                    Label("使う", systemImage: "play.fill")
+                    LookLabel("使う", icon: "play.fill")
                     if isBusy {
                         Spacer()
                         ProgressView()
@@ -216,11 +217,11 @@ struct ToolRunner: View {
 
     private func resultSection(_ result: String) -> some View {
         let title: String = isError ? "道具のエラー" : "結果"
-        return Section(title) {
+        return LookSection(title) {
             Text(result).textSelection(.enabled)
-            Button("コピー", systemImage: "doc.on.doc") { UIPasteboard.general.string = result }
+            IconButton("コピー", icon: "doc.on.doc") { UIPasteboard.general.string = result }
             if model.library.minutes[id] != nil, !isError {
-                Button("自分のメモに貼る", systemImage: "note.text.badge.plus") {
+                IconButton("自分のメモに貼る", icon: "note.text.badge.plus") {
                     model.addToMemo("【\(toolName) の結果】\n" + result, of: id)
                     dismiss()
                 }
@@ -248,7 +249,7 @@ struct ToolRunner: View {
             case .text, .json:
                 TextField(label, text: binding, axis: .vertical).lineLimit(1...6)
             }
-            if !field.note.isEmpty { Text(field.note).font(.caption).foregroundStyle(.secondary) }
+            if !field.note.isEmpty { Text(field.note).font(.look(.caption)).lookFaint() }
         }
     }
 

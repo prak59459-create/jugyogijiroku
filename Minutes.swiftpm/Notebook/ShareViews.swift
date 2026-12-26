@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 import UIKit
@@ -27,8 +28,8 @@ struct ShareSheet: View {
     var body: some View {
         @Bindable var model = model
         NavigationStack {
-            Form {
-                Section("形") {
+            LookForm {
+                LookSection("形") {
                     Picker("形", selection: $kind) {
                         ForEach(kinds) { Label($0.label, systemImage: $0.symbol).tag($0) }
                     }
@@ -54,28 +55,28 @@ struct ShareSheet: View {
                         Toggle("録音も入れる", isOn: $includesAudio)
                     }
                 } footer: {
-                    Text(footer)
+                    Text(footer).lookFoot()
                 }
                 Section {
                     if let file {
                         ShareLink(item: file) {
-                            Label("渡す（AirDrop、メッセージ、ファイルなど）", systemImage: "square.and.arrow.up")
+                            LookLabel("渡す（AirDrop、メッセージ、ファイルなど）", icon: "square.and.arrow.up")
                         }
                     } else {
                         makeButton
                     }
                     if isPrintable {
-                        Button("印刷する", systemImage: "printer") {
+                        IconButton("印刷する", icon: "printer") {
                             model.printMinutes(id, absent: kind == .absent, hidesNames: hidesNames)
                         }
                     }
-                    if let problem { Text(problem).foregroundStyle(.red) }
+                    if let problem { Text(problem).foregroundStyle(Paper.record) }
                 }
                 if model.library.minutes[id] != nil {
                     Section {
                         copyButton
                     } footer: {
-                        Text("ChatGPT などのチャットに貼ると、名前を伏せた議事録について質問できます。")
+                        Text("ChatGPT などのチャットに貼ると、名前を伏せた議事録について質問できます。").lookFoot()
                     }
                     if model.isPaired { ClassPageSection(id: id) }
                 }
@@ -102,7 +103,7 @@ struct ShareSheet: View {
             make()
         } label: {
             HStack {
-                Label("ファイルを作る", systemImage: "doc.badge.plus")
+                LookLabel("ファイルを作る", icon: "doc.badge.plus")
                 if isMaking {
                     Spacer()
                     ProgressView()
@@ -174,8 +175,8 @@ public struct PackageImportButton: View {
     @State private var isPicking = false
 
     public var body: some View {
-        Button("受け取った授業を開く", systemImage: "shippingbox") { isPicking = true }
-            .buttonStyle(.bordered)
+        IconButton("受け取った授業を開く", icon: "shippingbox") { isPicking = true }
+            .buttonStyle(.look)
             .fileImporter(isPresented: $isPicking, allowedContentTypes: [.zip], allowsMultipleSelection: true) { result in
                 model.attempt {
                     var count = 0
@@ -203,10 +204,10 @@ private struct ClassPageSection: View {
         Section {
             if let page {
                 ShareLink(item: page, message: Text("パスワード: \(password)")) {
-                    Label("ページを渡す", systemImage: "link")
+                    LookLabel("ページを渡す", icon: "link")
                 }
                 LabeledContent("パスワード") { Text(password).textSelection(.enabled) }
-                Text(page.absoluteString).font(.footnote).textSelection(.enabled)
+                Text(page.absoluteString).font(.look(.footnote)).textSelection(.enabled)
             } else {
                 LabeledContent("パスワード") {
                     TextField("パスワード", text: $password).multilineTextAlignment(.trailing).autocorrectionDisabled()
@@ -221,7 +222,7 @@ private struct ClassPageSection: View {
                     make()
                 } label: {
                     HStack {
-                        Label("ページを作る", systemImage: "globe")
+                        LookLabel("ページを作る", icon: "globe")
                         if isMaking {
                             Spacer()
                             ProgressView()
@@ -230,11 +231,11 @@ private struct ClassPageSection: View {
                 }
                 .disabled(isMaking || password.count < 4)
             }
-            if let problem { Text(problem).foregroundStyle(.red) }
+            if let problem { Text(problem).foregroundStyle(Paper.record) }
         } header: {
-            Text("クラスに見せるページ")
+            LookCaption("クラスに見せるページ")
         } footer: {
-            Text("議事録だけを、名前を伏せてサーバーに置きます。パスワードを知っている人だけが読めます。期間が過ぎると消えます。")
+            Text("議事録だけを、名前を伏せてサーバーに置きます。パスワードを知っている人だけが読めます。期間が過ぎると消えます。").lookFoot()
         }
     }
 

@@ -140,6 +140,8 @@ jobs:
         env:
           MINUTES_SERVER: http://127.0.0.1:8799
           MINUTES_PASSWORD: test-password-1234
+          # 動く絵が、動き終わると止まった絵と同じになるかも確かめる
+          ART_SHOTS: ""
         run: |
           cd server
           npm ci
@@ -174,6 +176,7 @@ jobs:
       matrix:
         include:
           - { part: main, name: 画面 }
+          - { part: look, name: 着せかえ }
           - { part: access, name: 大きな文字と読み上げ }
           - { part: keyboard, name: キーボードと省電力 }
           - { part: backup, name: 外への保存と復元 }

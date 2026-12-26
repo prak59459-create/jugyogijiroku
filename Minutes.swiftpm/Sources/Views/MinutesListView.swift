@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import MinutesNotebook
 import SwiftUI
@@ -25,16 +26,17 @@ struct MinutesListView: View {
         NavigationSplitView {
             List(selection: $model.opened) {
                 ForEach(groups, id: \.day) { group in
-                    Section("\(String(group.day.year))年\(group.day.label)") {
-                        ForEach(group.entries) { EntryRow(entry: $0, hit: hits?[$0.id]) }
+                    LookSection("\(String(group.day.year))年\(group.day.label)") {
+                        ForEach(group.entries) { entry in EntryRow(entry: entry, hit: hits?[entry.id]).lookRow(isSelected: entry.id == model.opened) }
                     }
                 }
             }
+            .lookList()
             .overlay {
                 if let hits, hits.isEmpty {
-                    ContentUnavailableView.search(text: query)
+                    LookEmpty("見つかりませんでした", systemImage: "magnifyingglass", description: Text("「\(query)」のある議事録や文字起こしはありません。"))
                 } else if model.library.minutes.isEmpty, model.entries.isEmpty {
-                    ContentUnavailableView("議事録はまだありません", systemImage: "book", description: Text("「今日」から授業を録音してください。"))
+                    LookEmpty("議事録はまだありません", systemImage: "book", description: Text("「今日」から授業を録音してください。"))
                 }
             }
             .safeAreaBar(edge: .top, spacing: 0) { SearchField(text: $query, isFocused: $isTyping, voice: voice) }
@@ -44,10 +46,10 @@ struct MinutesListView: View {
                     Text("全科目").tag("")
                     ForEach(model.settings.subjects, id: \.self) { Text($0).tag($0) }
                 }
-                Button("聞いて探す", systemImage: "questionmark.bubble") { asks = true }
-                Menu("絞り込む", systemImage: "line.3.horizontal.decrease.circle") { filters }
-                Menu("見方", systemImage: "square.grid.2x2") { pages }
-                Menu("まとめ", systemImage: "rectangle.stack") { digests }
+                Button { asks = true } label: { ToolIcon("聞いて探す", icon: "questionmark.bubble") }
+                Menu { filters } label: { ToolIcon("絞り込む", icon: "line.3.horizontal.decrease.circle") }
+                Menu { pages } label: { ToolIcon("見方", icon: "square.grid.2x2") }
+                Menu { digests } label: { ToolIcon("まとめ", icon: "rectangle.stack") }
             }
             .sheet(item: digestChoice) { DigestSheet(kind: $0.kind) }
             .sheet(isPresented: $asks) { QuickAskSheet() }
@@ -57,7 +59,7 @@ struct MinutesListView: View {
             if let id = model.opened {
                 MinutesDetailView(id: id).id(id)
             } else {
-                ContentUnavailableView("議事録を選んでください", systemImage: "book")
+                LookEmpty("議事録を選んでください", systemImage: "book").onBackdrop()
             }
         }
         .task(id: query) { await search() }
@@ -216,7 +218,7 @@ private struct SearchField: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").allowsHitTesting(false).accessibilityHidden(true)
+            LookIcon("magnifyingglass").allowsHitTesting(false)
             // 入りきらない説明は小さくされてしまうので、文字を大きくしている時は短くする
             TextField(textSize.isAccessibilitySize ? "検索" : "議事録と文字起こしを検索", text: $text)
                 .focused(isFocused)
@@ -226,7 +228,7 @@ private struct SearchField: View {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").padding(10).contentShape(.rect)
                 }
-                .buttonStyle(.plain).foregroundStyle(.secondary).padding(.trailing, -10)
+                .buttonStyle(.plain).lookFaint().padding(.trailing, -10)
                 .accessibilityLabel("検索の文字を消す")
             }
             // 話して探す
@@ -241,14 +243,14 @@ private struct SearchField: View {
             } label: {
                 Image(systemName: voice.isListening ? "mic.fill" : "mic").padding(10).contentShape(.rect)
             }
-            .buttonStyle(.plain).foregroundStyle(voice.isListening ? Color.red : .secondary).padding(.trailing, -10)
+            .buttonStyle(.plain).foregroundStyle(voice.isListening ? Paper.record : Paper.faint).padding(.trailing, -10)
             .accessibilityLabel(voice.isListening ? "話し終えた" : "話して探す")
             .disabled(model.recorder.isActive)
             .onChange(of: voice.text) { if !voice.text.isEmpty { text = voice.text } }
         }
         .padding(.horizontal, 14)
         .frame(minHeight: 44)
-        .background { Capsule().fill(.fill.tertiary).onTapGesture { isFocused.wrappedValue = true } }
+        .background { LookFieldBack().contentShape(.rect).onTapGesture { isFocused.wrappedValue = true } }
         .padding(.horizontal, 16).padding(.bottom, 8)
     }
 }
@@ -261,21 +263,21 @@ private struct EntryRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             WrapLayout(spacing: 8, lineSpacing: 2) {
-                if model.extras[entry.id].favorite { Image(systemName: "star.fill").foregroundStyle(.orange).accessibilityLabel("お気に入り") }
+                if model.extras[entry.id].favorite { LookIcon("star").foregroundStyle(Paper.named("orange")).accessibilityElement().accessibilityLabel("お気に入り") }
                 SubjectLabel(subject: entry.subject)
-                Text(periodLabel(entry.period)).foregroundStyle(.secondary)
-                if let unit = model.extras[entry.id].unit { Text(unit).foregroundStyle(.secondary) }
-                if model.library.minutes[entry.id]?.conflictOf != nil { Text("別の版").foregroundStyle(.orange) }
+                Text(periodLabel(entry.period)).lookFaint()
+                if let unit = model.extras[entry.id].unit { Text(unit).lookFaint() }
+                if model.library.minutes[entry.id]?.conflictOf != nil { Text("別の版").foregroundStyle(Paper.named("orange")) }
             }
-            .font(.subheadline)
+            .font(.look(.subheadline))
             let isShut = model.isShut(entry.id)
-            Text(entry.title.isEmpty ? "（題名なし）" : entry.title).font(.headline)
+            Text(entry.title.isEmpty ? "（題名なし）" : entry.title).font(.look(.headline))
             if isShut {
-                Label("開くまで、中身は出しません", systemImage: "lock.fill").font(.subheadline).foregroundStyle(.secondary)
+                LookLabel("開くまで、中身は出しません", icon: "lock.fill").font(.look(.subheadline)).lookFaint()
             } else if let hit {
-                Text((hit.time.map { "\(Clock.text($0)) " } ?? "") + hit.snippet).font(.subheadline).foregroundStyle(.secondary).lineCap(2)
+                Text((hit.time.map { "\(Clock.text($0)) " } ?? "") + hit.snippet).font(.look(.subheadline)).lookFaint().lineCap(2)
             } else if let status = model.status(of: entry.id) {
-                Text(status).font(.subheadline).foregroundStyle(.secondary).lineCap(2)
+                Text(status).font(.look(.subheadline)).lookFaint().lineCap(2)
             }
         }
         .padding(.vertical, 4)

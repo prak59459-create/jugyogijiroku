@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -13,15 +14,15 @@ struct WelcomeView: View {
         VStack(spacing: 16) {
             TabView(selection: $page) {
                 WelcomePage(
-                    icon: "calendar", title: "時間割を入れる",
+                    picture: "poster", icon: "calendar", title: "時間割を入れる",
                     text: "時間割を入れると、今の授業をボタン 1 つで録音できます。録音した授業の科目と時限も、自動で付きます。\n配られた時間割の紙を、写真に撮って読み取ることもできます。",
                     action: "時間割を入れる", run: { leave { model.show(.timetable) } }
                 ) {
-                    Button("前に使っていたデータを戻す") { leave { model.take(.folder) } }.buttonStyle(.bordered)
+                    Button("前に使っていたデータを戻す") { leave { model.take(.folder) } }.buttonStyle(.look)
                 }
                 .tag(0)
                 WelcomePage(
-                    icon: "mic.fill", title: "授業を録音する",
+                    picture: "logo", icon: "mic.fill", title: "授業を録音する",
                     text: "「今日」で録音を押し、iPad は机の中か横に置きます。授業が終わると自動で止まります。\n画面を消して録る時は、ボイスメモで録り、授業の後に「今日」から取り込みます。",
                     action: "置き場所を試す", run: { leave { model.show(.placement) } }
                 ) {
@@ -29,7 +30,7 @@ struct WelcomeView: View {
                 }
                 .tag(1)
                 WelcomePage(
-                    icon: "sparkles", title: "議事録を書く AI を入れる",
+                    picture: "writing", icon: "sparkles", title: "議事録を書く AI を入れる",
                     text: "モデルを一度入れると、圏外でも、お金をかけずに文字起こしと議事録を作れます。2 つで約 3GB あるので、Wi-Fi のある所で入れてください。\nOpenAI、Groq、Gemini の API キーを入れて使うこともできます。",
                     action: "モデルを見る", run: { leave { model.show(.models) } }
                 ) {
@@ -40,17 +41,17 @@ struct WelcomeView: View {
             .tabViewStyle(.page(indexDisplayMode: .always))
             .indexViewStyle(.page(backgroundDisplayMode: .always))
             HStack(spacing: 20) {
-                if page > 0 { Button("戻る") { withAnimation { page -= 1 } }.buttonStyle(.bordered) }
+                if page > 0 { Button("戻る") { withAnimation { page -= 1 } }.buttonStyle(.look) }
                 Button(page < WelcomeView.last ? "次へ" : "はじめる") {
                     if page < WelcomeView.last { withAnimation { page += 1 } } else { dismiss() }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.lookMain)
             }
             .controlSize(.large)
         }
         .padding(.vertical, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Paper.page)
+        .onBackdrop()
     }
 
     /// 案内を閉じてから、その設定を開く
@@ -61,6 +62,8 @@ struct WelcomeView: View {
 }
 
 private struct WelcomePage<Extra: View>: View {
+    /// デザインの絵の名前
+    var picture: String
     var icon: String
     var title: String
     var text: String
@@ -71,11 +74,14 @@ private struct WelcomePage<Extra: View>: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                Image(systemName: icon).font(.largeTitle).imageScale(.large).foregroundStyle(Color.accentColor).padding(.top, 40).accessibilityHidden(true)
-                Text(title).font(.largeTitle.bold()).multilineTextAlignment(.center)
-                Text(text).font(.title3).lineSpacing(6)
+                Group {
+                    if picture == "writing" { LookWriting().frame(maxWidth: 420, maxHeight: 200) } else { LookPicture(picture, systemImage: icon) }
+                }
+                .padding(.top, 30)
+                LookTitle(title, .page).multilineTextAlignment(.center)
+                Text(text).font(.look(.title3)).lineSpacing(6)
                 VStack(spacing: 12) {
-                    Button(action, action: run).buttonStyle(.borderedProminent)
+                    Button(action, action: run).buttonStyle(.lookMain)
                     extra
                 }
                 .controlSize(.large)

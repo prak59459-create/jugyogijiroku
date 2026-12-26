@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -18,15 +19,12 @@ struct SideBySideView: View {
                 if let other {
                     LessonPane(id: other).id(other)
                 } else {
-                    ContentUnavailableView {
-                        Label("並べる授業を選んでください", systemImage: "rectangle.split.2x1")
-                    } actions: {
-                        Button("授業を選ぶ") { isChoosing = true }.buttonStyle(.borderedProminent)
+                    LookEmpty("並べる授業を選んでください", systemImage: "rectangle.split.2x1") {
+                        Button("授業を選ぶ") { isChoosing = true }.buttonStyle(.lookMain)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .background(Paper.page)
+            .onBackdrop()
             .navigationTitle("並べて見る")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -66,7 +64,7 @@ private struct LessonPane: View {
             } else if let minutes = model.library.minutes[id] {
                 NotebookView(minutes: minutes)
             } else {
-                ContentUnavailableView("議事録はまだありません", systemImage: "waveform")
+                LookEmpty("議事録はまだありません", systemImage: "waveform")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -90,7 +88,7 @@ private struct LessonChooser: View {
     var body: some View {
         let entries = model.entries.filter { $0.id != except && (subject.isEmpty || $0.subject == subject) && !model.isShut($0.id) }
         NavigationStack {
-            List(entries) { entry in
+            LookList(entries) { entry in
                 Button {
                     choose(entry.id)
                     dismiss()
@@ -98,17 +96,17 @@ private struct LessonChooser: View {
                     VStack(alignment: .leading, spacing: 4) {
                         WrapLayout(spacing: 10, lineSpacing: 2) {
                             SubjectLabel(subject: entry.subject)
-                            Text("\(entry.date.label) \(periodLabel(entry.period))").foregroundStyle(.secondary)
+                            Text("\(entry.date.label) \(periodLabel(entry.period))").lookFaint()
                         }
-                        .font(.subheadline)
-                        Text(entry.title.isEmpty ? "（題名なし）" : entry.title).font(.headline)
+                        .font(.look(.subheadline))
+                        Text(entry.title.isEmpty ? "（題名なし）" : entry.title).font(.look(.headline))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
             }
-            .overlay { if entries.isEmpty { ContentUnavailableView("ほかの授業がありません", systemImage: "book") } }
+            .overlay { if entries.isEmpty { LookEmpty("ほかの授業がありません", systemImage: "book") } }
             .navigationTitle("右の授業を選ぶ")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

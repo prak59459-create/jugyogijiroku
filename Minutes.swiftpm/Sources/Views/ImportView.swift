@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -10,7 +11,7 @@ struct ImportView: View {
     var body: some View {
         @Bindable var model = model
         NavigationStack {
-            Form {
+            LookForm {
                 ForEach($model.imports) { ImportRow(recording: $0) }
                 if model.isReadingImports {
                     HStack(spacing: 10) {
@@ -18,7 +19,7 @@ struct ImportView: View {
                         Text("音声を読み込んでいます")
                     }
                 }
-                ForEach(model.importProblems, id: \.self) { Text($0).foregroundStyle(.red) }
+                ForEach(model.importProblems, id: \.self) { Text($0).foregroundStyle(Paper.record) }
             }
             .navigationTitle("録音を取り込む")
             .navigationBarTitleDisplayMode(.inline)
@@ -42,7 +43,7 @@ private struct ImportRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Section("\(recording.name)（\(Clock.text(recording.seconds))）") {
+        LookSection("\(recording.name)（\(Clock.text(recording.seconds))）") {
             DatePicker("始まり", selection: $recording.startedAt)
             Picker("時限", selection: $recording.period) {
                 Text("時間外").tag(Int?.none)

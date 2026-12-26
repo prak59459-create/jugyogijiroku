@@ -1,0 +1,121 @@
+<!doctype html><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:16px/1.35 "IPAPGothic",sans-serif;height:100vh;overflow:hidden;position:relative}
+.zen{font-family:zen;line-height:1.15}.la{font-family:zen;letter-spacing:.2em;color:var(--faint);line-height:1}.faint{color:var(--faint)}
+</style><body><script type="module">
+import { setup, el, lessons, homework, tabs, mark, q } from './mock.js';
+const { d, art, palette } = await setup('stars', ['paper'], { zen: 'ZenAntique-400.ttf' });
+const W = innerWidth, H = innerHeight, page = q.get('page') ?? 'today', wide = W > H, night = q.get('tone') === 'night';
+const cls = (c, css, ...t) => Object.assign(el('div', css, ...t), { className: c }), say = (t, css) => cls('zen', css, t), latin = (t, css = '') => cls('la', 'font-size:10.5px;' + css, t);
+const icon = (n, s) => art('icon.' + n, s), at = (e, css, p = document.body) => { e.style.cssText += ';position:absolute;' + css; p.append(e); return e; };
+const flat = (n, s, c) => { const scene = d.scenes['icon.' + n] ?? d.scenes[n], swap = (v) => (v == null ? v : String(v).startsWith('hl') ? c + '/0.26' : c); return art({ ...scene, nodes: JSON.parse(JSON.stringify(scene.nodes)).map(function f(k) { if (k.f) k.f = swap(k.f); if (k.st) k.st = swap(k.st); k.c?.forEach(f); return k; }) }, s); };
+const svg = (w, h, inner, css = '') => { const s = el('div', css); s.innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;overflow:visible">${inner}</svg>`; return s; };
+const hue = { flask: 'green', 'character.book.closed.ja': 'red', function: 'blue', 'textformat.abc': 'purple', 'globe.asia.australia': 'orange', desktopcomputer: 'teal' };
+const names = { 国語: 'LITTERAE', 理科: 'SCIENTIA NATVRALIS', 数学: 'MATHEMATICA', 英語: 'LINGVA ANGLICA', 社会: 'CIVITAS', 情報: 'INFORMATICA' }, roman = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+// ---- 本物の空の計算 ----
+const D2R = Math.PI / 180, sin = (v) => Math.sin(v * D2R), cos = (v) => Math.cos(v * D2R), wrap = (v) => ((v % 360) + 360) % 360, EPS = 23.4393;
+const now = new Date(q.get('when') ?? '2026-12-25T10:52:00+09:00'), days = now / 864e5 + 2440587.5 - 2451545, hours = ((now / 36e5 + 9) % 24 + 24) % 24;
+const lst = wrap(280.46061837 + 360.98564736629 * days + 135);
+const equator = (lon, lat = 0) => { const x = cos(lon) * cos(lat), y = sin(lon) * cos(lat) * cos(EPS) - sin(lat) * sin(EPS), z = sin(lon) * cos(lat) * sin(EPS) + sin(lat) * cos(EPS); return [wrap(Math.atan2(y, x) / D2R), Math.asin(z) / D2R]; };
+const g0 = 357.528 + 0.9856003 * days, sunLon = wrap(280.46 + 0.9856474 * days + 1.915 * sin(g0) + 0.02 * sin(2 * g0));
+const m1 = 134.963 + 13.064993 * days, f1 = 93.272 + 13.22935 * days, el1 = 297.85 + 12.190749 * days, moonLon = wrap(218.316 + 13.176396 * days + 6.289 * sin(m1) + 1.274 * sin(2 * el1 - m1) + 0.658 * sin(2 * el1) - 0.186 * sin(g0)), moonLat = 5.128 * sin(f1), age = (wrap(moonLon - sunLon) / 360) * 29.53;
+const T = days / 36525, planets = { 水星: [0.38709927, 0.20563593, 7.00497902, 252.2503235, 77.45779628, 48.33076593, 149472.67411175], 金星: [0.72333566, 0.00677672, 3.39467605, 181.9790995, 131.60246718, 76.67984255, 58517.81538729], 火星: [1.52371034, 0.0933941, 1.84969142, -4.55343205, -23.94362959, 49.55953891, 19140.30268499], 木星: [5.202887, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909, 3034.74612775], 土星: [9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448, 1222.49362201] }, earth = [1.00000261, 0.01671123, 0, 100.46457166, 102.93768193, 0, 35999.37244981];
+const helio = ([a, e, i, L, w, o, rate]) => { const M = wrap(L + rate * T - w) * D2R; let E = M; for (let k = 0; k < 8; k++) E = M + e * Math.sin(E); const x = a * (Math.cos(E) - e), y = a * Math.sqrt(1 - e * e) * Math.sin(E), p = w - o; return [(cos(p) * cos(o) - sin(p) * sin(o) * cos(i)) * x + (-sin(p) * cos(o) - cos(p) * sin(o) * cos(i)) * y, (cos(p) * sin(o) + sin(p) * cos(o) * cos(i)) * x + (-sin(p) * sin(o) + cos(p) * cos(o) * cos(i)) * y, sin(p) * sin(i) * x + cos(p) * sin(i) * y]; };
+const base = helio(earth), wander = Object.entries(planets).map(([n, p]) => { const v = helio(p).map((c, i) => c - base[i]); return [n, equator(wrap(Math.atan2(v[1], v[0]) / D2R), Math.asin(v[2] / Math.hypot(...v)) / D2R)]; });
+const zodiac = [['うお座', 0], ['おひつじ座', 28.7], ['おうし座', 53.4], ['ふたご座', 90.1], ['かに座', 118], ['しし座', 138], ['おとめ座', 174], ['てんびん座', 217.8], ['さそり座', 241], ['へびつかい座', 247.6], ['いて座', 266.2], ['やぎ座', 299.7], ['みずがめ座', 327.5], ['うお座', 351.6]], sign = (lon) => zodiac.filter(([, a]) => lon >= a).pop()[0];
+if (q.has('log')) console.log('恒星時', (lst / 15).toFixed(2), '太陽', sign(sunLon), '月', sign(moonLon), '月齢', age.toFixed(1), wander.map(([n, [r, c]]) => `${n} ${(r / 15).toFixed(1)}h ${c.toFixed(0)}°`).join(' '));
+/// 星座早見盤
+function dial(s) {
+  const k = s / 600, e = el('div', `position:relative;width:${s}px;height:${s}px;border-radius:50%;box-shadow:0 10px 26px #0006`), put = (n, turn = 0) => { const a = art(n, s); a.style.cssText += `;position:absolute;inset:0;transform:rotate(${turn}deg)`; e.append(a); return a; };
+  const spot = (ra, dec, child, size) => { const r = ((90 - dec) / 142) * 236 * k, t = (ra - lst) * D2R; at(child, `left:${s / 2 - r * Math.sin(t) - size / 2}px;top:${s / 2 + r * Math.cos(t) - size / 2}px`, e); };
+  put('sky.disc', -lst);
+  wander.forEach(([n, [r, c]]) => { const color = { 水星: 'brassLight', 金星: 'white', 火星: 'mars', 木星: 'sunLight', 土星: 'sun' }[n]; spot(r, c, svg(12, 12, `<circle cx="6" cy="6" r="3.4" fill="var(--${color})" stroke="var(--skyEdge)" stroke-width="1.2"/>`), 12); });
+  spot(...equator(moonLon, moonLat), moon(20), 20);
+  put('dial.plate'); put('dial.ring');
+  // 授業の弧
+  const R = 266.5 * k, c = s / 2, p = (h, r = R) => { const a = (90 - (h - 12) * 15) * D2R; return `${(c + r * Math.cos(a)).toFixed(1)} ${(c + r * Math.sin(a)).toFixed(1)}`; }, t = (v) => { const [a, b] = v.split(':').map(Number); return a + b / 60; };
+  at(svg(s, s, lessons.map((l) => { const [a, b] = l.time.split('–').map(t), over = b < hours, on = l.now; return `<path d="M${p(a + 0.04)}A${R} ${R} 0 0 0 ${p(b - 0.04)}" fill="none" stroke="var(--${hue[l.icon]})" stroke-width="${(on ? 17 : 14) * k}" opacity="${over ? 0.42 : 1}"/>`; }).join('')), 'left:0;top:0', e);
+  lessons.forEach((l) => { const [a, b] = l.time.split('–').map(t), [x, y] = p((a + b) / 2).split(' ').map(Number); at(say(roman[l.n], `font-size:${13 * k}px;color:var(--skyEdge);width:30px;text-align:center`), `left:${x - 15}px;top:${y - 7.5 * k}px`, e); });
+  const turn = -(hours - 12) * 15; put('dial.hand', turn); spot(...equator(sunLon), art('sun', 44 * k), 44 * k);
+  return e;
+}
+/// 月の形
+function moon(s) { const r = s / 2 - 1, p = (age / 29.53) * 360, k = Math.cos(p * D2R), right = p < 180; return svg(s, s, `<circle cx="${s / 2}" cy="${s / 2}" r="${r}" fill="var(--skyDeep)" stroke="var(--brass)" stroke-width="1"/><path d="M${s / 2} ${s / 2 - r}A${r} ${r} 0 0 ${right ? 1 : 0} ${s / 2} ${s / 2 + r}A${Math.abs(k) * r} ${r} 0 0 ${(k > 0) === right ? 0 : 1} ${s / 2} ${s / 2 - r}Z" fill="var(--moon)"/>`); }
+const star4 = (x, y, r, c, k = 0.14, o = 1) => `<path d="M${x} ${y - r}Q${x + r * k} ${y - r * k} ${x + r} ${y}Q${x + r * k} ${y + r * k} ${x} ${y + r}Q${x - r * k} ${y + r * k} ${x - r} ${y}Q${x - r * k} ${y - r * k} ${x} ${y - r}Z" fill="var(--${c})" opacity="${o}"/>`;
+let seed = 9; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+// 地。夜は星くず、昼は古い紙と、うすい円の目盛り。
+if (night) { at(el('div', 'background:radial-gradient(120% 90% at 70% 0,#1b2654 0,#0a0f24 60%)'), 'inset:0'); at(svg(W, H, Array.from({ length: 170 }, () => `<circle cx="${rnd() * W}" cy="${rnd() * H}" r="${0.4 + rnd() * 0.9}" fill="#fff" opacity="${0.15 + rnd() * 0.45}"/>`).join('')), 'left:0;top:0'); }
+else at(svg(W, H, [180, 300, 420, 560, 720, 900].map((r) => `<circle cx="${W * 0.98}" cy="${H * 1.02}" r="${r}" fill="none" stroke="var(--rule)" stroke-width=".8" opacity=".5"/>`).join('') + Array.from({ length: 24 }, (_, i) => `<path d="M${W * 0.98 + 180 * cos(i * 15)} ${H * 1.02 + 180 * sin(i * 15)}L${W * 0.98 + 900 * cos(i * 15)} ${H * 1.02 + 900 * sin(i * 15)}" stroke="var(--rule)" stroke-width=".6" opacity=".4"/>`).join('')), 'left:0;top:0');
+function strip() {
+  const step = wide ? 172 : 148, x0 = W / 2 - step * 2, dy = [0, -7, 3, -5, 2], y0 = 82, pts = tabs.map((_, i) => [x0 + i * step, y0 + dy[i]]), here = tabs.findIndex(([k]) => k === page || (page === 'rec' && k === 'today'));
+  at(el('div', 'display:flex;justify-content:space-between;font-size:13px;opacity:.85', '10:52', '100%'), 'left:20px;right:20px;top:6px');
+  const ends = [[-20, y0 + 6], ...pts, [W + 20, y0 - 4]], cut = (a, b, k) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [a[0] + ((b[0] - a[0]) / l) * k, a[1] + ((b[1] - a[1]) / l) * k]; };
+  at(svg(W, 110, ends.slice(0, -1).map((a, i) => { const b = ends[i + 1], p = cut(a, b, i ? (i - 1 === here ? 17 : 8) : 0), r = cut(b, a, i === ends.length - 2 ? 0 : i === here ? 17 : 8); return `<path d="M${p}L${r}" stroke="var(--margin)" stroke-width="1.3"/>`; }).join('') + pts.map(([x, y], i) => (i === here ? `<circle cx="${x}" cy="${y}" r="17" fill="var(--spot)" opacity=".18"/>` + star4(x, y, 15, 'spot', 0.12) + `<circle cx="${x}" cy="${y}" r="3.6" fill="var(--${night ? 'white' : 'card'})"/>` : `<circle cx="${x}" cy="${y}" r="${[4, 3.4, 4.2, 3.2, 3.8][i]}" fill="var(--${night ? 'star' : 'ink'})"/>`)).join('')), 'left:0;top:0');
+  tabs.forEach(([k, name], i) => { const on = i === here; at(el('div', `display:flex;align-items:center;justify-content:center;gap:8px;width:${step}px;color:var(--${on ? 'accent' : 'ink'})`, icon(k, 27), say(name, 'font-size:19px')), `left:${pts[i][0] - step / 2}px;top:${34 + dy[i] * 0.5}px`); });
+}
+const button = (t, ic, w, h = 38, kind = '') => { const main = kind === 'record' || kind === 'accent', on = kind === 'record' ? 'onRecord' : 'onAccent';
+  const body = el('div', `position:relative;display:flex;align-items:center;justify-content:center;gap:7px;width:${w}px;height:${h}px;flex:none;color:var(--${main ? on : 'ink'})`), c = main ? kind : 'card', q0 = 7;
+  body.append(at(svg(w, h, `<path d="M${q0} 1H${w - q0}Q${w - q0} ${q0} ${w - 1} ${q0}V${h - q0}Q${w - q0} ${h - q0} ${w - q0} ${h - 1}H${q0}Q${q0} ${h - q0} 1 ${h - q0}V${q0}Q${q0} ${q0} ${q0} 1Z" fill="var(--${c})" stroke="var(--${main ? 'brassLight' : 'margin'})" stroke-width="1.4"/>`), 'left:0;top:0;z-index:0'));
+  const inner = el('div', 'position:relative;display:flex;align-items:center;gap:7px', ic ? (main ? flat(ic, 21, on) : icon(ic, 21)) : null, say(t, `font-size:${main ? 18 : 16}px;white-space:nowrap`)); body.append(inner); return body; };
+/// 二重の線で囲んだ札
+const plate = (w, h, fill = 'card') => { const e = el('div', `position:relative;width:${w}px;height:${h}px`), Q = 12, path = (i) => `M${Q + i} ${i}H${w - Q - i}Q${w - Q - i} ${Q + i} ${w - i} ${Q + i}V${h - Q - i}Q${w - Q - i} ${h - Q - i} ${w - Q - i} ${h - i}H${Q + i}Q${Q + i} ${h - Q - i} ${i} ${h - Q - i}V${Q + i}Q${Q + i} ${Q + i} ${Q + i} ${i}Z`; at(svg(w, h, `<path d="${path(1)}" fill="var(--${fill})" stroke="var(--margin)" stroke-width="1.6"/><path d="${path(5)}" fill="none" stroke="var(--margin)" stroke-width=".7" opacity=".8"/>` + [[3, 3], [w - 3, 3], [3, h - 3], [w - 3, h - 3]].map(([x, y]) => star4(x, y, 5, 'margin', 0.2)).join('')), 'left:0;top:0', e); return e; };
+function table(x, y, w, rowH) {
+  const rail = [22, 40, 18, 34, 14, 36], rows = lessons.map((l, i) => [x + rail[i], y + rowH * (i + 0.5)]), here = lessons.findIndex((l) => l.now);
+  const r = lessons[here]; at(svg(w, rowH, `<defs><linearGradient id="n"><stop stop-color="var(--spot)" stop-opacity=".3"/><stop offset="1" stop-color="var(--spot)" stop-opacity=".04"/></linearGradient></defs><rect width="${w}" height="${rowH}" fill="url(#n)"/><path d="M0 .7H${w}M0 ${rowH - 0.7}H${w}" stroke="var(--spot)" stroke-width="1.4"/>`), `left:${x}px;top:${y + here * rowH}px`);
+  at(svg(W, H, rows.slice(0, -1).map((a, i) => { const b = rows[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), g = (k) => (k === here ? 16 : 9), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l; return `<path d="M${a[0] + ux * g(i)} ${a[1] + uy * g(i)}L${b[0] - ux * g(i + 1)} ${b[1] - uy * g(i + 1)}" stroke="var(--margin)" stroke-width="1.5" ${i >= here ? 'stroke-dasharray="2 4" opacity=".7"' : ''}/>`; }).join('') + rows.map(([a, b], i) => (i < here ? star4(a, b, 9, 'spot', 0.3) + `<circle cx="${a}" cy="${b}" r="4" fill="var(--spot)"/>` : i === here ? `<circle cx="${a}" cy="${b}" r="15" fill="var(--spot)" opacity=".28"/>` + star4(a, b, 15, 'spot', 0.13) + `<circle cx="${a}" cy="${b}" r="4" fill="var(--${night ? 'white' : 'card'})"/>` : `<circle cx="${a}" cy="${b}" r="4.4" fill="var(--page)" stroke="var(--margin)" stroke-width="1.6"/>`)).join('')), 'left:0;top:0;pointer-events:none');
+  lessons.forEach((l, i) => { const top = y + i * rowH, over = i < here, e = at(el('div', `display:flex;align-items:center;height:${rowH}px;width:${w - 62}px`), `left:${x + 58}px;top:${top}px`);
+    if (i && i !== here && i !== here + 1) at(el('div', 'height:1px;background:var(--rule)'), `left:${x + 58}px;top:${top}px;width:${w - 58}px`);
+    e.append(say(roman[l.n], `width:38px;font-size:21px;color:var(--${l.now ? 'accent' : 'faint'})`), el('div', 'width:44px;flex:none', icon(l.icon, 33)), el('div', 'width:150px;flex:none', say(l.subject, 'font-size:25px'), latin(names[l.subject], 'margin-top:3px;font-size:9px;white-space:nowrap')));
+    if (l.now) e.append(el('div', 'flex:1;padding-right:16px', el('div', 'display:flex;justify-content:space-between;font-size:15px', el('span', '', l.time), say('あと43分', 'font-size:16px;color:var(--accent)')), svg(180, 16, `<path d="M4 9H176" stroke="var(--margin)" stroke-width="1.2" stroke-dasharray="1.5 4"/><path d="M4 9H36" stroke="var(--spot)" stroke-width="2"/>` + star4(36, 9, 8, 'spot', 0.3), 'margin-top:4px')));
+    else e.append(el('div', 'flex:1;min-width:0;font-size:14px;color:var(--faint)', el('div', 'color:var(--ink)', l.time), el('div', '', l.place)));
+    if (l.done) { e.append(el('div', 'display:flex;gap:5px;align-items:center;color:var(--pen);font-size:14px;max-width:150px;margin-right:8px', icon('doc.text', 18), l.done)); const p = art('stampDone', 46); p.style.cssText += ';flex:none;margin-right:10px'; e.append(p); }
+    e.append(button('録音', 'mic.fill', l.now ? 108 : 88, l.now ? 46 : 36, l.now ? 'record' : '')); });
+  return y + rowH * lessons.length;
+}
+function today() {
+  strip();
+  const L = 26, top = 112, s = wide ? 452 : 392;
+  at(dial(s), `left:${L}px;top:${top}px`);
+  const cap = el('div', `width:${s}px;text-align:center`, say(`太陽は ${sign(sunLon)}、月は ${sign(moonLon)}`, 'font-size:15px'), latin(`LVNA ${Math.round(age)} · SIDERA HODIERNA`, 'margin-top:6px'));
+  if (wide) at(cap, `left:${L}px;top:${top + s + 12}px`);
+  const x = wide ? L + s + 30 : L, w = W - x - 26, dy = wide ? top - 8 : top + 10, dx = wide ? x : L + s + 24;
+  const head = at(el('div', '', el('div', 'display:flex;align-items:center;gap:14px', moon(wide ? 40 : 58), el('div', '', say('12月25日', `font-size:${wide ? 32 : 34}px`), latin('DIES VENERIS', 'margin-top:4px')), wide ? el('div', 'flex:1') : null)), `left:${dx}px;top:${dy}px;width:${wide ? w : W - dx - 26}px`);
+  const badge = el('div', 'display:flex;gap:7px;align-items:center;font-size:15px;color:var(--faint)', icon('flame.fill', 23), '12日続けて録音');
+  if (wide) at(badge, `right:26px;top:${dy + 14}px`); else { at(badge, `left:${dx}px;top:${dy + 90}px`); at(el('div', 'line-height:1.7', say(`太陽は ${sign(sunLon)}`, 'font-size:16px'), say(`月は ${sign(moonLon)}`, 'font-size:16px;margin-top:8px'), latin(`LVNA ${Math.round(age)}`, 'margin-top:12px')), `left:${dx}px;top:${dy + 150}px`); }
+  const ty = wide ? dy + 64 : top + s + 24, bottom = table(x, ty, w, wide ? 68 : 74);
+  at(el('div', 'display:flex;gap:12px', button('ほかの授業を録音する', 'mic.fill', 232, 40), button('ボイスメモの録音を取り込む', 'tray', 282, 40)), `left:${x}px;top:${bottom + 16}px`);
+  if (wide) {
+    const hw = plate(s, 170); at(hw, `left:${L}px;top:${top + s + 62}px`); at(say('宿題', 'font-size:21px'), 'left:22px;top:16px', hw); at(latin('PENSA'), 'left:76px;top:25px', hw);
+    homework.slice(0, 2).forEach((k, i) => at(el('div', 'display:flex;gap:12px;align-items:center', svg(30, 30, i ? `<circle cx="15" cy="15" r="11" fill="none" stroke="var(--margin)" stroke-width="1.5" stroke-dasharray="2 3"/>` : star4(15, 15, 14, 'spot', 0.32)), el('div', '', say(k.text, 'font-size:17px'), el('div', 'font-size:13px;color:var(--faint)', k.subject + '　' + k.due))), `left:22px;top:${50 + i * 54}px`, hw));
+    const n = plate(w, 128); at(n, `left:${x}px;top:${bottom + 74}px`); at(el('div', 'display:flex;gap:9px;align-items:center', icon('calendar.check', 25), say('今週のまとめを作れます', 'font-size:18px')), 'left:20px;top:16px', n); at(el('div', 'font-size:14px;color:var(--faint)', '今週の議事録を、科目ごとに短くまとめます。'), 'left:20px;top:48px', n); at(button('作る', null, 74, 36, 'accent'), 'left:20px;top:76px', n);
+  }
+}
+function rec() {
+  const s = wide ? 486 : 520, cx = wide ? 40 + s / 2 : W / 2, cy = wide ? 92 + s / 2 : 96 + s / 2;
+  at(el('div', 'display:flex;justify-content:space-between;font-size:13px;opacity:.85', '10:52', '100%'), 'left:20px;right:20px;top:6px');
+  at(el('div', 'display:flex;align-items:center;gap:12px', icon('function', 36), el('div', '', say('数学', 'font-size:31px'), latin('MATHEMATICA', 'font-size:9px;margin-top:3px')), el('span', 'color:var(--faint);font-size:15px;margin-left:8px', '3時間目'), art('recDot', 26), say('録音中', 'font-size:19px;color:var(--record)')), 'left:34px;top:32px');
+  at(el('div', 'font-size:14px;color:var(--faint)', '11:36 に自動で終わります'), 'right:34px;top:48px');
+  // 太陽と、声の光。まわりは 50 分の輪。
+  const e = at(el('div', `width:${s}px;height:${s}px`), `left:${cx - s / 2}px;top:${cy - s / 2}px`), c = s / 2, k = s / 486, N = 120, done = 23.8 / 50, P = (a, r) => `${(c + r * Math.cos((a - 90) * D2R)).toFixed(1)} ${(c + r * Math.sin((a - 90) * D2R)).toFixed(1)}`, turn = 0.62;
+  const loud = (i) => Math.max(0.05, Math.abs(Math.sin(i * 0.31) * Math.sin(i * 0.083 + 1) * (0.6 + 0.4 * Math.sin(i * 1.7))));
+  const marks = [[4.2, 'important'], [9.1, 'homework'], [12.4, 'important'], [15, 'homework'], [17.2, 'unclear'], [21, 'unclear']], where = marks.map(([m]) => P((m / 50) * 360, 223 * k).split(' ').map(Number));
+  at(svg(s, s, `<defs><radialGradient id="s"><stop stop-color="var(--skyDeep)"/><stop offset=".75" stop-color="var(--skyDeep)"/><stop offset="1" stop-color="var(--skyEdge)"/></radialGradient></defs><circle cx="${c}" cy="${c}" r="${206 * k}" fill="url(#s)"/>`
+    + Array.from({ length: 50 }, (_, i) => `<path d="M${P(i * 7.2, 210 * k)}L${P(i * 7.2, (i % 5 ? 215 : 221) * k)}" stroke="var(--margin)" stroke-width="${i % 5 ? 1 : 2}"/>`).join('')
+    + `<circle cx="${c}" cy="${c}" r="${223 * k}" fill="none" stroke="var(--margin)" stroke-width="1" stroke-dasharray="1.5 4"/><path d="M${P(0, 223 * k)}A${223 * k} ${223 * k} 0 0 1 ${P(done * 360, 223 * k)}" fill="none" stroke="var(--spot)" stroke-width="3"/>`
+    + Array.from({ length: N }, (_, i) => { const old = ((turn * N - i) % N + N) % N / N, l = loud(i) * 78 * k; return `<path d="M${P(i * 3, 112 * k)}L${P(i * 3, 114 * k + l)}" stroke="var(--${old < 0.3 ? 'sunLight' : 'sun'})" stroke-width="${3.4 * k}" stroke-linecap="round" opacity="${(1 - old * 0.86).toFixed(2)}"/>`; }).join('')
+    + `<path d="M${where.map((p) => p.join(' ')).join('L')}" fill="none" stroke="var(--margin)" stroke-width="1.2"/>`), 'left:0;top:0', e);
+  marks.forEach(([, n], i) => at(el('div', 'filter:drop-shadow(0 0 3px var(--page))', art('mark.' + n, 26)), `left:${where[i][0] - 13}px;top:${where[i][1] - 13}px`, e));
+  { const [x, y] = P(done * 360, 223 * k).split(' ').map(Number); at(art('sun', 44), `left:${x - 22}px;top:${y - 22}px`, e); }
+  const face = at(el('div', `width:${208 * k}px;height:${208 * k}px;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:1px`), `left:${c - 104 * k}px;top:${c - 104 * k}px`, e);
+  const digit = (n, w) => { const sc = d.scenes['digit.' + n]; return art({ ...sc, nodes: sc.nodes.map((z) => ({ ...z, f: n === 'colon' ? 'sun' : 'star' })) }, w); }; for (const ch of '23:47') { const b = digit(ch === ':' ? 'colon' : ch, 44 * k); if (ch === ':') b.style.margin = `0 ${-12 * k}px`; face.append(b); }
+  const lx = wide ? 40 : 34, lw = wide ? s : W - 68, ly = wide ? cy + s / 2 + 14 : cy + s / 2 + 10, lh = wide ? H - ly - 24 : 150, live = at(plate(lw, lh), `left:${lx}px;top:${ly}px`);
+  [['23:12', '先生', 'じゃあ、二次関数のグラフのかき方に入ります。'], ['23:20', '先生', 'まず頂点を求めます。ここ、テストに出すので線を引いてください。'], ['23:38', '生徒', '先生、a がマイナスの時はどうなりますか。']].forEach(([t, who, x], i) => at(el('div', 'font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', el('span', 'color:var(--faint);margin-right:8px', t), el('span', `color:var(--${who === '先生' ? 'accent' : 'pen'});margin-right:12px`, who), x), `left:20px;right:20px;top:${18 + i * 34}px`, live));
+  const x = wide ? 40 + s + 34 : 34, w = W - x - 34, y = wide ? 92 : ly + lh + 18, gap = 16, tw = (w - gap) / 2, th = wide ? 226 : 150;
+  mark.forEach(([k, name, n], i) => { const t = at(plate(tw, th), `left:${x + (i % 2) * (tw + gap)}px;top:${y + Math.floor(i / 2) * (th + gap)}px`), hueOf = { important: 'yellow', exam: 'red', homework: 'blue', unclear: 'purple' }[k];
+    at(el('div', `background:radial-gradient(circle at 50% 38%,color-mix(in srgb,var(--${hueOf}) 34%,transparent),transparent 72%)`), 'inset:7px', t); at(el('div', 'display:flex;flex-direction:column;align-items:center;gap:6px', art('mark.' + k, wide ? 84 : 58), say(name, 'font-size:25px'), latin({ important: 'NOTA BENE', exam: 'EXAMEN', homework: 'PENSVM', unclear: 'OBSCVRVM' }[k])), `left:0;right:0;top:${wide ? 34 : 16}px`, t);
+    if (n) { const p = Array.from({ length: n }, (_, j) => [20 + j * 17, 24 + (j % 2 ? 7 : -2)]); at(svg(120, 44, `<path d="M${p.join('L')}" stroke="var(--margin)" fill="none"/>` + p.map(([a, b]) => star4(a, b, 7, 'spot', 0.25)).join('')), 'left:0;top:0', t); } });
+  const by = y + th * 2 + gap * 2; at(el('div', 'display:flex;gap:12px;align-items:center', button('先生', null, 78, 40, 'accent'), button('生徒', null, 78, 40), button('iPad のマイク', 'mic.fill', (w - 156 - 36) / 2, 40), button('板書を撮る', 'camera', (w - 156 - 36) / 2, 40)), `left:${x}px;top:${by}px`);
+  at(el('div', 'display:flex;gap:16px', button('一時停止', 'pause.fill', tw, 52), button('終える', 'stop.fill', tw, 52, 'record')), `left:${x}px;top:${by + 56}px`);
+}
+page === 'rec' ? rec() : today();
+window.ready = true;
+</script>

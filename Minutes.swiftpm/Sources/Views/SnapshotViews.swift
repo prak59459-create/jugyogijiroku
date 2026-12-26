@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import MinutesNotebook
 import SwiftUI
@@ -9,14 +10,14 @@ struct SnapshotPage: View {
 
     var body: some View {
         let names = model.snapshots.names
-        List {
+        LookList {
             Section {
                 ForEach(names, id: \.self) { name in
                     NavigationLink(Snapshots.label(name)) { SnapshotDetail(name: name) }
                 }
-                if names.isEmpty { Text("控えは、次にアプリを使った日から取り始めます。").foregroundStyle(.secondary) }
+                if names.isEmpty { Text("控えは、次にアプリを使った日から取り始めます。").lookFaint() }
             } footer: {
-                Text("その日に初めてアプリを開いた時に、議事録、文字起こし、録音、宿題、設定をまるごと控えます。\(Snapshots.keptDays)日分を残します。変わっていない分は中身を共有するので、容量はほとんど増えません。")
+                Text("その日に初めてアプリを開いた時に、議事録、文字起こし、録音、宿題、設定をまるごと控えます。\(Snapshots.keptDays)日分を残します。変わっていない分は中身を共有するので、容量はほとんど増えません。").lookFoot()
             }
         }
         .navigationTitle("前の日に戻す")
@@ -31,10 +32,10 @@ private struct SnapshotDetail: View {
     @State private var isDone = false
 
     var body: some View {
-        List {
+        LookList {
             if let difference {
                 if difference.isEmpty {
-                    Text(isDone ? "\(Snapshots.label(name)) の状態に戻しました。" : "この控えと今とで、変わったものや消したものはありません。").foregroundStyle(.secondary)
+                    Text(isDone ? "\(Snapshots.label(name)) の状態に戻しました。" : "この控えと今とで、変わったものや消したものはありません。").lookFaint()
                 } else {
                     Section {
                         if model.snapshots.isWorking {
@@ -46,12 +47,12 @@ private struct SnapshotDetail: View {
                             Button("この日の状態にまるごと戻す") { isAsking = true }.disabled(model.recorder.isActive)
                         }
                     } footer: {
-                        Text("この日より後に作ったものは、そのまま残ります。戻す前の状態も控えるので、後でやり直せます。")
+                        Text("この日より後に作ったものは、そのまま残ります。戻す前の状態も控えるので、後でやり直せます。").lookFoot()
                     }
                     if !others(difference).isEmpty {
-                        Section("まるごと戻すと変わるもの") { ForEach(others(difference), id: \.self) { Text($0) } }
+                        LookSection("まるごと戻すと変わるもの") { ForEach(others(difference), id: \.self) { Text($0) } }
                     }
-                    if !difference.minutes.isEmpty { Section("この後に変えたか、消した議事録") { ForEach(difference.minutes) { row($0) } } }
+                    if !difference.minutes.isEmpty { LookSection("この後に変えたか、消した議事録") { ForEach(difference.minutes) { row($0) } } }
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity)
@@ -69,18 +70,18 @@ private struct SnapshotDetail: View {
             VStack(alignment: .leading, spacing: 4) {
                 WrapLayout(spacing: 10, lineSpacing: 2) {
                     SubjectLabel(subject: item.minutes.subject)
-                    Text("\(item.minutes.date.label) \(periodLabel(item.minutes.period))").foregroundStyle(.secondary)
-                    if item.isGone { Text("消した").foregroundStyle(.red) }
+                    Text("\(item.minutes.date.label) \(periodLabel(item.minutes.period))").lookFaint()
+                    if item.isGone { Text("消した").foregroundStyle(Paper.record) }
                 }
-                .font(.subheadline)
-                Text(model.title(of: item.minutes)).font(.headline)
+                .font(.look(.subheadline))
+                Text(model.title(of: item.minutes)).font(.look(.headline))
             }
             Spacer(minLength: 0)
             Button("戻す") {
                 model.snapshots.restore(item.minutes)
                 Task { await load() }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.look)
         }
     }
 

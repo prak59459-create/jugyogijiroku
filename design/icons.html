@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;display:grid;grid-template-columns:repeat(var(--n),1fr);gap:4px;padding:10px;font:10px sans-serif}figure{margin:0;text-align:center}figcaption{color:#fff8;white-space:nowrap;overflow:hidden}canvas{display:block;margin:auto}</style><script type="module">
+import { mount, q, tiles, design } from './lab.js';
+const d = await design(q.get('d')), palette = d.colors[q.get('tone') ?? 'day'], w = +(q.get('w') ?? 96);
+document.body.style.background = palette[q.get('bg') ?? 'page']; document.body.style.setProperty('--n', q.get('n') ?? 12);
+const all = await tiles((q.get('tiles') ?? 'chalk,chalk-light').split(','));
+for (const name of Object.keys(d.scenes).filter((n) => n.startsWith('icon.'))) { const f = document.createElement('figure'), c = document.createElement('canvas'); c.style.width = c.style.height = w + 'px'; f.append(c); if (w > 50) f.insertAdjacentHTML('beforeend', `<figcaption>${name.slice(5, 24)}</figcaption>`); document.body.append(f); mount(c, d.scenes[name], palette, { tiles: all, fonts: d.fonts ?? {}, time: 99 }); }
+window.ready = true;
+</script>

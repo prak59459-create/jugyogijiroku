@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -15,22 +16,22 @@ public struct HomeworkView: View {
     public var body: some View {
         let today = Day()
         NavigationStack {
-            List {
+            LookList {
                 ForEach(groups(today), id: \.title) { group in
-                    Section(group.title) {
+                    LookSection(group.title) {
                         ForEach(group.items) { item in row(item, today) }
                     }
                 }
             }
             .overlay {
                 if model.library.homework.isEmpty {
-                    ContentUnavailableView("宿題はありません", systemImage: "checklist", description: Text("議事録に書かれた宿題がここに並びます。"))
+                    LookEmpty("宿題はありません", systemImage: "checklist", description: Text("議事録に書かれた宿題がここに並びます。"))
                 }
             }
             .navigationTitle("宿題")
             .toolbar {
-                Button("足す", systemImage: "plus") { editing = Homework(subject: model.settings.subjects.first ?? "", text: "") }
-                Menu("ほか", systemImage: "ellipsis.circle") { menu }
+                Button { editing = Homework(subject: model.settings.subjects.first ?? "", text: "") } label: { ToolIcon("足す", icon: "plus") }
+                Menu { menu } label: { ToolIcon("ほか", icon: "ellipsis.circle") }
             }
             .sheet(item: $editing) { HomeworkEditor(item: $0) }
             .sheet(item: $adding) { calendarEditor($0) }
@@ -156,13 +157,13 @@ public struct HomeworkRow: View {
                 WrapLayout(spacing: 12, lineSpacing: 2) {
                     SubjectLabel(subject: item.subject)
                     if let due = item.due {
-                        Text("\(due.label)まで").foregroundStyle(!item.done && today.days(until: due) <= 1 ? Color.red : .secondary)
+                        Text("\(due.label)まで").foregroundStyle(!item.done && today.days(until: due) <= 1 ? Paper.record : Paper.faint)
                     }
-                    if item.conflictOf != nil { Text("別の版").foregroundStyle(.secondary) }
+                    if item.conflictOf != nil { Text("別の版").lookFaint() }
                 }
-                .font(.subheadline)
+                .font(.look(.subheadline))
                 if !item.done, let progress = model.study.data.progress?[item.id] {
-                    ProgressView(value: Double(progress), total: 100) { Text("\(progress)% できた").font(.caption) }.frame(maxWidth: 240)
+                    ProgressView(value: Double(progress), total: 100) { Text("\(progress)% できた").font(.look(.caption)) }.frame(maxWidth: 240)
                 }
             }
             // VoiceOver では、1 件をまとめて読む
@@ -184,16 +185,20 @@ public struct HomeworkRow: View {
 struct HomeworkCheck: View {
     var item: Homework
     @Environment(AppModel.self) private var model
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
 
     var body: some View {
+        // 文字の大きさに合わせて、印も大きくする
+        let scale = min(max(textScale, 1), 1.8), side = 32 * scale, middle = 6 * textScale
         Button {
             model.setDone(item, !item.done)
         } label: {
-            Image(systemName: item.done ? "checkmark.circle.fill" : "circle").font(.title3)
+            LookCheck(isOn: item.done, scale: scale).frame(minWidth: side, minHeight: side).contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(item.done ? Color.green : .secondary)
         .accessibilityLabel(item.done ? "終わった" : "まだ")
+        // 1 行めの字の、まん中の高さに置く
+        .alignmentGuide(.firstTextBaseline) { $0.height / 2 + middle }
     }
 }
 
@@ -204,7 +209,7 @@ private struct HomeworkEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 TextField("内容", text: $item.text, axis: .vertical)
                 SubjectPicker(subject: $item.subject)
                 Toggle("期限がある", isOn: Binding(get: { item.due != nil }, set: { item.due = $0 ? Day() : nil }))
@@ -237,18 +242,18 @@ private struct FinishedHomework: View {
         let finished = model.study.data.finished ?? [:]
         let items = model.library.homework.values.filter(\.done).sorted { (finished[$0.id] ?? .distantPast, $0.id) > (finished[$1.id] ?? .distantPast, $1.id) }
         NavigationStack {
-            List(items) { item in
+            LookList(items) { item in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.text)
                     WrapLayout(spacing: 12, lineSpacing: 2) {
                         SubjectLabel(subject: item.subject)
                         if let day = finished[item.id] { Text("\(day.label)に終えた") }
-                        if let due = item.due { Text("締切 \(due.label)").foregroundStyle(.secondary) }
+                        if let due = item.due { Text("締切 \(due.label)").lookFaint() }
                     }
-                    .font(.subheadline)
+                    .font(.look(.subheadline))
                 }
             }
-            .overlay { if items.isEmpty { ContentUnavailableView("まだありません", systemImage: "checkmark.circle") } }
+            .overlay { if items.isEmpty { LookEmpty("まだありません", systemImage: "checkmark.circle") } }
             .navigationTitle("終えた宿題の記録")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("閉じる") { dismiss() } } }

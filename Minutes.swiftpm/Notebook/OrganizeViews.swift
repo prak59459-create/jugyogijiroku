@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -12,23 +13,23 @@ struct ExtraEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section {
                     TextField("単元（例: 光の性質）", text: $unit)
                     if !model.extras.units.isEmpty {
                         ScrollView(.horizontal) {
-                            HStack { ForEach(model.extras.units, id: \.self) { name in Button(name) { unit = name }.buttonStyle(.bordered) } }
+                            HStack { ForEach(model.extras.units, id: \.self) { name in Button(name) { unit = name }.buttonStyle(.look) } }
                         }
                     }
                 } header: {
-                    Text("単元")
+                    LookCaption("単元")
                 }
                 Section {
                     TextField("タグ（、で区切る）", text: $tags)
                 } header: {
-                    Text("タグ")
+                    LookCaption("タグ")
                 } footer: {
-                    Text("一覧で、単元やタグごとに絞り込めます。")
+                    Text("一覧で、単元やタグごとに絞り込めます。").lookFoot()
                 }
             }
             .navigationTitle("単元とタグ")
@@ -70,18 +71,18 @@ public struct CalendarPage: View {
         let offset = first.weekday - 1, count = Day.calendar.range(of: .day, in: .month, for: first.date)?.count ?? 30
         let weeks = (offset + count + 6) / 7
         let byDay = Dictionary(grouping: model.entries, by: \.date)
-        List {
+        LookList {
             Section {
                 HStack {
-                    Button("前の月", systemImage: "chevron.left") { month = first.adding(-1) }.labelStyle(.iconOnly)
+                    IconButton("前の月", icon: "chevron.left") { month = first.adding(-1) }.labelStyle(.iconOnly)
                     Spacer()
-                    Text("\(String(month.year))年\(month.month)月").font(.headline)
+                    Text("\(String(month.year))年\(month.month)月").font(.look(.headline))
                     Spacer()
-                    Button("次の月", systemImage: "chevron.right") { month = first.adding(count) }.labelStyle(.iconOnly)
+                    IconButton("次の月", icon: "chevron.right") { month = first.adding(count) }.labelStyle(.iconOnly)
                 }
                 .buttonStyle(.borderless)
                 Grid(horizontalSpacing: 4, verticalSpacing: 4) {
-                    GridRow { ForEach(Day.weekdayNames, id: \.self) { Text($0).font(.caption).frame(maxWidth: .infinity) } }
+                    GridRow { ForEach(Day.weekdayNames, id: \.self) { Text($0).font(.look(.caption)).frame(maxWidth: .infinity) } }
                     ForEach(0..<weeks, id: \.self) { week in
                         let start: Int = week * 7 - offset
                         GridRow {
@@ -98,17 +99,17 @@ public struct CalendarPage: View {
                 }
             }
             if let chosen {
-                Section(chosen.label) { list(byDay[chosen] ?? []) }
+                LookSection(chosen.label) { list(byDay[chosen] ?? []) }
             }
         }
         .navigationTitle("カレンダー")
     }
 
     private func dayButton(_ day: Day, _ entries: [AppModel.Entry]) -> some View {
-        let back: Color = chosen == day ? Color.accentColor.opacity(0.2) : Color.clear
+        let back: Color = chosen == day ? Paper.accent.opacity(0.2) : Color.clear
         return Button { chosen = day } label: {
             VStack(spacing: 2) {
-                Text(String(day.day)).font(.callout)
+                Text(String(day.day)).font(.look(.callout))
                 HStack(spacing: 2) {
                     ForEach(entries.prefix(4)) { entry in
                         Circle().fill(SubjectLabel.color(of: entry.subject, in: model.settings.templates)).frame(width: 6, height: 6)
@@ -124,7 +125,7 @@ public struct CalendarPage: View {
     }
 
     @ViewBuilder private func list(_ entries: [AppModel.Entry]) -> some View {
-        if entries.isEmpty { Text("この日の議事録はありません。").foregroundStyle(.secondary) }
+        if entries.isEmpty { Text("この日の議事録はありません。").lookFaint() }
         ForEach(entries) { entry in
             let title: String = [periodLabel(entry.period), entry.subject, entry.title].joined(separator: " ")
             Button(title) { model.open(entry.id) }
@@ -143,10 +144,10 @@ public struct BookPage: View {
     public var body: some View {
         let pages = model.readableMinutes.filter { $0.subject == subject && !MinutesDigest.isDigest($0.id) }.sorted { $0.date < $1.date }
         VStack(spacing: 0) {
-            Picker("科目", selection: $subject) { ForEach(model.settings.subjects, id: \.self) { Text($0).tag($0) } }
-                .pickerStyle(.segmented).padding()
+            ScrollView(.horizontal) { LookSegments(label: "科目", choices: model.settings.subjects.map { ($0, $0) }, selection: $subject) }
+                .scrollIndicators(.hidden).defaultScrollAnchor(.center, for: .alignment).padding()
             if pages.isEmpty {
-                ContentUnavailableView("この科目の議事録はありません", systemImage: "book.closed")
+                LookEmpty("この科目の議事録はありません", systemImage: "book.closed")
             } else {
                 TabView(selection: $page) {
                     ForEach(Array(pages.enumerated()), id: \.element.id) { index, minutes in
@@ -154,10 +155,10 @@ public struct BookPage: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                Text("\(min(page + 1, pages.count)) / \(pages.count)").font(.footnote).foregroundStyle(.secondary).padding(6)
+                Text("\(min(page + 1, pages.count)) / \(pages.count)").font(.look(.footnote)).lookFaint().padding(6)
             }
         }
-        .background(Paper.page)
+        .onBackdrop()
         .navigationTitle("1 冊で読む")
         .onAppear { if subject.isEmpty { subject = model.settings.subjects.first ?? "" } }
         .onChange(of: subject) { page = 0 }
@@ -174,7 +175,7 @@ public struct TermIndexPage: View {
     @State private var query = ""
 
     public var body: some View {
-        List(shown) { entry in
+        LookList(shown) { entry in
             DisclosureGroup("\(entry.term)（\(entry.lessons.count)）") {
                 ForEach(entry.lessons, id: \.self) { id in
                     if let minutes = model.library.minutes[id] { lessonButton(minutes) }
@@ -185,11 +186,11 @@ public struct TermIndexPage: View {
             if entries == nil {
                 ProgressView()
             } else if entries?.isEmpty == true {
-                ContentUnavailableView("まだ用語はありません", systemImage: "character.book.closed", description: Text("辞書の語と、カードの問いが、どの授業に出てきたかを並べます。"))
+                LookEmpty("まだ用語はありません", systemImage: "character.book.closed", description: Text("辞書の語と、カードの問いが、どの授業に出てきたかを並べます。"))
             }
         }
         .safeAreaInset(edge: .top) {
-            TextField("用語を絞り込む", text: $query).textFieldStyle(.roundedBorder).padding(.horizontal).padding(.bottom, 6)
+            TextField("用語を絞り込む", text: $query).lookField().padding(.horizontal).padding(.bottom, 6)
         }
         .navigationTitle("用語の索引")
         .task { await read() }
@@ -224,7 +225,7 @@ public struct BulkEditor: View {
 
     public var body: some View {
         NavigationStack {
-            List(model.entries) { entry in
+            LookList(model.entries) { entry in
                 Toggle(isOn: isChosen(entry.id)) {
                     Text(entry.title.isEmpty ? "（題名なし）" : entry.title)
                     Text([entry.date.label, periodLabel(entry.period), entry.subject].joined(separator: " "))
@@ -290,12 +291,12 @@ struct RelatedList: View {
         let shown = related.filter { !model.isShut($0.id) }
         VStack(alignment: .leading, spacing: 8) {
             if !shown.isEmpty {
-                Text("関係のある授業").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                LookHeading("関係のある授業")
                 ForEach(shown) { item in
                     Button { model.open(item.minutes.id) } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text([item.minutes.date.label, item.minutes.subject, item.minutes.title].joined(separator: " "))
-                            Text(item.shared.joined(separator: "、")).font(.caption).foregroundStyle(.secondary)
+                            Text(item.shared.joined(separator: "、")).font(.look(.caption)).lookFaint()
                         }
                     }
                     .buttonStyle(.plain)
@@ -321,7 +322,7 @@ public struct QuickAskSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section {
                     HStack {
                         TextField("例: 先週の理科の宿題なに", text: $question).onSubmit(ask)
@@ -334,20 +335,20 @@ public struct QuickAskSheet: View {
                                 }
                             }
                         } label: {
-                            Image(systemName: voice.isListening ? "mic.fill" : "mic").font(.title2)
+                            Image(systemName: voice.isListening ? "mic.fill" : "mic").font(.look(.title2))
                         }
-                        .foregroundStyle(voice.isListening ? Color.red : .accentColor)
+                        .foregroundStyle(voice.isListening ? Paper.record : Paper.accent)
                         .accessibilityLabel(voice.isListening ? "話し終えた" : "話して聞く")
                         .disabled(model.recorder.isActive)
                     }
-                    Button("答えを見る", systemImage: "text.magnifyingglass", action: ask).disabled(question.trimmingCharacters(in: .whitespaces).isEmpty)
+                    IconButton("答えを見る", icon: "text.magnifyingglass", action: ask).disabled(question.trimmingCharacters(in: .whitespaces).isEmpty)
                 } footer: {
-                    Text("宿題、テスト、持ち物、授業の内容について、「昨日」「先週」「来週の月曜」「この前」のように聞けます。手元の記録から答え、外には送りません。")
+                    Text("宿題、テスト、持ち物、授業の内容について、「昨日」「先週」「来週の月曜」「この前」のように聞けます。手元の記録から答え、外には送りません。").lookFoot()
                 }
                 if let answer {
-                    Section("答え") {
+                    LookSection("答え") {
                         Text(answer).textSelection(.enabled)
-                        Button("読み上げる", systemImage: "speaker.wave.2") { model.narrator.say(answer) }
+                        IconButton("読み上げる", icon: "speaker.wave.2") { model.narrator.say(answer) }
                     }
                 }
             }

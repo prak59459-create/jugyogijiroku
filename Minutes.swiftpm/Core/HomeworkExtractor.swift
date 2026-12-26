@@ -26,6 +26,14 @@ public enum HomeworkExtractor {
         return Item(text: text, due: due, done: match.1.map { $0 != " " } ?? false)
     }
 
+    /// 「来週の月曜日に集める」のように、いつ出すかだけで、何をするかが書いていない
+    static func isOnlyDeadline(_ text: String) -> Bool {
+        let when = #/来週|再来週|今週|翌週|次回|次の|授業|明日|あさって|[月火水木金土日]曜日?|[0-9]{1,2}月|[0-9]{1,2}日|[0-9]{1,2}\/[0-9]{1,2}/#
+        let act = #/集め(?:る|ます)?|回収|提出|出(?:す|します)|締め?切り?|期限|(?:する|します)|まで|[のにはをが、。:：\s]/#
+        let rest: String = text.replacing(when, with: "").replacing(act, with: "")
+        return rest.isEmpty
+    }
+
     /// 同じ議事録の同じ内容なら、何度作り直しても同じ id になる
     public static func id(minutesId: String, text: String) -> String {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325

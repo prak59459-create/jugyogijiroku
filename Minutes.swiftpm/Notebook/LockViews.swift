@@ -1,3 +1,4 @@
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -7,15 +8,11 @@ struct LockedLesson: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        ContentUnavailableView {
-            Label("この授業には鍵がかかっています", systemImage: "lock.fill")
-        } description: {
-            Text("Touch ID かパスコードで開きます。")
-        } actions: {
-            Button("開く") { Task { await model.lock.open(id) } }.buttonStyle(.borderedProminent)
+        LookEmpty("この授業には鍵がかかっています", systemImage: "lock.fill", description: Text("Touch ID かパスコードで開きます。")) {
+            Button("開く") { Task { await model.lock.open(id) } }.buttonStyle(.lookMain)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Paper.page)
+        .onBackdrop()
         .navigationTitle("鍵のかかった授業")
         .navigationBarTitleDisplayMode(.inline)
     }

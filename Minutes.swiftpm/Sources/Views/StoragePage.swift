@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -21,11 +22,11 @@ struct StoragePage: View {
     var body: some View {
         @Bindable var model = model
         let idle = model.idleModels, old = model.oldAudio
-        Form {
+        LookForm {
             Section { LabeledContent("iPad の空き", value: DeviceStore.size(free)) }
             Section {
                 let installed = model.models.filter { $0.state == .ready }
-                if installed.isEmpty { Text("入っていません").foregroundStyle(.secondary) }
+                if installed.isEmpty { Text("入っていません").lookFaint() }
                 ForEach(installed, id: \.model.name) { store in
                     LabeledContent {
                         Text(DeviceStore.size(store.model.bytes))
@@ -47,7 +48,7 @@ struct StoragePage: View {
                 }
                 NavigationLink("モデルを選ぶ", value: SettingsPage.models)
             } header: {
-                Text("端末内の AI のモデル")
+                LookCaption("端末内の AI のモデル")
             }
             Section {
                 Picker("古い音声", selection: $model.settings.audioDays) {
@@ -67,12 +68,12 @@ struct StoragePage: View {
                         }
                 }
             } header: {
-                Text("音声")
+                LookCaption("音声")
             } footer: {
-                Text("日数を選ぶと、アプリを開いた時に、議事録までできている授業の音声だけを自動で消します。文字起こしと議事録は残ります。消した音声は、保存先の「ゴミ箱」に30日の間残ります。")
+                Text("日数を選ぶと、アプリを開いた時に、議事録までできている授業の音声だけを自動で消します。文字起こしと議事録は残ります。消した音声は、保存先の「ゴミ箱」に30日の間残ります。").lookFoot()
             }
             if !months.isEmpty {
-                Section("月ごとの音声") {
+                LookSection("月ごとの音声") {
                     ForEach(months) { month in
                         LabeledContent {
                             Text(DeviceStore.size(month.bytes))

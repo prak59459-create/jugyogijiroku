@@ -43,6 +43,8 @@ public enum LocalWriter {
         public var cutsLong = false
         /// 続きを予想して、まとめて確かめる。書く文章は変わらず、速さだけが変わる。
         var guesses = true
+        /// 試験で、毎回同じ文章を書かせる
+        var seed: UInt64?
         /// 途中まで書いた答えを見て、もう十分なら true を返す
         public var isFinished: @Sendable (String) -> Bool = { _ in false }
 
@@ -115,6 +117,7 @@ public enum LocalWriter {
         parameters.topP = options.topP
         parameters.minP = 0
         parameters.repetitionPenalty = options.repeatPenalty
+        parameters.seed = options.seed
         var sampler = TokenSampler(parameters: parameters)
         func next() -> Int {
             while true {

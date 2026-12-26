@@ -1,4 +1,5 @@
 import MinutesCore
+import MinutesLook
 import MinutesModel
 import SwiftUI
 
@@ -28,15 +29,15 @@ struct SendCheckSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            LookList {
                 Section {
                     ForEach(found) { item in
                         HStack(spacing: 14) {
-                            Text(item.name).font(.headline)
-                            Text("\(item.count)回").foregroundStyle(.secondary)
+                            Text(item.name).font(.look(.headline))
+                            Text("\(item.count)回").lookFaint()
                             Spacer(minLength: 0)
-                            Button("名前ではない") { ignore(item.name) }.buttonStyle(.bordered)
-                            Button("伏せる") { hide(item.name) }.buttonStyle(.borderedProminent)
+                            Button("名前ではない") { ignore(item.name) }.buttonStyle(.look)
+                            Button("伏せる") { hide(item.name) }.buttonStyle(.lookMain)
                         }
                     }
                     HStack {
@@ -44,14 +45,14 @@ struct SendCheckSheet: View {
                         Button("伏せる") { hide(word) }.disabled(word.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 } header: {
-                    Text(found.isEmpty ? "残っている名前は見つかりませんでした" : "名前かもしれない言葉")
+                    LookCaption(found.isEmpty ? "残っている名前は見つかりませんでした" : "名前かもしれない言葉")
                 } footer: {
-                    Text("下の文を見て、名前が残っていれば伏せてください。伏せた言葉は［名前1］のようになり、届いた議事録では元に戻ります。")
+                    Text("下の文を見て、名前が残っていれば伏せてください。伏せた言葉は［名前1］のようになり、届いた議事録では元に戻ります。").lookFoot()
                 }
-                Section("送る文") {
-                    if let problem { Text(problem).foregroundStyle(.red) }
+                LookSection("送る文") {
+                    if let problem { Text(problem).foregroundStyle(Paper.record) }
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                        Text(marked(line)).font(.callout).textSelection(.enabled)
+                        Text(marked(line)).font(.look(.callout)).textSelection(.enabled)
                     }
                 }
             }
@@ -103,7 +104,7 @@ struct SendCheckSheet: View {
         for range in NameHunter.ranges(of: found.map(\.name), in: line) {
             guard let lower = AttributedString.Index(range.lowerBound, within: result),
                   let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
-            result[lower..<upper].backgroundColor = Color.orange.opacity(0.35)
+            result[lower..<upper].backgroundColor = Paper.named("orange").opacity(0.35)
         }
         return result
     }
