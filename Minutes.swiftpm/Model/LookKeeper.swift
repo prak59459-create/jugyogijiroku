@@ -61,7 +61,8 @@ final class LookKeeper {
 
     /// 画面の題は UIKit が書くので、字体と色を渡す
     private func dressBars() {
-        let look = Look.shared, ink = UIColor(Paper.ink), key = "\(look.design) \(look.isNight) \(fonts.count)"
+        let look = Look.shared, ink = UIColor(Paper.ink), textSize = UIApplication.shared.preferredContentSizeCategory.rawValue
+        let key = "\(look.design) \(look.isNight) \(fonts.count) \(textSize)"
         guard key != dressed else { return }
         dressed = key
         var large: [NSAttributedString.Key: Any] = [.foregroundColor: ink], small = large
@@ -69,17 +70,22 @@ final class LookKeeper {
         if let font = look.uiFont(18, relativeTo: .headline) { small[.font] = font }
         UINavigationBar.appearance().largeTitleTextAttributes = large
         UINavigationBar.appearance().titleTextAttributes = small
-        // もう出ている題は、上の指定では変わらない
-        if let window = UIWindow.current { LookKeeper.dress(window, large, small) }
-    }
-
-    private static func dress(_ view: UIView, _ large: [NSAttributedString.Key: Any], _ small: [NSAttributedString.Key: Any]) {
-        if let bar = view as? UINavigationBar {
+        // 上の指定が効くのは、これから出る題だけ。もう出ている題には、じかに渡す。
+        // 一度じかに渡した題には、上の指定がもう効かないので、ほかのページの裏に隠れていても渡し直す。
+        for window in scene?.windows ?? [] { findBars(in: window) }
+        for bar in bars.allObjects {
             bar.largeTitleTextAttributes = large
             bar.titleTextAttributes = small
         }
-        for child in view.subviews { dress(child, large, small) }
     }
+
+    private func findBars(in view: UIView) {
+        if let bar = view as? UINavigationBar { bars.add(bar) }
+        for child in view.subviews { findBars(in: child) }
+    }
+
+    /// 字と色をじかに渡した題
+    private let bars = NSHashTable<UINavigationBar>.weakObjects()
 
     private var dressed = ""
 

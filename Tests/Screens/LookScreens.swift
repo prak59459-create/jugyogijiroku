@@ -25,11 +25,17 @@ final class LookScreens: ScreenTest {
 
     /// 「昼と夜」で選んだ色になる。「iPad に合わせる」なら、iPad を夜にすると、夜の色に変わる。
     func testTone() throws {
+        open("宿題")
+        checkTitle("宿題")
         openWardrobe()
         choose(app.buttons["昼"].firstMatch, "「昼」を選べない")
         let day = brightness("昼")
         choose(app.buttons["夜"].firstMatch, "「夜」を選べない")
         check(isNight: true, day, "「夜」を選んでも、夜の色にならない")
+        // 裏に隠れていたページも変わる
+        open("宿題")
+        checkTitle("宿題")
+        openWardrobe()
         choose(app.buttons["iPad に合わせる"].firstMatch, "「iPad に合わせる」を選べない")
         check(isNight: false, day, "iPad に合わせても、昼の色にならない")
         try turnSystem("dark")
@@ -59,7 +65,10 @@ final class LookScreens: ScreenTest {
 
     private func openWardrobe() {
         open("設定")
-        if app.navigationBars["設定"].waitForExistence(timeout: 20) { openSettings("着せかえ", title: "着せかえ") }
+        // 前に開いたままのこともある
+        if app.navigationBars["着せかえ"].waitForExistence(timeout: 3) { return }
+        waitFor(app.navigationBars["設定"])
+        openSettings("着せかえ", title: "着せかえ")
     }
 
     private func choose(_ choice: XCUIElement, _ problem: String, line: UInt = #line) {
@@ -69,12 +78,30 @@ final class LookScreens: ScreenTest {
         XCTAssert(choice.isSelected, problem, line: line)
     }
 
-    /// 今の画面の、昼と夜の写真
+    /// 画面の題が、背景に溶けていない
+    private func checkTitle(_ name: String, line: UInt = #line) {
+        let title = app.navigationBars[name].staticTexts[name].firstMatch
+        waitFor(title, line: line)
+        var difference = 0
+        for _ in 0..<5 {
+            difference = contrast(of: title)
+            if difference > 90 { return }
+            sleep(1)
+        }
+        XCTFail("「\(name)」の題が読めない（字と背景の明るさの差 \(difference)）", line: line)
+    }
+
+    /// 今の画面の、昼と夜の写真。iPad を夜にしてから、夜の色に変わり終わるまで待つ。
     private func photos(_ name: String) throws {
         photo(name)
+        let day = brightness(name)
         try turnSystem("dark")
+        for _ in 0..<15 where brightness("夜") > day * 9 / 10 { sleep(1) }
+        XCTAssertLessThanOrEqual(brightness("夜"), day * 9 / 10, "\(name) が、夜の色にならない")
+        sleep(1)
         photo(name + "-night")
         try turnSystem("light")
+        for _ in 0..<15 where brightness("昼") < day * 19 / 20 { sleep(1) }
     }
 
     /// 主な画面を回って、写真を残す
@@ -99,6 +126,7 @@ final class LookScreens: ScreenTest {
         for (tab, name) in [("宿題", "homework"), ("勉強", "study")] {
             open(tab)
             sleep(1)
+            checkTitle(tab)
             try photos("look-\(design)-\(name)")
         }
 
